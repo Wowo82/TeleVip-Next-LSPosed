@@ -142,6 +142,8 @@
   "LanguageDesc": "TeleVip Next కోసం ప్రదర్శన భాషను ఎంచుకోండి",
   "LatestBadge": "తాజా",
   "LiquidGlass": "గ్లాస్ మోడ్",
+  "LiquidGlassBubbleOpacity": "మెసేజ్ బబుల్ అపారదర్శకత",
+  "LiquidGlassBubbleOpacityDesc": "చాట్ వాల్‌పేపర్ కనిపించేలా సందేశ బబుల్‌లను పారదర్శకంగా మార్చండి",
   "LiquidGlassChromatic": "క్రోమాటిక్ విక్షేపణం",
   "LiquidGlassChromaticDesc": "ప్రిజం ఇంద్రధనస్సు అంచు కోసం RGB ఛానెల్‌లను వేరు చేయండి",
   "LiquidGlassDefault": "డిఫాల్ట్",

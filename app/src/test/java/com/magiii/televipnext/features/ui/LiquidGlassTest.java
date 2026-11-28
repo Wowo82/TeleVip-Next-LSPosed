@@ -102,6 +102,14 @@ public class LiquidGlassTest {
     }
 
     @Test
+    public void bubbleOpacityScalesAlphaAndClampsSafely() {
+        assertEquals(255, LiquidGlass.computeBubbleAlpha(255, 100));
+        assertEquals(204, LiquidGlass.computeBubbleAlpha(255, 80));
+        assertEquals(102, LiquidGlass.computeBubbleAlpha(255, 10)); // clamped to 40%
+        assertEquals(96, LiquidGlass.computeBubbleAlpha(128, 75));
+    }
+
+    @Test
     public void opticalComputationsScaleAndClampSafely() {
         assertEquals(30f, LiquidGlass.computeThickness(30f, 300f, 120f, 100), 0.001f);
         assertEquals(45f, LiquidGlass.computeThickness(30f, 300f, 120f, 150), 0.001f);
@@ -137,14 +145,16 @@ public class LiquidGlassTest {
 
     @Test
     public void presetsMatchExactConfigurations() {
-        assertEquals(LiquidGlass.PRESET_DEFAULT, LiquidGlass.detectActivePreset(100, 100, 100, 150, 0));
-        assertEquals(LiquidGlass.PRESET_IOS26, LiquidGlass.detectActivePreset(55, 120, 140, 165, 35));
-        assertEquals(LiquidGlass.PRESET_CRYSTAL, LiquidGlass.detectActivePreset(40, 155, 175, 200, 70));
-        assertEquals(LiquidGlass.PRESET_SUBTLE, LiquidGlass.detectActivePreset(75, 90, 115, 145, 15));
-        assertEquals(LiquidGlass.PRESET_CUSTOM, LiquidGlass.detectActivePreset(60, 120, 140, 165, 35));
+        assertEquals(LiquidGlass.PRESET_DEFAULT, LiquidGlass.detectActivePreset(100, 100, 100, 150, 0, 100));
+        assertEquals(LiquidGlass.PRESET_IOS26, LiquidGlass.detectActivePreset(55, 120, 140, 165, 35, 80));
+        assertEquals(LiquidGlass.PRESET_CRYSTAL, LiquidGlass.detectActivePreset(40, 155, 175, 200, 70, 70));
+        assertEquals(LiquidGlass.PRESET_SUBTLE, LiquidGlass.detectActivePreset(75, 90, 115, 145, 15, 90));
+        assertEquals(LiquidGlass.PRESET_CUSTOM, LiquidGlass.detectActivePreset(60, 120, 140, 165, 35, 80));
+        assertEquals(LiquidGlass.PRESET_CUSTOM, LiquidGlass.detectActivePreset(55, 120, 140, 165, 35, 75));
 
-        assertTrue(LiquidGlass.isDefaultTuning(100, 100, 100, 150, 0, false));
-        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 150, 0, true));
-        assertFalse(LiquidGlass.isDefaultTuning(55, 120, 140, 165, 35, false));
+        assertTrue(LiquidGlass.isDefaultTuning(100, 100, 100, 150, 0, 100, false));
+        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 150, 0, 100, true));
+        assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 150, 0, 80, false));
+        assertFalse(LiquidGlass.isDefaultTuning(55, 120, 140, 165, 35, 80, false));
     }
 }

@@ -142,6 +142,8 @@
   "LanguageDesc": "Pilih bahasa paparan untuk TeleVip Next",
   "LatestBadge": "Terkini",
   "LiquidGlass": "Mod Kaca",
+  "LiquidGlassBubbleOpacity": "Kelegapan Buih Mesej",
+  "LiquidGlassBubbleOpacityDesc": "Jadikan buih mesej separa lutsinar supaya latar belakang sembang kelihatan",
   "LiquidGlassChromatic": "Serakan Kromatik",
   "LiquidGlassChromaticDesc": "Pisahkan saluran RGB pada tepi untuk kilauan prisma",
   "LiquidGlassDefault": "Lalai",

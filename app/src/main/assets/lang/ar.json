@@ -142,6 +142,8 @@
   "LanguageDesc": "اختر لغة العرض لـ TeleVip Next",
   "LatestBadge": "الأحدث",
   "LiquidGlass": "وضع الزجاج",
+  "LiquidGlassBubbleOpacity": "شفافية فقاعات الرسائل",
+  "LiquidGlassBubbleOpacityDesc": "اجعل فقاعات رسائل الدردشة نصف شفافة لتظهر الخلفية من خلالها",
   "LiquidGlassChromatic": "التشتت اللوني",
   "LiquidGlassChromaticDesc": "فصل ألوان RGB على الحواف لتأثير قوس قزح منشوري",
   "LiquidGlassDefault": "افتراضي",

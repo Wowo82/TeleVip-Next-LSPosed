@@ -142,6 +142,8 @@
   "LanguageDesc": "Alege limba de afișare pentru TeleVip Next",
   "LatestBadge": "Recentă",
   "LiquidGlass": "Mod sticlă",
+  "LiquidGlassBubbleOpacity": "Opacitate bule mesaje",
+  "LiquidGlassBubbleOpacityDesc": "Fă bulele de mesaje translucide pentru a lăsa fundalul să se vadă",
   "LiquidGlassChromatic": "Dispersie cromatică",
   "LiquidGlassChromaticDesc": "Separă canalele RGB pe margini pentru efect de prismă",
   "LiquidGlassDefault": "Implicit",

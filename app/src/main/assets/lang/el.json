@@ -142,6 +142,8 @@
   "LanguageDesc": "Επιλέξτε τη γλώσσα εμφάνισης του TeleVip Next",
   "LatestBadge": "Τελευταία",
   "LiquidGlass": "Λειτουργία γυαλιού",
+  "LiquidGlassBubbleOpacity": "Διαφάνεια φυσαλίδων",
+  "LiquidGlassBubbleOpacityDesc": "Κάνει τις φυσαλίδες μηνυμάτων ημιδιαφανείς ώστε να φαίνεται το φόντο",
   "LiquidGlassChromatic": "Χρωματική διασπορά",
   "LiquidGlassChromaticDesc": "Διαχωρισμός RGB στις άκρες για εφέ ουράνιου τόξου",
   "LiquidGlassDefault": "Προεπιλογή",

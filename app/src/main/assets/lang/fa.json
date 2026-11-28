@@ -142,6 +142,8 @@
   "LanguageDesc": "انتخاب زبان نمایش TeleVip Next",
   "LatestBadge": "جدیدترین",
   "LiquidGlass": "حالت شیشه",
+  "LiquidGlassBubbleOpacity": "شفافیت حباب پیام‌ها",
+  "LiquidGlassBubbleOpacityDesc": "حباب پیام‌ها را نیمه‌شفاف کنید تا تصویر پس‌زمینه چت دیده شود",
   "LiquidGlassChromatic": "پراکندگی رنگی",
   "LiquidGlassChromaticDesc": "جداسازی کانال‌های RGB در لبه‌ها برای افکت منشوری",
   "LiquidGlassDefault": "پیش‌فرض",

@@ -142,6 +142,8 @@
   "LanguageDesc": "TeleVip Next üçün göstərmə dilini seçin",
   "LatestBadge": "Son",
   "LiquidGlass": "Şüşə rejimi",
+  "LiquidGlassBubbleOpacity": "Mesaj baloncuk şəffaflığı",
+  "LiquidGlassBubbleOpacityDesc": "Söhbət arxa planının görünməsi üçün mesaj baloncuklarını yarı şəffaf edin",
   "LiquidGlassChromatic": "Xromatik dispersiya",
   "LiquidGlassChromaticDesc": "Prizma göyqurşağı kənarı üçün RGB kanallarını ayır",
   "LiquidGlassDefault": "Standart",

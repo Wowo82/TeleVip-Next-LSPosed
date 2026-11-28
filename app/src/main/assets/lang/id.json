@@ -142,6 +142,8 @@
   "LanguageDesc": "Pilih bahasa tampilan TeleVip Next.",
   "LatestBadge": "Terbaru",
   "LiquidGlass": "Mode Kaca",
+  "LiquidGlassBubbleOpacity": "Opasitas Gelembung Pesan",
+  "LiquidGlassBubbleOpacityDesc": "Buat gelembung pesan transparan agar latar obrolan terlihat",
   "LiquidGlassChromatic": "Dispersi Kromatik",
   "LiquidGlassChromaticDesc": "Pisahkan kanal RGB di tepi kaca untuk kilau prisma",
   "LiquidGlassDefault": "Default",

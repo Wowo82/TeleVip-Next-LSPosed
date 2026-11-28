@@ -142,6 +142,8 @@
   "LanguageDesc": "בחירת שפת התצוגה עבור TeleVip Next",
   "LatestBadge": "אחרונה",
   "LiquidGlass": "מצב זכוכית",
+  "LiquidGlassBubbleOpacity": "אטימות בועות הודעה",
+  "LiquidGlassBubbleOpacityDesc": "הפיכת בועות ההודעות לשקופות למחצה כך שהרקע יבצבץ דרכן",
   "LiquidGlassChromatic": "פיזור כרומטי",
   "LiquidGlassChromaticDesc": "פיצול ערוצי RGB בשוליים לאפקט קשת מנסרה",
   "LiquidGlassDefault": "ברירת מחדל",

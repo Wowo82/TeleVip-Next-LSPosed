@@ -142,6 +142,8 @@
   "LanguageDesc": "Изберете езика за показване на TeleVip Next",
   "LatestBadge": "Последна",
   "LiquidGlass": "Режим на стъкло",
+  "LiquidGlassBubbleOpacity": "Прозрачност на балончетата",
+  "LiquidGlassBubbleOpacityDesc": "Направете балончетата на съобщенията полупрозрачни, за да се вижда тапетът",
   "LiquidGlassChromatic": "Хроматична дисперсия",
   "LiquidGlassChromaticDesc": "Разделяне на RGB по ръбовете за призмен ефект",
   "LiquidGlassDefault": "По подразбиране",

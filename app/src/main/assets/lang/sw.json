@@ -142,6 +142,8 @@
   "LanguageDesc": "Chagua lugha ya kuonyesha ya TeleVip Next",
   "LatestBadge": "Mpya Zaidi",
   "LiquidGlass": "Hali ya Kioo",
+  "LiquidGlassBubbleOpacity": "Uwazi wa Mapovu ya Ujumbe",
+  "LiquidGlassBubbleOpacityDesc": "Fanya mapovu ya ujumbe yawe na uwazi ili mandharinyuma ionekane",
   "LiquidGlassChromatic": "Mtawanyiko wa Rangi",
   "LiquidGlassChromaticDesc": "Tenganisha RGB pembezoni kwa mng'ao wa upinde wa prism",
   "LiquidGlassDefault": "Chaguomsingi",

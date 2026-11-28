@@ -142,6 +142,8 @@
   "LanguageDesc": "Valitse TeleVip Nextin näyttökieli",
   "LatestBadge": "Uusin",
   "LiquidGlass": "Lasitila",
+  "LiquidGlassBubbleOpacity": "Viestikuplien läpinäkyvyys",
+  "LiquidGlassBubbleOpacityDesc": "Tee viestikuplista läpikuultavia, jotta taustakuva näkyy läpi",
   "LiquidGlassChromatic": "Kromaattinen hajonta",
   "LiquidGlassChromaticDesc": "Erottele RGB-kanavat reunoissa prismatehostetta varten",
   "LiquidGlassDefault": "Oletus",

@@ -142,6 +142,8 @@
   "LanguageDesc": "Zvolte jazyk zobrazení TeleVip Next",
   "LatestBadge": "Nejnovější",
   "LiquidGlass": "Režim skla",
+  "LiquidGlassBubbleOpacity": "Průhlednost bublin zpráv",
+  "LiquidGlassBubbleOpacityDesc": "Nastavit bubliny zpráv jako poloprůhledné, aby prosvítalo pozadí chatu",
   "LiquidGlassChromatic": "Chromatická disperze",
   "LiquidGlassChromaticDesc": "Rozklad RGB podél okrajů pro duhový efekt hranolu",
   "LiquidGlassDefault": "Výchozí",

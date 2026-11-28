@@ -104,4 +104,5 @@ public class ClassNames {
     public static final String LIQUID_GLASS_EFFECT = "org.telegram.ui.Components.blur3.LiquidGlassEffect";
     public static final String BLURRED_BACKGROUND_DRAWABLE = "org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable";
     public static final String BLURRED_BACKGROUND_DRAWABLE_IMPL = "org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable$ImplRenderNode";
+    public static final String MESSAGE_DRAWABLE = "org.telegram.ui.ActionBar.MessageDrawable";
 }

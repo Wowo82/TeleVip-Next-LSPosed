@@ -142,6 +142,8 @@
   "LanguageDesc": "Выберите язык интерфейса TeleVip Next",
   "LatestBadge": "Последняя",
   "LiquidGlass": "Режим стекла",
+  "LiquidGlassBubbleOpacity": "Прозрачность пузырей",
+  "LiquidGlassBubbleOpacityDesc": "Сделайте пузыри сообщений полупрозрачными, чтобы просвечивал фон чата",
   "LiquidGlassChromatic": "Хроматическая дисперсия",
   "LiquidGlassChromaticDesc": "Разделение RGB по краям для эффекта радужной призмы",
   "LiquidGlassDefault": "По умолчанию",

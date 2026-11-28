@@ -1,8 +1,11 @@
 package com.magiii.televipnext.features.ui;
 
 import android.app.Activity;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.RenderEffect;
 import android.graphics.RuntimeShader;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
@@ -34,7 +37,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Controls Telegram's built-in Liquid Glass flag, blur gating, live AGSL optics/tint/chromatic
- * uniforms, and surface expansion on Android 13+.
+ * uniforms, translucent message bubbles, and surface expansion on Android 13+.
  */
 public class LiquidGlass {
 
@@ -72,8 +75,13 @@ public class LiquidGlass {
     public static final int CHROMATIC_MAX = 100;
     public static final int DEFAULT_CHROMATIC = 0;
 
+    public static final int BUBBLE_OPACITY_MIN = 40;
+    public static final int BUBBLE_OPACITY_MAX = 100;
+    public static final int DEFAULT_BUBBLE_OPACITY = 100;
+
     private static final String PREF_MODE = Keys.LiquidGlass + "Int";
     private static final String PREF_OPACITY = "LiquidGlassOpacityInt";
+    private static final String PREF_BUBBLE_OPACITY = "LiquidGlassBubbleOpacityInt";
     private static final String PREF_INTENSITY = "LiquidGlassIntensityInt";
     private static final String PREF_THICKNESS = "LiquidGlassThicknessInt";
     private static final String PREF_REFRACT_INDEX = "LiquidGlassRefractIndexInt";
@@ -110,8 +118,7 @@ public class LiquidGlass {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final ThreadLocal<Boolean> IN_SHADER_VALIDATION = new ThreadLocal<>();
-    private static final ThreadLocal<Boolean> JUST_PATCHED_SHADER = new ThreadLocal<>();
-    private static final ThreadLocal<Boolean> BBD_NEEDS_IMPL_INVALIDATE = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> IN_BUBBLE_DRAW = new ThreadLocal<>();
     private static volatile int shaderPatchSupport = 0; // 0 = unknown, 1 = supported, -1 = disabled
 
     // --- Pure-Java unit-testable optical & flag helpers ---
@@ -147,6 +154,15 @@ public class LiquidGlass {
         int alpha = (argbColor >>> 24) & 0xFF;
         int scaledAlpha = clamp(Math.round(alpha * (clamped / 100f)), 0, 255);
         return (scaledAlpha << 24) | (argbColor & 0x00FFFFFF);
+    }
+
+    public static int computeBubbleAlpha(int originalAlpha, int bubbleOpacityPercent) {
+        int clamped = clamp(bubbleOpacityPercent, BUBBLE_OPACITY_MIN, BUBBLE_OPACITY_MAX);
+        int safeOrig = clamp(originalAlpha, 0, 255);
+        if (clamped == DEFAULT_BUBBLE_OPACITY) {
+            return safeOrig;
+        }
+        return clamp(Math.round(safeOrig * (clamped / 100f)), 0, 255);
     }
 
     public static float computeThickness(float originalThickness, float width, float height, int thicknessPercent) {
@@ -192,25 +208,32 @@ public class LiquidGlass {
         return withUniform.replace(RETURN_LINE, RETURN_CHROMATIC);
     }
 
-    public static int detectActivePreset(int opacity, int intensity, int thickness, int refractIndex, int chromatic) {
-        if (opacity == 100 && intensity == 100 && thickness == 100 && refractIndex == 150 && chromatic == 0) {
+    public static int detectActivePreset(
+            int opacity, int intensity, int thickness, int refractIndex, int chromatic, int bubbleOpacity) {
+        if (opacity == 100 && intensity == 100 && thickness == 100
+                && refractIndex == 150 && chromatic == 0 && bubbleOpacity == 100) {
             return PRESET_DEFAULT;
         }
-        if (opacity == 55 && intensity == 120 && thickness == 140 && refractIndex == 165 && chromatic == 35) {
+        if (opacity == 55 && intensity == 120 && thickness == 140
+                && refractIndex == 165 && chromatic == 35 && bubbleOpacity == 80) {
             return PRESET_IOS26;
         }
-        if (opacity == 40 && intensity == 155 && thickness == 175 && refractIndex == 200 && chromatic == 70) {
+        if (opacity == 40 && intensity == 155 && thickness == 175
+                && refractIndex == 200 && chromatic == 70 && bubbleOpacity == 70) {
             return PRESET_CRYSTAL;
         }
-        if (opacity == 75 && intensity == 90 && thickness == 115 && refractIndex == 145 && chromatic == 15) {
+        if (opacity == 75 && intensity == 90 && thickness == 115
+                && refractIndex == 145 && chromatic == 15 && bubbleOpacity == 90) {
             return PRESET_SUBTLE;
         }
         return PRESET_CUSTOM;
     }
 
     public static boolean isDefaultTuning(
-            int opacity, int intensity, int thickness, int refractIndex, int chromatic, boolean expandAll) {
-        return !expandAll && detectActivePreset(opacity, intensity, thickness, refractIndex, chromatic) == PRESET_DEFAULT;
+            int opacity, int intensity, int thickness, int refractIndex,
+            int chromatic, int bubbleOpacity, boolean expandAll) {
+        return !expandAll
+                && detectActivePreset(opacity, intensity, thickness, refractIndex, chromatic, bubbleOpacity) == PRESET_DEFAULT;
     }
 
     // --- Preferences accessors ---
@@ -293,6 +316,16 @@ public class LiquidGlass {
         bumpAndRefresh();
     }
 
+    public static int getBubbleOpacity() {
+        return readIntPref(PREF_BUBBLE_OPACITY, DEFAULT_BUBBLE_OPACITY, BUBBLE_OPACITY_MIN, BUBBLE_OPACITY_MAX);
+    }
+
+    public static void setBubbleOpacity(int bubbleOpacity) {
+        int val = clamp(bubbleOpacity, BUBBLE_OPACITY_MIN, BUBBLE_OPACITY_MAX);
+        if (ConfigPreferences.isInitialized()) ConfigPreferences.putInt(PREF_BUBBLE_OPACITY, val);
+        bumpAndRefresh();
+    }
+
     public static boolean isExpandAll() {
         return ConfigPreferences.isInitialized() && ConfigPreferences.getBoolean(PREF_EXPAND_ALL);
     }
@@ -308,6 +341,7 @@ public class LiquidGlass {
         int thickness = DEFAULT_THICKNESS;
         int refractIndex = DEFAULT_REFRACT_INDEX;
         int chromatic = DEFAULT_CHROMATIC;
+        int bubbleOpacity = DEFAULT_BUBBLE_OPACITY;
 
         if (presetId == PRESET_IOS26) {
             opacity = 55;
@@ -315,18 +349,21 @@ public class LiquidGlass {
             thickness = 140;
             refractIndex = 165;
             chromatic = 35;
+            bubbleOpacity = 80;
         } else if (presetId == PRESET_CRYSTAL) {
             opacity = 40;
             intensity = 155;
             thickness = 175;
             refractIndex = 200;
             chromatic = 70;
+            bubbleOpacity = 70;
         } else if (presetId == PRESET_SUBTLE) {
             opacity = 75;
             intensity = 90;
             thickness = 115;
             refractIndex = 145;
             chromatic = 15;
+            bubbleOpacity = 90;
         }
 
         if (ConfigPreferences.isInitialized()) {
@@ -335,6 +372,7 @@ public class LiquidGlass {
             ConfigPreferences.putInt(PREF_THICKNESS, thickness);
             ConfigPreferences.putInt(PREF_REFRACT_INDEX, refractIndex);
             ConfigPreferences.putInt(PREF_CHROMATIC, chromatic);
+            ConfigPreferences.putInt(PREF_BUBBLE_OPACITY, bubbleOpacity);
         }
         if (presetId != PRESET_DEFAULT && getMode() == MODE_DEFAULT) {
             if (ConfigManager.liquidGlass != null) {
@@ -353,18 +391,21 @@ public class LiquidGlass {
             ConfigPreferences.putInt(PREF_THICKNESS, DEFAULT_THICKNESS);
             ConfigPreferences.putInt(PREF_REFRACT_INDEX, DEFAULT_REFRACT_INDEX);
             ConfigPreferences.putInt(PREF_CHROMATIC, DEFAULT_CHROMATIC);
+            ConfigPreferences.putInt(PREF_BUBBLE_OPACITY, DEFAULT_BUBBLE_OPACITY);
             ConfigPreferences.putBoolean(PREF_EXPAND_ALL, false);
         }
         bumpAndRefresh();
     }
 
     public static int detectActivePreset() {
-        return detectActivePreset(getOpacity(), getIntensity(), getThickness(), getRefractIndex(), getChromatic());
+        return detectActivePreset(
+                getOpacity(), getIntensity(), getThickness(), getRefractIndex(), getChromatic(), getBubbleOpacity());
     }
 
     public static boolean isDefaultTuning() {
         return isDefaultTuning(
-                getOpacity(), getIntensity(), getThickness(), getRefractIndex(), getChromatic(), isExpandAll());
+                getOpacity(), getIntensity(), getThickness(), getRefractIndex(),
+                getChromatic(), getBubbleOpacity(), isExpandAll());
     }
 
     private static void bumpAndRefresh() {
@@ -418,13 +459,15 @@ public class LiquidGlass {
             boolean hookedShader = hookRuntimeShaderCtor();
             String hookedEffect = hookLiquidGlassEffect();
             String hookedBbd = hookBlurredBackgroundDrawable();
+            String hookedBubble = hookMessageDrawable();
 
             Logger.w("LiquidGlass: hooks mode=" + getMode()
                     + " liteMode=" + hookedLiteMode
                     + " canBlurChat=" + hookedCanBlurChat
                     + " shader=" + hookedShader
                     + " effect=" + hookedEffect
-                    + " bbd=" + hookedBbd);
+                    + " bbd=" + hookedBbd
+                    + " bubble=" + hookedBubble);
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -514,16 +557,15 @@ public class LiquidGlass {
                     }
                     if (shaderPatchSupport == 1) {
                         param.args[0] = patched;
-                        JUST_PATCHED_SHADER.set(Boolean.TRUE);
+                        param.setObjectExtra("lgJustPatchedShader", Boolean.TRUE);
                     }
                 }
 
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    if (!Boolean.TRUE.equals(JUST_PATCHED_SHADER.get())) {
+                    if (!Boolean.TRUE.equals(param.getObjectExtra("lgJustPatchedShader"))) {
                         return;
                     }
-                    JUST_PATCHED_SHADER.remove();
                     if (param.thisObject instanceof RuntimeShader && !param.hasThrowable()) {
                         RuntimeShader shader = (RuntimeShader) param.thisObject;
                         PATCHED_SHADERS.put(shader, Boolean.TRUE);
@@ -719,9 +761,7 @@ public class LiquidGlass {
                         if (fImplInvalidated != null) {
                             fImplInvalidated.setBoolean(target, true);
                         }
-                        BBD_NEEDS_IMPL_INVALIDATE.set(Boolean.TRUE);
-                    } else {
-                        BBD_NEEDS_IMPL_INVALIDATE.remove();
+                        param.setObjectExtra("lgNeedsImplInvalidate", Boolean.TRUE);
                     }
                 } catch (Throwable ignored) {
                 }
@@ -729,10 +769,9 @@ public class LiquidGlass {
 
             @Override
             protected void afterMethod(MethodHookParam param) {
-                if (!Boolean.TRUE.equals(BBD_NEEDS_IMPL_INVALIDATE.get())) {
+                if (!Boolean.TRUE.equals(param.getObjectExtra("lgNeedsImplInvalidate"))) {
                     return;
                 }
-                BBD_NEEDS_IMPL_INVALIDATE.remove();
                 try {
                     Object implObj = param.getResult();
                     if (implObj != null && fImplDirty != null
@@ -747,6 +786,97 @@ public class LiquidGlass {
                 + "(" + allowedField.getName()
                 + ",inv=" + (fImplInvalidated != null ? fImplInvalidated.getName() : "null")
                 + ",implDirty=" + (fImplDirty != null ? fImplDirty.getName() : "null") + ")";
+    }
+
+    private static String hookMessageDrawable() {
+        Class<?> mdCls = ClassLoad.getClass(ClassNames.MESSAGE_DRAWABLE, Utils.classLoader, false);
+        if (mdCls == null) return null;
+
+        String drawName = Obfuscate.getMethodName("MessageDrawable", "drawWithPaint");
+        Method drawMethod = findInstanceMethod(mdCls, drawName, "draw", Canvas.class, Paint.class);
+        if (drawMethod == null) {
+            Logger.w("LiquidGlass: MessageDrawable.draw(Canvas, Paint) not found on " + mdCls.getName());
+            return null;
+        }
+
+        String alphaFieldName = Obfuscate.getFieldName("MessageDrawable", "alpha");
+        Field alphaField = ReflectHelper.findFieldIfExists(mdCls, alphaFieldName);
+        if (alphaField == null && !"alpha".equals(alphaFieldName)) {
+            alphaField = ReflectHelper.findFieldIfExists(mdCls, "alpha");
+        }
+        if (alphaField != null && (Modifier.isStatic(alphaField.getModifiers()) || alphaField.getType() != int.class)) {
+            alphaField = null;
+        }
+        if (alphaField != null) {
+            alphaField.setAccessible(true);
+        }
+        final Field fAlpha = alphaField;
+
+        drawMethod.setAccessible(true);
+        HMethod.hookMethod(drawMethod, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (Boolean.TRUE.equals(IN_BUBBLE_DRAW.get())) return;
+                int mode = getMode();
+                if (mode == MODE_OFF || mode == MODE_NO_BLUR) return;
+                int bubbleOpacity = getBubbleOpacity();
+                if (bubbleOpacity >= DEFAULT_BUBBLE_OPACITY) return;
+
+                boolean acquiredGuard = false;
+                Object target = param.thisObject;
+                if (target instanceof Drawable && fAlpha != null) {
+                    try {
+                        int origAlpha = fAlpha.getInt(target);
+                        int scaledAlpha = computeBubbleAlpha(origAlpha, bubbleOpacity);
+                        if (scaledAlpha != origAlpha) {
+                            IN_BUBBLE_DRAW.set(Boolean.TRUE);
+                            acquiredGuard = true;
+                            param.setObjectExtra("lgBubbleGuard", Boolean.TRUE);
+                            param.setObjectExtra("lgOrigBubbleAlpha", origAlpha);
+                            ((Drawable) target).setAlpha(scaledAlpha);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (param.args != null && param.args.length > 1 && param.args[1] instanceof Paint) {
+                    Paint paint = (Paint) param.args[1];
+                    int origPaintAlpha = paint.getAlpha();
+                    int scaledPaint = computeBubbleAlpha(origPaintAlpha, bubbleOpacity);
+                    if (scaledPaint != origPaintAlpha) {
+                        if (!acquiredGuard) {
+                            IN_BUBBLE_DRAW.set(Boolean.TRUE);
+                            acquiredGuard = true;
+                            param.setObjectExtra("lgBubbleGuard", Boolean.TRUE);
+                        }
+                        param.setObjectExtra("lgOrigPaintAlpha", origPaintAlpha);
+                        paint.setAlpha(scaledPaint);
+                    }
+                }
+            }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (!Boolean.TRUE.equals(param.getObjectExtra("lgBubbleGuard"))) {
+                    return;
+                }
+                try {
+                    Object origBubble = param.getObjectExtra("lgOrigBubbleAlpha");
+                    if (origBubble instanceof Integer && param.thisObject instanceof Drawable) {
+                        ((Drawable) param.thisObject).setAlpha((Integer) origBubble);
+                    }
+                    Object origPaint = param.getObjectExtra("lgOrigPaintAlpha");
+                    if (origPaint instanceof Integer && param.args != null
+                            && param.args.length > 1 && param.args[1] instanceof Paint) {
+                        ((Paint) param.args[1]).setAlpha((Integer) origPaint);
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    IN_BUBBLE_DRAW.remove();
+                }
+            }
+        });
+        return mdCls.getName() + "#" + drawMethod.getName()
+                + "(" + (fAlpha != null ? fAlpha.getName() : "noAlpha") + ")";
     }
 
     private static Method findStaticMethod(Class<?> cls, String resolvedName, String fallbackName, Class<?>... params) {

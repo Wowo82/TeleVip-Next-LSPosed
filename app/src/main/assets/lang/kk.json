@@ -142,6 +142,8 @@
   "LanguageDesc": "TeleVip Next көрсетілетін тілін таңдаңыз",
   "LatestBadge": "Соңғы",
   "LiquidGlass": "Шыны режимі",
+  "LiquidGlassBubbleOpacity": "Хабар көпіршігі мөлдірлігі",
+  "LiquidGlassBubbleOpacityDesc": "Чат фоны көрінуі үшін хабар көпіршіктерін жартылай мөлдір етіңіз",
   "LiquidGlassChromatic": "Хроматикалық дисперсия",
   "LiquidGlassChromaticDesc": "Призма жиектері үшін RGB арналарын бөлу",
   "LiquidGlassDefault": "Әдепкі",

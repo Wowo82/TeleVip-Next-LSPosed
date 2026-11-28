@@ -142,6 +142,8 @@
   "LanguageDesc": "TeleVip Next-এর ডিসপ্লে ভাষা বাছুন",
   "LatestBadge": "সর্বশেষ",
   "LiquidGlass": "গ্লাস মোড",
+  "LiquidGlassBubbleOpacity": "মেসেজ বাবল স্বচ্ছতা",
+  "LiquidGlassBubbleOpacityDesc": "চ্যাটের ওয়ালপেপার দেখা যেতে মেসেজ বাবলগুলোকে আংশিক স্বচ্ছ করুন",
   "LiquidGlassChromatic": "ক্রোম্যাটিক বিচ্ছুরণ",
   "LiquidGlassChromaticDesc": "প্রিজম রংধনু প্রান্তের জন্য RGB চ্যানেল আলাদা করুন",
   "LiquidGlassDefault": "ডিফল্ট",

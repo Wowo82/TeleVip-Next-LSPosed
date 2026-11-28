@@ -142,6 +142,8 @@
   "LanguageDesc": "TeleVip Next के लिए डिस्प्ले भाषा चुनें",
   "LatestBadge": "नवीनतम",
   "LiquidGlass": "ग्लास मोड",
+  "LiquidGlassBubbleOpacity": "मैसेज बबल पारदर्शिता",
+  "LiquidGlassBubbleOpacityDesc": "चैट वॉलपेपर दिखने के लिए संदेश बबल को हल्का पारदर्शी बनाएं",
   "LiquidGlassChromatic": "क्रोमैटिक फैलाव",
   "LiquidGlassChromaticDesc": "प्रिज़्म इंद्रधनुष किनारे के लिए RGB चैनल अलग करें",
   "LiquidGlassDefault": "डिफ़ॉल्ट",

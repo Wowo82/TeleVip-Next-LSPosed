@@ -142,6 +142,8 @@
   "LanguageDesc": "Изаберите језик приказа за TeleVip Next",
   "LatestBadge": "Најнова",
   "LiquidGlass": "Режим стакла",
+  "LiquidGlassBubbleOpacity": "Прозирност облачића",
+  "LiquidGlassBubbleOpacityDesc": "Учините облачиће порука полупровидним да се види позадина ћаскања",
   "LiquidGlassChromatic": "Хроматска дисперзија",
   "LiquidGlassChromaticDesc": "Раздвој RGB канале дуж ивица за ефекат призме",
   "LiquidGlassDefault": "Подразумевано",

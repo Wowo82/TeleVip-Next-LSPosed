@@ -142,6 +142,8 @@
   "LanguageDesc": "Kies de weergavetaal van TeleVip Next",
   "LatestBadge": "Nieuwste",
   "LiquidGlass": "Glasmodus",
+  "LiquidGlassBubbleOpacity": "Doorzichtigheid tekstballonnen",
+  "LiquidGlassBubbleOpacityDesc": "Maak berichtballonnen doorschijnend zodat de achtergrond zichtbaar blijft",
   "LiquidGlassChromatic": "Chromatische dispersie",
   "LiquidGlassChromaticDesc": "Splits RGB langs randen voor een prismatische regenbooggloed",
   "LiquidGlassDefault": "Standaard",

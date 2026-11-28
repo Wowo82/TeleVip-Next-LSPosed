@@ -142,6 +142,8 @@
   "LanguageDesc": "TeleVip Next کی ڈسپلے زبان منتخب کریں",
   "LatestBadge": "تازہ ترین",
   "LiquidGlass": "شیشہ موڈ",
+  "LiquidGlassBubbleOpacity": "میسج ببل کی شفافیت",
+  "LiquidGlassBubbleOpacityDesc": "چیٹ وال پیپر نظر آنے کے لیے میسج ببلز کو نیم شفاف بنائیں",
   "LiquidGlassChromatic": "رنگوں کا پھیلاؤ",
   "LiquidGlassChromaticDesc": "پرزم قوسِ قزح کنارے کے لیے RGB چینلز الگ کریں",
   "LiquidGlassDefault": "ڈیفالٹ",

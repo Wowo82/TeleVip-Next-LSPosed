@@ -142,6 +142,8 @@
   "LanguageDesc": "Elige el idioma de TeleVip Next",
   "LatestBadge": "Última",
   "LiquidGlass": "Modo de cristal",
+  "LiquidGlassBubbleOpacity": "Opacidad de burbujas",
+  "LiquidGlassBubbleOpacityDesc": "Haz translúcidas las burbujas de mensajes para que se vea el fondo del chat",
   "LiquidGlassChromatic": "Dispersión cromática",
   "LiquidGlassChromaticDesc": "Separa canales RGB en los bordes para un brillo prismático",
   "LiquidGlassDefault": "Predeterminado",

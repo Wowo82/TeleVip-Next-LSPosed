@@ -142,6 +142,8 @@
   "LanguageDesc": "Chọn ngôn ngữ hiển thị cho TeleVip Next",
   "LatestBadge": "Mới nhất",
   "LiquidGlass": "Chế độ kính",
+  "LiquidGlassBubbleOpacity": "Độ đục bong bóng tin nhắn",
+  "LiquidGlassBubbleOpacityDesc": "Làm bong bóng tin nhắn trong mờ để lộ hình nền cuộc trò chuyện",
   "LiquidGlassChromatic": "Tán sắc cầu vồng",
   "LiquidGlassChromaticDesc": "Tách kênh màu RGB ở viền kính tạo ánh lăng kính iOS 26",
   "LiquidGlassDefault": "Mặc định",

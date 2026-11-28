@@ -2331,6 +2331,64 @@ final class CoreMappingResolver {
                 }
             }
         }
+        resolveMessageDrawable(ctx, scanner);
+    }
+
+    private static void resolveMessageDrawable(MappingContext ctx, DexScanner scanner) {
+        String mdDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            if (fields.size() < 25 || !scanner.isSubclassOf(desc, "Landroid/graphics/drawable/Drawable;")) {
+                return false;
+            }
+            boolean hasPath = false;
+            boolean hasMatrix = false;
+            boolean hasPaint = false;
+            for (DexScanner.FieldInfo fi : fields) {
+                if (fi.isStatic) continue;
+                if ("Landroid/graphics/Path;".equals(fi.typeDesc)) hasPath = true;
+                else if ("Landroid/graphics/Matrix;".equals(fi.typeDesc)) hasMatrix = true;
+                else if ("Landroid/graphics/Paint;".equals(fi.typeDesc)) hasPaint = true;
+            }
+            if (!hasPath || !hasMatrix || !hasPaint) return false;
+            for (DexScanner.MethodInfo mi : methods) {
+                if (!mi.isStatic && "V".equals(mi.returnDesc) && mi.paramDescs.length == 2
+                        && "Landroid/graphics/Canvas;".equals(mi.paramDescs[0])
+                        && "Landroid/graphics/Paint;".equals(mi.paramDescs[1])
+                        && mi.getInsnsSize() > 150) {
+                    return true;
+                }
+            }
+            return false;
+        });
+        if (mdDesc == null) return;
+        ctx.addClass(ClassNames.MESSAGE_DRAWABLE, mdDesc);
+
+        DexScanner.MethodInfo bestDraw = null;
+        for (DexScanner.MethodInfo mi : scanner.getMethods(mdDesc)) {
+            if (!mi.isStatic && "V".equals(mi.returnDesc) && mi.paramDescs.length == 2
+                    && "Landroid/graphics/Canvas;".equals(mi.paramDescs[0])
+                    && "Landroid/graphics/Paint;".equals(mi.paramDescs[1])
+                    && mi.getInsnsSize() > 150) {
+                if (bestDraw == null || "draw".equals(mi.name)
+                        || (!"draw".equals(bestDraw.name) && mi.getInsnsSize() > bestDraw.getInsnsSize())) {
+                    bestDraw = mi;
+                }
+            }
+        }
+        if (bestDraw != null) {
+            ctx.addMethod("MessageDrawable", "drawWithPaint", bestDraw.name);
+        }
+
+        if (MappingContext.hasFieldNamed(scanner, mdDesc, "alpha")) {
+            ctx.addField("MessageDrawable", "alpha", "alpha");
+        } else {
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    mdDesc, "setAlpha", new String[]{"I"}, mdDesc)) {
+                if ("I".equals(rf.typeDesc)) {
+                    ctx.addField("MessageDrawable", "alpha", rf.name);
+                    break;
+                }
+            }
+        }
     }
 
     private static DexScanner.MethodInfo findGlassSettingsMethod(

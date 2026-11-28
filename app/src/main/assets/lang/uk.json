@@ -142,6 +142,8 @@
   "LanguageDesc": "Виберіть мову інтерфейсу TeleVip Next",
   "LatestBadge": "Остання",
   "LiquidGlass": "Режим скла",
+  "LiquidGlassBubbleOpacity": "Прозорість бульбашок",
+  "LiquidGlassBubbleOpacityDesc": "Зробіть бульбашки повідомлень напівпрозорими, щоб просвічувався фон",
   "LiquidGlassChromatic": "Хроматична дисперсія",
   "LiquidGlassChromaticDesc": "Розділення RGB по краях для ефекту веселкової призми",
   "LiquidGlassDefault": "За замовчуванням",

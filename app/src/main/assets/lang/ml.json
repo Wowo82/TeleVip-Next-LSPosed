@@ -142,6 +142,8 @@
   "LanguageDesc": "TeleVip Next-ന്റെ ഡിസ്പ്ലേ ഭാഷ തിരഞ്ഞെടുക്കുക",
   "LatestBadge": "ഏറ്റവും പുതിയത്",
   "LiquidGlass": "ഗ്ലാസ് മോഡ്",
+  "LiquidGlassBubbleOpacity": "മെസേജ് ബബിൾ അതാര്യത",
+  "LiquidGlassBubbleOpacityDesc": "ചാറ്റ് വാൾപേപ്പർ കാണുന്നതിന് മെസേജ് ബബിളുകൾ അർദ്ധസുതാര്യമാക്കുക",
   "LiquidGlassChromatic": "ക്രോമാറ്റിക് ഡിസ്പർഷൻ",
   "LiquidGlassChromaticDesc": "പ്രിസം മഴവില്ല് അരികിനായി RGB ചാനലുകൾ വേർതിരിക്കുക",
   "LiquidGlassDefault": "ഡിഫോൾട്ട്",

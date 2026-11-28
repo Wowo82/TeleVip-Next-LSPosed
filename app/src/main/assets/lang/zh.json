@@ -142,6 +142,8 @@
   "LanguageDesc": "选择 TeleVip Next 的显示语言",
   "LatestBadge": "最新",
   "LiquidGlass": "玻璃模式",
+  "LiquidGlassBubbleOpacity": "消息气泡不透明度",
+  "LiquidGlassBubbleOpacityDesc": "使聊天气泡半透明，让背景壁纸透出来",
   "LiquidGlassChromatic": "色散棱镜边",
   "LiquidGlassChromaticDesc": "分离边缘 RGB 通道，呈现棱镜彩虹折射光晕",
   "LiquidGlassDefault": "默认",

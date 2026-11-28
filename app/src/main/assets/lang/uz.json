@@ -142,6 +142,8 @@
   "LanguageDesc": "TeleVip Next koʻrsatish tilini tanlang",
   "LatestBadge": "Soʻnggi",
   "LiquidGlass": "Shisha rejimi",
+  "LiquidGlassBubbleOpacity": "Xabar pufakchasi shaffofligi",
+  "LiquidGlassBubbleOpacityDesc": "Chat foni ko'rinishi uchun xabar pufakchalarini yarim shaffof qiling",
   "LiquidGlassChromatic": "Xromatik dispersiya",
   "LiquidGlassChromaticDesc": "Prizma kamalagi uchun chekkalarda RGB kanallarini ajratish",
   "LiquidGlassDefault": "Standart",

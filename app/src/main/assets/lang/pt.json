@@ -142,6 +142,8 @@
   "LanguageDesc": "Escolha o idioma de exibição do TeleVip Next",
   "LatestBadge": "Mais recente",
   "LiquidGlass": "Modo de vidro",
+  "LiquidGlassBubbleOpacity": "Opacidade dos balões",
+  "LiquidGlassBubbleOpacityDesc": "Torne os balões de mensagem translúcidos para mostrar o fundo do chat",
   "LiquidGlassChromatic": "Dispersão cromática",
   "LiquidGlassChromaticDesc": "Separa canais RGB nas bordas para efeito de prisma",
   "LiquidGlassDefault": "Padrão",

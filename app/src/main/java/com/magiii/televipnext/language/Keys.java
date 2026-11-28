@@ -177,6 +177,7 @@ public class Keys {
     public static final String LiquidGlassPresetCrystal = "LiquidGlassPresetCrystal";
     public static final String LiquidGlassPresetSubtle = "LiquidGlassPresetSubtle";
     public static final String LiquidGlassOpacity = "LiquidGlassOpacity";
+    public static final String LiquidGlassBubbleOpacity = "LiquidGlassBubbleOpacity";
     public static final String LiquidGlassIntensity = "LiquidGlassIntensity";
     public static final String LiquidGlassThickness = "LiquidGlassThickness";
     public static final String LiquidGlassRefractIndex = "LiquidGlassRefractIndex";

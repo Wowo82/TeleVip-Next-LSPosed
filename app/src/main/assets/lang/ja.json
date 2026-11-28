@@ -142,6 +142,8 @@
   "LanguageDesc": "TeleVip Nextの表示言語を選択します",
   "LatestBadge": "最新",
   "LiquidGlass": "ガラスモード",
+  "LiquidGlassBubbleOpacity": "吹き出しの不透明度",
+  "LiquidGlassBubbleOpacityDesc": "メッセージの吹き出しを半透明にしてチャット背景を透けさせます",
   "LiquidGlassChromatic": "色収差（プリズム）",
   "LiquidGlassChromaticDesc": "エッジのRGBを分離し、プリズム風の虹色リムを生成",
   "LiquidGlassDefault": "デフォルト",

@@ -142,6 +142,8 @@
   "LanguageDesc": "Wybierz język wyświetlania TeleVip Next",
   "LatestBadge": "Najnowsza",
   "LiquidGlass": "Tryb szkła",
+  "LiquidGlassBubbleOpacity": "Krycie dymków wiadomości",
+  "LiquidGlassBubbleOpacityDesc": "Ustaw półprzezroczystość dymków wiadomości, aby było widać tło czatu",
   "LiquidGlassChromatic": "Dyspersja chromatyczna",
   "LiquidGlassChromaticDesc": "Rozdziel kanały RGB na krawędziach dla efektu pryzmatu",
   "LiquidGlassDefault": "Domyślnie",

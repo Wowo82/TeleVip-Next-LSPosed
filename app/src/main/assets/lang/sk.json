@@ -142,6 +142,8 @@
   "LanguageDesc": "Vyberte jazyk zobrazenia pre TeleVip Next",
   "LatestBadge": "Najnovšia",
   "LiquidGlass": "Režim skla",
+  "LiquidGlassBubbleOpacity": "Priehľadnosť bublín správ",
+  "LiquidGlassBubbleOpacityDesc": "Nastaviť bubliny správ ako polopriehľadné, aby presvitalo pozadie",
   "LiquidGlassChromatic": "Chromatická disperzia",
   "LiquidGlassChromaticDesc": "Rozklad RGB pozdĺž okrajov pre dúhový efekt hranola",
   "LiquidGlassDefault": "Predvolené",

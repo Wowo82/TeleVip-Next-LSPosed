@@ -142,6 +142,8 @@
   "LanguageDesc": "Válaszd ki a TeleVip Next megjelenítési nyelvét",
   "LatestBadge": "Legújabb",
   "LiquidGlass": "Üveg mód",
+  "LiquidGlassBubbleOpacity": "Üzenetbuborék átlátszatlansága",
+  "LiquidGlassBubbleOpacityDesc": "Az üzenetbuborékok áttetszővé tétele, hogy látszódjon a háttérkép",
   "LiquidGlassChromatic": "Kromatikus szórás",
   "LiquidGlassChromaticDesc": "RGB csatornák szétválasztása prizmás szegélyhez",
   "LiquidGlassDefault": "Alapértelmezett",

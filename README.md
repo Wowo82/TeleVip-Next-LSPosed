@@ -51,7 +51,7 @@ A dual-API Xposed module (native **libxposed API 101–102** with **Legacy API 9
 - **Show ID & DC in Profile** (with estimated account creation / chat join date)
 - **Disable Number Rounding** (`5.3K` → `5300`)
 - **Custom Calendar** (Gregorian / Hijri / Jalali)
-- **Liquid Glass Studio** (Android 13+, Telegram 13.2.2+): 4 modes (Default / On / Off / Disable Blur), presets (`iOS 26`, `Crystal`, `Subtle`), live sliders for tint opacity, refraction intensity, edge lens thickness, refractive index, chromatic dispersion, and surface expansion
+- **Liquid Glass Studio** (Android 13+, Telegram 13.2.2+): 4 modes (Default / On / Off / Disable Blur), presets (`iOS 26`, `Crystal`, `Subtle`), live sliders for tint opacity, translucent message bubble opacity, refraction intensity, edge lens thickness, refractive index, chromatic dispersion, and surface expansion
 - **In-App Language Picker & RTL Support** — 42 languages (`Auto`, English, Bahasa Indonesia, Русский, Tiếng Việt, العربية, فارسی, עברית, اردو, Español, Français, Deutsch, Italiano, Português, Türkçe, Українська, 日本語, 한국어, 中文, ไทย, हिन्दी, and more)
 
 ### 🛠️ Other Features

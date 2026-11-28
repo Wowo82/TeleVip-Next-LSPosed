@@ -142,6 +142,8 @@
   "LanguageDesc": "เลือกภาษาที่แสดงของ TeleVip Next",
   "LatestBadge": "ล่าสุด",
   "LiquidGlass": "โหมดกระจก",
+  "LiquidGlassBubbleOpacity": "ความทึบของกรอบข้อความ",
+  "LiquidGlassBubbleOpacityDesc": "ทำให้กรอบข้อความโปร่งแสงเพื่อให้มองเห็นพื้นหลังแชททะลุผ่าน",
   "LiquidGlassChromatic": "การกระจายสีปริซึม",
   "LiquidGlassChromaticDesc": "แยกช่องสี RGB ที่ขอบกระจกให้เกิดแสงรุ้งแบบปริซึม",
   "LiquidGlassDefault": "ค่าเริ่มต้น",

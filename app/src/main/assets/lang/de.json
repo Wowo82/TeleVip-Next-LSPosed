@@ -142,6 +142,8 @@
   "LanguageDesc": "Wähle die Anzeigesprache für TeleVip Next",
   "LatestBadge": "Neueste",
   "LiquidGlass": "Glas-Modus",
+  "LiquidGlassBubbleOpacity": "Blasen-Deckkraft",
+  "LiquidGlassBubbleOpacityDesc": "Nachrichtenblasen durchscheinend machen, damit das Chat-Hintergrundbild durchscheint",
   "LiquidGlassChromatic": "Chromatische Dispersion",
   "LiquidGlassChromaticDesc": "RGB-Kanäle am Rand für einen Prismen-Regenbogen teilen",
   "LiquidGlassDefault": "Standard",

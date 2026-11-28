@@ -142,6 +142,8 @@
   "LanguageDesc": "TeleVip Next 표시 언어 선택",
   "LatestBadge": "최신",
   "LiquidGlass": "글래스 모드",
+  "LiquidGlassBubbleOpacity": "말풍선 불투명도",
+  "LiquidGlassBubbleOpacityDesc": "채팅 배경화면이 비치도록 메시지 말풍선을 반투명하게 만듭니다",
   "LiquidGlassChromatic": "색수차 분산",
   "LiquidGlassChromaticDesc": "가장자리 RGB를 분리해 프리즘 무지개 테두리 생성",
   "LiquidGlassDefault": "기본값",

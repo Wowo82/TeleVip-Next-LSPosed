@@ -178,8 +178,8 @@ final class LiquidGlassSectionBuilder {
         }
         tuningBox.addView(presetRow);
 
-        // Expand-to-all switch + 5 sliders
-        final SliderSync[] sliderSyncs = new SliderSync[5];
+        // Expand-to-all switch + 6 sliders
+        final SliderSync[] sliderSyncs = new SliderSync[6];
         final Runnable[] refreshUiState = new Runnable[1];
 
         tuningBox.addView(createDivider(context, p, isRtl, dp(context, 16)));
@@ -193,13 +193,21 @@ final class LiquidGlassSectionBuilder {
         tuningBox.addView(createDivider(context, p, isRtl, dp(context, 16)));
         sliderSyncs[1] = addSliderRow(
                 tuningBox, context, p, isRtl,
+                Keys.LiquidGlassBubbleOpacity,
+                LiquidGlass.BUBBLE_OPACITY_MIN, LiquidGlass.BUBBLE_OPACITY_MAX, 5,
+                LiquidGlass::getBubbleOpacity, LiquidGlass::setBubbleOpacity,
+                v -> v + "%", () -> refreshUiState[0].run());
+
+        tuningBox.addView(createDivider(context, p, isRtl, dp(context, 16)));
+        sliderSyncs[2] = addSliderRow(
+                tuningBox, context, p, isRtl,
                 Keys.LiquidGlassIntensity,
                 LiquidGlass.INTENSITY_MIN, LiquidGlass.INTENSITY_MAX, 5,
                 LiquidGlass::getIntensity, LiquidGlass::setIntensity,
                 v -> v + "%", () -> refreshUiState[0].run());
 
         tuningBox.addView(createDivider(context, p, isRtl, dp(context, 16)));
-        sliderSyncs[2] = addSliderRow(
+        sliderSyncs[3] = addSliderRow(
                 tuningBox, context, p, isRtl,
                 Keys.LiquidGlassThickness,
                 LiquidGlass.THICKNESS_MIN, LiquidGlass.THICKNESS_MAX, 5,
@@ -207,7 +215,7 @@ final class LiquidGlassSectionBuilder {
                 v -> v + "%", () -> refreshUiState[0].run());
 
         tuningBox.addView(createDivider(context, p, isRtl, dp(context, 16)));
-        sliderSyncs[3] = addSliderRow(
+        sliderSyncs[4] = addSliderRow(
                 tuningBox, context, p, isRtl,
                 Keys.LiquidGlassRefractIndex,
                 LiquidGlass.REFRACT_INDEX_MIN, LiquidGlass.REFRACT_INDEX_MAX, 5,
@@ -215,7 +223,7 @@ final class LiquidGlassSectionBuilder {
                 v -> String.format(Locale.US, "%.2fx", v / 100f), () -> refreshUiState[0].run());
 
         tuningBox.addView(createDivider(context, p, isRtl, dp(context, 16)));
-        sliderSyncs[4] = addSliderRow(
+        sliderSyncs[5] = addSliderRow(
                 tuningBox, context, p, isRtl,
                 Keys.LiquidGlassChromatic,
                 LiquidGlass.CHROMATIC_MIN, LiquidGlass.CHROMATIC_MAX, 5,

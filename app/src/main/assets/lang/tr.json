@@ -142,6 +142,8 @@
   "LanguageDesc": "TeleVip Next görüntüleme dilini seçin",
   "LatestBadge": "En yeni",
   "LiquidGlass": "Cam Modu",
+  "LiquidGlassBubbleOpacity": "Mesaj Balonu Opaklığı",
+  "LiquidGlassBubbleOpacityDesc": "Sohbet duvar kağıdının görünmesi için mesaj balonlarını yarı saydam yapın",
   "LiquidGlassChromatic": "Kromatik Dağılım",
   "LiquidGlassChromaticDesc": "Prizma gökkuşağı kenarı için RGB kanallarını ayır",
   "LiquidGlassDefault": "Varsayılan",

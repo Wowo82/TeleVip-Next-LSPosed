@@ -142,6 +142,8 @@
   "LanguageDesc": "TeleVip Next ၏ ပြသမည့် ဘာသာစကား ရွေးပါ",
   "LatestBadge": "နောက်ဆုံး",
   "LiquidGlass": "ဖန်သားမုဒ်",
+  "LiquidGlassBubbleOpacity": "မက်ဆေ့ချ်ဘူဖောင်း အလင်းဖောက်မှု",
+  "LiquidGlassBubbleOpacityDesc": "ချတ်နောက်ခံပုံကို မြင်နိုင်ရန် မက်ဆေ့ချ်ဘူဖောင်းများကို အလင်းဖောက်ပါ",
   "LiquidGlassChromatic": "အရောင်ခွဲဖြာမှု",
   "LiquidGlassChromaticDesc": "သက်တံ့အနားသတ်အတွက် RGB အရောင်များကို ခွဲထုတ်ပါ",
   "LiquidGlassDefault": "မူလ",

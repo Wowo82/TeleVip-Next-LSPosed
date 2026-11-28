@@ -142,6 +142,8 @@
   "LanguageDesc": "Välj visningsspråk för TeleVip Next",
   "LatestBadge": "Senaste",
   "LiquidGlass": "Glasläge",
+  "LiquidGlassBubbleOpacity": "Meddelandebubblornas opacitet",
+  "LiquidGlassBubbleOpacityDesc": "Gör chattbubblor genomskinliga så att bakgrunden syns igenom",
   "LiquidGlassChromatic": "Kromatisk spridning",
   "LiquidGlassChromaticDesc": "Separera RGB längs kanter för prismaregnbågseffekt",
   "LiquidGlassDefault": "Standard",

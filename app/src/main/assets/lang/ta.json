@@ -142,6 +142,8 @@
   "LanguageDesc": "TeleVip Next-க்குக் காட்சி மொழியைத் தேர்வு செய்",
   "LatestBadge": "சமீபத்திய",
   "LiquidGlass": "கண்ணாடி பயன்முறை",
+  "LiquidGlassBubbleOpacity": "செய்தி குமிழ் ஒளிபுகாநிலை",
+  "LiquidGlassBubbleOpacityDesc": "அரட்டை பின்னணி தெரிய செய்தி குமிழ்களை அரை-ஒளிபுகாவாக மாற்றவும்",
   "LiquidGlassChromatic": "நிறப் பிரிவு சிதறல்",
   "LiquidGlassChromaticDesc": "பிரிஸம் வானவில் விளிம்பிற்கு RGB சேனல்களை பிரிக்கவும்",
   "LiquidGlassDefault": "இயல்புநிலை",

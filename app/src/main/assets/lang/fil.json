@@ -142,6 +142,8 @@
   "LanguageDesc": "Pumili ng wika ng display para sa TeleVip Next",
   "LatestBadge": "Pinakabago",
   "LiquidGlass": "Glass Mode",
+  "LiquidGlassBubbleOpacity": "Opacity ng Message Bubble",
+  "LiquidGlassBubbleOpacityDesc": "Gawing translucent ang mga message bubble upang makita ang wallpaper ng chat",
   "LiquidGlassChromatic": "Chromatic Dispersion",
   "LiquidGlassChromaticDesc": "Ihiwalay ang RGB sa gilid para sa prism rainbow glow",
   "LiquidGlassDefault": "Default",
