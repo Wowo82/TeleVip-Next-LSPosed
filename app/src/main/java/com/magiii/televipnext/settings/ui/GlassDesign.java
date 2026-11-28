@@ -57,6 +57,7 @@ public final class GlassDesign {
     public static final int ICON_CODE = 10;
     public static final int ICON_UPDATE = 11;
     public static final int ICON_LANGUAGE = 12;
+    public static final int ICON_GLASS = 13;
 
     private GlassDesign() {}
 
@@ -677,6 +678,172 @@ public final class GlassDesign {
     }
 
     /**
+     * Smooth Apple-inspired horizontal slider drawn directly on Canvas, locking parent horizontal
+     * pager swipes while dragging.
+     */
+    public static final class GlassSliderView extends View {
+        public interface OnValueChangeListener {
+            void onChanged(int value, boolean fromUser, boolean finished);
+        }
+
+        private final Palette palette;
+        private final int min;
+        private final int max;
+        private final int step;
+        private final boolean rtl;
+        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint thumbBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int value;
+        private boolean dragging;
+        private boolean enabledState = true;
+        private OnValueChangeListener listener;
+
+        public GlassSliderView(Context context, Palette palette, int min, int max, int step, int value, boolean rtl) {
+            super(context);
+            this.palette = palette;
+            this.min = min;
+            this.max = Math.max(min + 1, max);
+            this.step = Math.max(1, step);
+            this.rtl = rtl;
+            this.value = snap(value);
+
+            trackPaint.setStyle(Paint.Style.STROKE);
+            trackPaint.setStrokeCap(Paint.Cap.ROUND);
+            fillPaint.setStyle(Paint.Style.STROKE);
+            fillPaint.setStrokeCap(Paint.Cap.ROUND);
+            shadowPaint.setStyle(Paint.Style.FILL);
+            shadowPaint.setColor(Color.argb(46, 0, 0, 0));
+            thumbPaint.setStyle(Paint.Style.FILL);
+            thumbBorderPaint.setStyle(Paint.Style.STROKE);
+        }
+
+        public void setOnValueChangeListener(OnValueChangeListener listener) {
+            this.listener = listener;
+        }
+
+        public int getValue() {
+            return value;
+        }
+
+        public void setValue(int newValue) {
+            int snapped = snap(newValue);
+            if (snapped != value) {
+                value = snapped;
+                invalidate();
+            }
+        }
+
+        public void setEnabledState(boolean enabled) {
+            if (this.enabledState != enabled) {
+                this.enabledState = enabled;
+                setEnabled(enabled);
+                setAlpha(enabled ? 1f : 0.45f);
+                invalidate();
+            }
+        }
+
+        private int snap(int raw) {
+            int clamped = Math.max(min, Math.min(max, raw));
+            int steps = Math.round((clamped - min) / (float) step);
+            return Math.max(min, Math.min(max, min + steps * step));
+        }
+
+        private int valueForX(float x) {
+            float d = getResources().getDisplayMetrics().density;
+            float thumbR = 11f * d;
+            float startX = thumbR;
+            float endX = Math.max(startX + 1f, getWidth() - thumbR);
+            float frac = Math.max(0f, Math.min(1f, (x - startX) / (endX - startX)));
+            if (rtl) frac = 1f - frac;
+            return snap(min + Math.round(frac * (max - min)));
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            if (!enabledState) return false;
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                dragging = true;
+                int next = valueForX(event.getX());
+                boolean changed = next != value;
+                value = next;
+                invalidate();
+                if (changed && listener != null) {
+                    listener.onChanged(value, true, false);
+                }
+                return true;
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                if (!dragging) return false;
+                int next = valueForX(event.getX());
+                if (next != value) {
+                    value = next;
+                    invalidate();
+                    if (listener != null) {
+                        listener.onChanged(value, true, false);
+                    }
+                }
+                return true;
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                if (dragging) {
+                    dragging = false;
+                    int next = action == MotionEvent.ACTION_UP ? valueForX(event.getX()) : value;
+                    value = next;
+                    invalidate();
+                    if (listener != null) {
+                        listener.onChanged(value, true, true);
+                    }
+                }
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                return true;
+            }
+            return super.onTouchEvent(event);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+
+            float d = getResources().getDisplayMetrics().density;
+            float trackStroke = 4.5f * d;
+            float thumbR = (dragging ? 11.2f : 9.6f) * d;
+            float padX = 11.5f * d;
+            float startX = padX;
+            float endX = Math.max(startX + 1f, w - padX);
+            float cy = h / 2f;
+
+            float frac = (value - min) / (float) (max - min);
+            if (rtl) frac = 1f - frac;
+            float cx = startX + (endX - startX) * frac;
+
+            trackPaint.setStrokeWidth(trackStroke);
+            trackPaint.setColor(palette.switchOff);
+            canvas.drawLine(startX, cy, endX, cy, trackPaint);
+
+            fillPaint.setStrokeWidth(trackStroke);
+            fillPaint.setColor(palette.accentBlue);
+            if (rtl) {
+                canvas.drawLine(cx, cy, endX, cy, fillPaint);
+            } else {
+                canvas.drawLine(startX, cy, cx, cy, fillPaint);
+            }
+
+            canvas.drawCircle(cx, cy + 1.2f * d, thumbR, shadowPaint);
+            thumbPaint.setColor(Color.WHITE);
+            canvas.drawCircle(cx, cy, thumbR, thumbPaint);
+            thumbBorderPaint.setStrokeWidth(Math.max(1f, 0.7f * d));
+            thumbBorderPaint.setColor(palette.light ? Color.argb(36, 0, 20, 50) : Color.argb(50, 255, 255, 255));
+            canvas.drawCircle(cx, cy, thumbR, thumbBorderPaint);
+        }
+    }
+
+    /**
      * Programmatic vector icons drawn on a 24x24 grid.
      */
     public static final class GlassIcons {
@@ -1050,6 +1217,23 @@ public final class GlassDesign {
                             c.drawLine(4.4f, 12f, 19.6f, 12f, stroke);
                             c.drawLine(5.8f, 8.2f, 18.2f, 8.2f, stroke);
                             c.drawLine(5.8f, 15.8f, 18.2f, 15.8f, stroke);
+                            break;
+                        }
+                        case ICON_GLASS: {
+                            // Water droplet / crystal prism lens representing Liquid Glass
+                            stroke.setStrokeWidth(1.9f);
+                            Path drop = new Path();
+                            drop.moveTo(12.0f, 3.6f);
+                            drop.cubicTo(15.6f, 8.2f, 18.2f, 11.4f, 18.2f, 14.5f);
+                            drop.cubicTo(18.2f, 18.0f, 15.4f, 20.6f, 12.0f, 20.6f);
+                            drop.cubicTo(8.6f, 20.6f, 5.8f, 18.0f, 5.8f, 14.5f);
+                            drop.cubicTo(5.8f, 11.4f, 8.4f, 8.2f, 12.0f, 3.6f);
+                            drop.close();
+                            c.drawPath(drop, stroke);
+                            Path shine = new Path();
+                            shine.moveTo(9.2f, 14.4f);
+                            shine.quadTo(9.4f, 17.0f, 11.8f, 17.6f);
+                            c.drawPath(shine, stroke);
                             break;
                         }
                         case ICON_RESTART:

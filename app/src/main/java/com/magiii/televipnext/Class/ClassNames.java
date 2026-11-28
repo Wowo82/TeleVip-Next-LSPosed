@@ -97,4 +97,9 @@ public class ClassNames {
     public static final String NEKO_PROFILE_ID_VIEW = "org.telegram.ui.ProfileActivity$NekoIdView";
     public static final String TLRPC_USER_PROFILE_PHOTO = "org.telegram.tgnet.TLRPC$UserProfilePhoto";
     public static final String TLRPC_CHAT_PHOTO = "org.telegram.tgnet.TLRPC$ChatPhoto";
-   }
+    public static final String LITE_MODE = "org.telegram.messenger.LiteMode";
+    public static final String GLASS_ENGINE = "org.telegram.utils.glass.GlassEngine";
+    public static final String LIQUID_GLASS_EFFECT = "org.telegram.ui.Components.blur3.LiquidGlassEffect";
+    public static final String BLURRED_BACKGROUND_DRAWABLE = "org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable";
+    public static final String BLURRED_BACKGROUND_DRAWABLE_IMPL = "org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable$ImplRenderNode";
+}

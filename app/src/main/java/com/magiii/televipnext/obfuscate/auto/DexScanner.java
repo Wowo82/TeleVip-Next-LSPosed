@@ -113,6 +113,8 @@ public class DexScanner {
                     if (dex.buf.getShort(insnsOff + (k + 1) * 2) == target) return true;
                 } else if (op == 0x14 && k + 2 < insnsSize) {
                     if (dex.buf.getInt(insnsOff + (k + 1) * 2) == target) return true;
+                } else if (op == 0x15 && k + 1 < insnsSize) {
+                    if (((dex.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF) << 16) == target) return true;
                 }
                 k += insnWidth(dex.buf, insnsOff, k, insnsSize);
             }

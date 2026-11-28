@@ -4,6 +4,7 @@ import android.util.Log;
 
 import com.magiii.televipnext.base.BaseMethodHook;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
@@ -15,6 +16,8 @@ public final class XposedCompat {
 
     public interface Backend {
         void hookMethod(Method method, BaseMethodHook callback);
+
+        default void hookConstructor(Constructor<?> constructor, BaseMethodHook callback) {}
 
         void log(int priority, String tag, String msg);
 
@@ -39,6 +42,12 @@ public final class XposedCompat {
         Backend b = backend;
         if (b == null || method == null || callback == null) return;
         b.hookMethod(method, callback);
+    }
+
+    public static void hookConstructor(Constructor<?> constructor, BaseMethodHook callback) {
+        Backend b = backend;
+        if (b == null || constructor == null || callback == null) return;
+        b.hookConstructor(constructor, callback);
     }
 
     public static void hookAllMethods(Class<?> hookClass, String methodName, BaseMethodHook callback) {

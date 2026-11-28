@@ -2,6 +2,8 @@ package com.magiii.televipnext.xposed;
 
 import com.magiii.televipnext.base.BaseMethodHook;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 
 import de.robv.android.xposed.XC_MethodHook;
@@ -16,7 +18,16 @@ public final class LegacyXposedBackend implements XposedCompat.Backend {
 
     @Override
     public void hookMethod(Method method, BaseMethodHook callback) {
-        XposedBridge.hookMethod(method, new XC_MethodHook() {
+        hookMember(method, callback);
+    }
+
+    @Override
+    public void hookConstructor(Constructor<?> constructor, BaseMethodHook callback) {
+        hookMember(constructor, callback);
+    }
+
+    private void hookMember(Member member, BaseMethodHook callback) {
+        XposedBridge.hookMethod(member, new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam legacyParam) {
                 BaseMethodHook.MethodHookParam compatParam = new BaseMethodHook.MethodHookParam(

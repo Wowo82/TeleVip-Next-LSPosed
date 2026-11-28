@@ -6,6 +6,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.xposed.XposedCompat;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 
 public class HMethod {
@@ -37,6 +38,16 @@ public class HMethod {
         try {
             if (method != null) {
                 XposedCompat.hookMethod(method, callback);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    public static void hookConstructor(Constructor<?> constructor, BaseMethodHook callback) {
+        try {
+            if (constructor != null) {
+                XposedCompat.hookConstructor(constructor, callback);
             }
         } catch (Throwable t) {
             Logger.e(t);

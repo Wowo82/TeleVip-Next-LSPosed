@@ -415,11 +415,15 @@ public class SettingsActivity {
     private int resolveTabForSection(String headerKey) {
         if (Keys.GhostModeSettings.equals(headerKey)) return TAB_PRIVACY;
         if (Keys.MessagesSettings.equals(headerKey) || Keys.MediaSettings.equals(headerKey)) return TAB_CHATS;
-        if (Keys.UiSettings.equals(headerKey) || Keys.StoriesSettings.equals(headerKey)) return TAB_APPEARANCE;
+        if (Keys.UiSettings.equals(headerKey) || Keys.StoriesSettings.equals(headerKey)
+                || Keys.LiquidGlassSettings.equals(headerKey)) return TAB_APPEARANCE;
         return TAB_TOOLS;
     }
 
     private LinearLayout buildSectionCard(String headerKey, List<ConfigItem> items, GlassDesign.Palette p) {
+        if (Keys.LiquidGlassSettings.equals(headerKey)) {
+            return LiquidGlassSectionBuilder.buildCard(context, p, isRtl);
+        }
         LinearLayout card = createGlassCard(p);
 
         // Card header row with colored badge icon + blue title

@@ -21,6 +21,7 @@ import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.HideNewChatButton;
 import com.magiii.televipnext.features.other.HideUpdateApp;
 import com.magiii.televipnext.features.ui.HijriDate;
+import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.features.media.PreventMedia;
 import com.magiii.televipnext.features.other.RemovesContentSaving;
 import com.magiii.televipnext.features.messages.SaveEditsHistory;
@@ -107,6 +108,10 @@ public class ConfigManager {
     public static ConfigItem showTimeSeconds;
     public static ConfigItem alwaysShowProxy;
     public static ConfigItem alwaysShowDownloads;
+
+    // Liquid Glass
+    public static ConfigItem liquidGlassSettings;
+    public static ConfigItem liquidGlass;
 
     // Other Features
     public static ConfigItem otherFeatures;
@@ -350,6 +355,19 @@ public class ConfigManager {
 
         items.add(shadows);
 
+        // Liquid Glass
+        liquidGlassSettings = null;
+        liquidGlass = null;
+        if (LiquidGlass.isSupported()) {
+            liquidGlassSettings = new ConfigItem(ConfigItem.HEADER, Keys.LiquidGlassSettings);
+            items.add(liquidGlassSettings);
+
+            liquidGlass = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.LiquidGlass, false, LiquidGlass::init));
+            items.add(liquidGlass);
+
+            items.add(shadows);
+        }
+
         // Other Features
         otherFeatures = new ConfigItem(ConfigItem.HEADER, Keys.OtherFeaturesSettings);
         items.add(otherFeatures);
@@ -444,6 +462,9 @@ public class ConfigManager {
             }
             if (alwaysShowDownloads != null && !alwaysShowDownloads.isNativeBuiltIn()) {
                 AlwaysShowDownloads.init();
+            }
+            if (liquidGlass != null && !liquidGlass.isNativeBuiltIn() && LiquidGlass.isSupported()) {
+                LiquidGlass.init();
             }
             if (showUserID != null && !showUserID.isNativeBuiltIn()) {
                 ShowProfileIdDc.init();

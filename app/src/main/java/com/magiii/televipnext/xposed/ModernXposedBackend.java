@@ -2,6 +2,8 @@ package com.magiii.televipnext.xposed;
 
 import com.magiii.televipnext.base.BaseMethodHook;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
 import java.lang.reflect.Method;
 
 import io.github.libxposed.api.XposedInterface;
@@ -19,7 +21,16 @@ public final class ModernXposedBackend implements XposedCompat.Backend {
 
     @Override
     public void hookMethod(Method method, BaseMethodHook callback) {
-        xposed.hook(method).intercept(chain -> {
+        hookExecutable(method, callback);
+    }
+
+    @Override
+    public void hookConstructor(Constructor<?> constructor, BaseMethodHook callback) {
+        hookExecutable(constructor, callback);
+    }
+
+    private void hookExecutable(Executable target, BaseMethodHook callback) {
+        xposed.hook(target).intercept(chain -> {
             Object[] args = chain.getArgs().toArray();
             BaseMethodHook.MethodHookParam param = new BaseMethodHook.MethodHookParam(
                     chain.getExecutable(),
