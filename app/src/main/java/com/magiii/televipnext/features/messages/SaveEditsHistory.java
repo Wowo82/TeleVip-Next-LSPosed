@@ -187,9 +187,9 @@ public class SaveEditsHistory {
                                     TLRPC.Message message = messageObject.getMessageOwner();
                                     if (message != null && message.get_Message() != null && message.getId() > 0) {
                                         msgId = message.getId();
-                                        currentText = getStringField(message.get_Message(), "message");
+                                        currentText = getMsgText(message.get_Message());
                                         int editSec = getIntField(message.get_Message(), "edit_date");
-                                        if (editSec <= 0) editSec = getIntField(message.get_Message(), "date");
+                                        if (editSec <= 0) editSec = getMsgDate(message.get_Message());
                                         if (editSec > 0) currentDateMillis = editSec * 1000L;
                                         dbKey = findExistingDbKey(resolveDialogId(message.get_Message()), getLegacyFromId(message), msgId);
                                     }
@@ -232,17 +232,14 @@ public class SaveEditsHistory {
 
                             for (Object update : updates) {
                                 if (update == null) continue;
-                                String clsName = update.getClass().getName();
-                                if (clsName.contains("TL_updateEditMessage") || clsName.contains("TL_updateEditChannelMessage")) {
-                                    Object rawNewMsg = getField(update, "message");
-                                    if (rawNewMsg == null) continue;
+                                Object rawNewMsg = extractEditUpdateMessage(update);
+                                if (rawNewMsg == null) continue;
 
-                                    int msgId = getIntField(rawNewMsg, "id");
-                                    long dialogId = resolveDialogId(rawNewMsg);
-                                    String newText = getStringField(rawNewMsg, "message");
-                                    if (msgId > 0 && dialogId != 0L) {
-                                        capturePreviousMessageVersion(dialogId, msgId, newText, isChannelMessage(rawNewMsg));
-                                    }
+                                int msgId = getMsgId(rawNewMsg);
+                                long dialogId = resolveDialogId(rawNewMsg);
+                                String newText = getMsgText(rawNewMsg);
+                                if (msgId > 0 && dialogId != 0L) {
+                                    capturePreviousMessageVersion(dialogId, msgId, newText, isChannelMessage(rawNewMsg));
                                 }
                             }
                         } catch (Throwable t) {
@@ -284,11 +281,11 @@ public class SaveEditsHistory {
 
                             for (Object rawMsg : msgList) {
                                 if (rawMsg == null) continue;
-                                int msgId = getIntField(rawMsg, "id");
+                                int msgId = getMsgId(rawMsg);
                                 long dialogId = resolveDialogId(rawMsg);
                                 if (msgId <= 0 || dialogId == 0L) continue;
 
-                                String newText = getStringField(rawMsg, "message");
+                                String newText = getMsgText(rawMsg);
                                 String oldText = readPreviousMessageText(sqLiteDatabase, dialogId, msgId, isChannelMessage(rawMsg));
                                 if (oldText != null && !oldText.isEmpty() && !oldText.equals(newText)) {
                                     MessageDatabase db = getDatabase();
@@ -334,7 +331,7 @@ public class SaveEditsHistory {
                             Object rawOwner = owner.get_Message();
                             int msgId = owner.getId();
                             long dialogId = resolveDialogId(rawOwner);
-                            String oldText = getStringField(rawOwner, "message");
+                            String oldText = getMsgText(rawOwner);
                             String newText = getStringField(params, Obfuscate.getFieldName("SendMessageParams", "message"));
                             if (newText == null) {
                                 newText = getStringField(params, Obfuscate.getFieldName("SendMessageParams", "caption"));
@@ -379,7 +376,7 @@ public class SaveEditsHistory {
                             if (msgId <= 0 || dialogId == 0L) return;
 
                             boolean isChannel = isChannelMessage(rawOwner);
-                            String ownerTextBefore = getStringField(rawOwner, "message");
+                            String ownerTextBefore = getMsgText(rawOwner);
 
                             param.setObjectExtra("editDialogId", dialogId);
                             param.setObjectExtra("editMsgId", msgId);
@@ -430,7 +427,7 @@ public class SaveEditsHistory {
                             int msgId = (Integer) midObj;
                             String preOwnerText = param.getObjectExtra("editPreOwnerText") instanceof String
                                     ? (String) param.getObjectExtra("editPreOwnerText") : null;
-                            String ownerTextAfter = getStringField(rawOwner, "message");
+                            String ownerTextAfter = getMsgText(rawOwner);
                             String key = dialogId + ":" + msgId;
 
                             MessagesStorage ms = MessagesStorage.getInstance(UserConfig.getSelectedAccount());
@@ -474,9 +471,9 @@ public class SaveEditsHistory {
                             if (ClassLoad.isTlInstance(req, "org.telegram.tgnet.TLRPC$TL_messages_editMessage", "TL_messages_editMessage")) {
                                 int msgId = getIntField(req, Obfuscate.getFieldName("TLRPC$TL_messages_editMessage", "id"));
                                 String newText = getStringField(req, Obfuscate.getFieldName("TLRPC$TL_messages_editMessage", "message"));
-                                Object peer = getField(req, Obfuscate.getFieldName("TLRPC$TL_messages_editMessage", "peer"));
+                                Object peer = getMappedObjectField(req, "TLRPC$TL_messages_editMessage", "peer");
                                 long dialogId = resolveInputPeerDialogId(peer);
-                                boolean isChannel = peer != null && getLongField(peer, Obfuscate.getFieldName("TLRPC$InputPeer", "channel_id")) != 0L;
+                                boolean isChannel = peer != null && getInputPeerLong(peer, "channel_id") != 0L;
                                 if (msgId > 0 && dialogId != 0L) {
                                     capturePreviousMessageVersion(dialogId, msgId, newText, isChannel, true);
                                 }
@@ -566,7 +563,7 @@ public class SaveEditsHistory {
                     try {
                         TLRPC.Message oldMessage = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
                         if (oldMessage != null && oldMessage.get_Message() != null) {
-                            return getStringField(oldMessage.get_Message(), "message");
+                            return getMsgText(oldMessage.get_Message());
                         }
                     } finally {
                         try {
@@ -588,8 +585,8 @@ public class SaveEditsHistory {
     }
 
     private static boolean isChannelMessage(Object rawMsg) {
-        Object peerId = getField(rawMsg, "peer_id");
-        return peerId != null && getLongField(peerId, "channel_id") != 0L;
+        Object peerId = getMsgPeerId(rawMsg);
+        return peerId != null && getPeerLong(peerId, "channel_id") != 0L;
     }
 
     private static void showHistoryDialog(MessageDatabase db, long dbKey, int msgId, String currentText, long currentDateMillis) {
@@ -679,13 +676,13 @@ public class SaveEditsHistory {
         long did = getLongField(rawMsg, Obfuscate.getFieldName("Message", "dialog_id"));
         if (did != 0L) return did;
 
-        Object peerId = getField(rawMsg, "peer_id");
+        Object peerId = getMsgPeerId(rawMsg);
         if (peerId != null) {
-            long cid = getLongField(peerId, "channel_id");
+            long cid = getPeerLong(peerId, "channel_id");
             if (cid != 0L) return -cid;
-            long gid = getLongField(peerId, "chat_id");
+            long gid = getPeerLong(peerId, "chat_id");
             if (gid != 0L) return -gid;
-            long uid = getLongField(peerId, "user_id");
+            long uid = getPeerLong(peerId, "user_id");
             if (uid != 0L) return uid;
         }
         return 0L;
@@ -754,13 +751,84 @@ public class SaveEditsHistory {
         }
     }
 
+    private static Object extractEditUpdateMessage(Object update) {
+        if (ClassLoad.isTlInstance(update, ClassNames.TL_UPDATE_EDIT_MESSAGE, "TL_updateEditMessage")) {
+            return getMappedObjectField(update, "TL_update$TL_updateEditMessage", "message");
+        }
+        if (ClassLoad.isTlInstance(update, ClassNames.TL_UPDATE_EDIT_CHANNEL_MESSAGE, "TL_updateEditChannelMessage")) {
+            return getMappedObjectField(update, "TL_update$TL_updateEditChannelMessage", "message");
+        }
+        return null;
+    }
+
+    private static Object getMappedObjectField(Object obj, String owner, String rawName) {
+        if (obj == null) return null;
+        String mapped = Obfuscate.getFieldName(owner, rawName);
+        if (mapped != null && !mapped.equals(rawName)) {
+            Object val = getField(obj, mapped);
+            if (val != null) return val;
+        }
+        return getField(obj, rawName);
+    }
+
+    private static int getMappedIntField(Object obj, String owner, String rawName) {
+        if (obj == null) return 0;
+        String mapped = Obfuscate.getFieldName(owner, rawName);
+        if (mapped != null && !mapped.equals(rawName)) {
+            try {
+                if (ReflectHelper.findFieldIfExists(obj.getClass(), mapped) != null) {
+                    return ReflectHelper.getIntField(obj, mapped);
+                }
+            } catch (Throwable ignored) {}
+        }
+        return getIntField(obj, rawName);
+    }
+
+    private static long getMappedLongField(Object obj, String owner, String rawName) {
+        if (obj == null) return 0L;
+        String mapped = Obfuscate.getFieldName(owner, rawName);
+        if (mapped != null && !mapped.equals(rawName)) {
+            try {
+                if (ReflectHelper.findFieldIfExists(obj.getClass(), mapped) != null) {
+                    return ReflectHelper.getLongField(obj, mapped);
+                }
+            } catch (Throwable ignored) {}
+        }
+        return getLongField(obj, rawName);
+    }
+
+    private static int getMsgId(Object rawMsg) {
+        return getMappedIntField(rawMsg, "TLRPC$Message", "id");
+    }
+
+    private static String getMsgText(Object rawMsg) {
+        Object val = getMappedObjectField(rawMsg, "TLRPC$Message", "message");
+        return val instanceof String ? (String) val : null;
+    }
+
+    private static int getMsgDate(Object rawMsg) {
+        return getMappedIntField(rawMsg, "TLRPC$Message", "date");
+    }
+
+    private static Object getMsgPeerId(Object rawMsg) {
+        return getMappedObjectField(rawMsg, "TLRPC$Message", "peer_id");
+    }
+
+    private static long getPeerLong(Object peer, String rawName) {
+        return getMappedLongField(peer, "TLRPC$Peer", rawName);
+    }
+
+    private static long getInputPeerLong(Object inputPeer, String rawName) {
+        return getMappedLongField(inputPeer, "TLRPC$InputPeer", rawName);
+    }
+
     private static long resolveInputPeerDialogId(Object inputPeer) {
         if (inputPeer == null) return 0L;
-        long cid = getLongField(inputPeer, "channel_id");
+        long cid = getInputPeerLong(inputPeer, "channel_id");
         if (cid != 0L) return -cid;
-        long gid = getLongField(inputPeer, "chat_id");
+        long gid = getInputPeerLong(inputPeer, "chat_id");
         if (gid != 0L) return -gid;
-        long uid = getLongField(inputPeer, "user_id");
+        long uid = getInputPeerLong(inputPeer, "user_id");
         if (uid != 0L) return uid;
         if (inputPeer.getClass().getSimpleName().contains("Self")) {
             try {

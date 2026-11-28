@@ -232,6 +232,21 @@ final class TgnetMappingResolver {
         ctorTargets.put(0xec210fbf, ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
         ctorTargets.put(0xb6c8c393, ClassNames.TL_CONTACTS_GET_SPONSORED_PEERS);
         ctorTargets.put(0xdfd14005, "org.telegram.tgnet.TLRPC$TL_messages_editMessage");
+        ctorTargets.put(0xe40370a3, ClassNames.TL_UPDATE_EDIT_MESSAGE);
+        ctorTargets.put(0xe403abec, ClassNames.TL_UPDATE_EDIT_MESSAGE);
+        ctorTargets.put(0x1b3f4df7, ClassNames.TL_UPDATE_EDIT_CHANNEL_MESSAGE);
+        ctorTargets.put(0xfef48f62, ClassNames.TL_MESSAGES_SEND_MESSAGE);
+        ctorTargets.put(0x545cd15a, ClassNames.TL_MESSAGES_SEND_MESSAGE);
+        ctorTargets.put(0x983f9745, ClassNames.TL_MESSAGES_SEND_MESSAGE);
+        ctorTargets.put(0xfe05dc9a, ClassNames.TL_MESSAGES_SEND_MESSAGE);
+        ctorTargets.put(0x0330e77f, ClassNames.TL_MESSAGES_SEND_MEDIA);
+        ctorTargets.put(0x7852834e, ClassNames.TL_MESSAGES_SEND_MEDIA);
+        ctorTargets.put(0xac55d9c1, ClassNames.TL_MESSAGES_SEND_MEDIA);
+        ctorTargets.put(0xd30d78d4, ClassNames.TL_MESSAGES_SEND_REACTION);
+        ctorTargets.put(0x58bbcb50, ClassNames.TL_MESSAGES_SEND_PAID_REACTION);
+        ctorTargets.put(0x1bf89d74, ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA);
+        ctorTargets.put(0x37b74355, ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA);
+        ctorTargets.put(0xcc0110cb, ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA);
 
         // Peer & InputPeer concrete subtypes (for deterministic field resolution via serializeToStream)
         final String PEER_USER_KEY = "_TL_peerUser";
@@ -392,6 +407,40 @@ final class TgnetMappingResolver {
                         if (idFld != null) ctx.addField("TLRPC$TL_messages_editMessage", "id", idFld);
                         break;
                     }
+                }
+            }
+        }
+
+        String msgDescResolved = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
+        String editMsgUpdDesc = ctx.classMap.containsKey(ClassNames.TL_UPDATE_EDIT_MESSAGE)
+                ? found.get(ClassNames.TL_UPDATE_EDIT_MESSAGE) : null;
+        if (editMsgUpdDesc != null) {
+            ctx.addField("TL_update$TL_updateEditMessage", "message",
+                    scanner.findSingleField(editMsgUpdDesc, false, msgDescResolved));
+        }
+        String editChUpdDesc = ctx.classMap.containsKey(ClassNames.TL_UPDATE_EDIT_CHANNEL_MESSAGE)
+                ? found.get(ClassNames.TL_UPDATE_EDIT_CHANNEL_MESSAGE) : null;
+        if (editChUpdDesc != null) {
+            ctx.addField("TL_update$TL_updateEditChannelMessage", "message",
+                    scanner.findSingleField(editChUpdDesc, false, msgDescResolved));
+        }
+
+        String resolvedInputPeerForSend = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
+        String[][] sendPeerTargets = {
+                {ClassNames.TL_MESSAGES_SEND_MESSAGE, "TLRPC$TL_messages_sendMessage"},
+                {ClassNames.TL_MESSAGES_SEND_MEDIA, "TLRPC$TL_messages_sendMedia"},
+                {ClassNames.TL_MESSAGES_SEND_REACTION, "TLRPC$TL_messages_sendReaction"},
+                {ClassNames.TL_MESSAGES_SEND_PAID_REACTION, "TLRPC$TL_messages_sendPaidReaction"},
+                {ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA, "TLRPC$TL_messages_sendMultiMedia"}
+        };
+        for (String[] pair : sendPeerTargets) {
+            if (!ctx.classMap.containsKey(pair[0])) continue;
+            String sendDesc = found.get(pair[0]);
+            if (sendDesc == null || MappingContext.hasFieldNamed(scanner, sendDesc, "peer")) continue;
+            for (DexScanner.FieldInfo f : scanner.getFields(sendDesc)) {
+                if (!f.isStatic && resolvedInputPeerForSend.equals(f.typeDesc)) {
+                    ctx.addField(pair[1], "peer", f.name);
+                    break;
                 }
             }
         }

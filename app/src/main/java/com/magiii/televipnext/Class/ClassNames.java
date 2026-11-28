@@ -60,6 +60,8 @@ public class ClassNames {
     public static final String TL_CHANNELS_READ_MESSAGE_CONTENTS = "org.telegram.tgnet.TLRPC$TL_channels_readMessageContents";
     public static final String TL_UPDATE_DELETE_MESSAGES = "org.telegram.tgnet.tl.TL_update$TL_updateDeleteMessages";
     public static final String TL_UPDATE_DELETE_CHANNEL_MESSAGES = "org.telegram.tgnet.tl.TL_update$TL_updateDeleteChannelMessages";
+    public static final String TL_UPDATE_EDIT_MESSAGE = "org.telegram.tgnet.tl.TL_update$TL_updateEditMessage";
+    public static final String TL_UPDATE_EDIT_CHANNEL_MESSAGE = "org.telegram.tgnet.tl.TL_update$TL_updateEditChannelMessage";
     public static final String TL_INPUT_PEER_CHANNEL = "org.telegram.tgnet.TLRPC$TL_inputPeerChannel";
     public static final String TL_MESSAGES_SEND_MESSAGE = "org.telegram.tgnet.TLRPC$TL_messages_sendMessage";
     public static final String TL_MESSAGES_SEND_MEDIA = "org.telegram.tgnet.TLRPC$TL_messages_sendMedia";

@@ -797,6 +797,27 @@ final class CoreMappingResolver {
                                 : scanner.findSingleMethod(msgStorageDesc, false, "Ljava/util/ArrayList;",
                                 "J", "Ljava/util/ArrayList;", "Z", "Z", "I", "I"));
                 String tlMsgsDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_MESSAGES);
+                if (!MappingContext.hasClass(scanner, tlMsgsDesc) && tlObjectDesc != null) {
+                    final String tlObjForMsgs = tlObjectDesc;
+                    String resolvedMsgsSuper = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                        if (!scanner.isSubclassOf(desc, tlObjForMsgs)) return false;
+                        for (DexScanner.MethodInfo m : methods) {
+                            if (m.codeOff == 0) continue;
+                            if (m.containsConstInt(0x8c718e87) || m.containsConstInt(0xc776ba4e)) {
+                                String sup = scanner.getSuperClass(desc);
+                                return sup != null && !tlObjForMsgs.equals(sup) && scanner.isSubclassOf(sup, tlObjForMsgs);
+                            }
+                        }
+                        return false;
+                    });
+                    if (resolvedMsgsSuper != null) {
+                        String sup = scanner.getSuperClass(resolvedMsgsSuper);
+                        if (sup != null) {
+                            tlMsgsDesc = sup;
+                            ctx.addClass(ClassNames.TL_MESSAGES_MESSAGES, tlMsgsDesc);
+                        }
+                    }
+                }
                 DexScanner.MethodInfo bestPutMsgs = null;
                 boolean rawPutMsgs = false;
                 for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
@@ -1342,8 +1363,8 @@ final class CoreMappingResolver {
         if (sharedConfigDesc != null) {
             ctx.addClass(ClassNames.SHARED_CONFIG, sharedConfigDesc);
             resolveSharedConfigUpdate(ctx, scanner, sharedConfigDesc);
-            resolveLiquidGlass(ctx, scanner, sharedConfigDesc);
         }
+        resolveLiquidGlass(ctx, scanner, sharedConfigDesc);
 
         String browserDesc = scanner.findClassByStrings("Lorg/telegram/messenger/", null,
                 "com.android.browser.application_id", "android.intent.category.BROWSABLE");
@@ -1929,15 +1950,47 @@ final class CoreMappingResolver {
 
     static void resolveSharedConfigUpdate(MappingContext ctx, DexScanner scanner, String sharedConfigDesc) {
         String tlAppUpdateDesc = ctx.resolvedDescOrRaw(ClassNames.TL_HELP_APP_UPDATE);
-        String setVer = scanner.findSingleMethod(sharedConfigDesc, true, "Z", tlAppUpdateDesc);
+        String appUpdateField = scanner.findSingleField(sharedConfigDesc, true, tlAppUpdateDesc);
+
+        String setVer = null;
+        if (MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "setNewAppVersionAvailable")) {
+            setVer = "setNewAppVersionAvailable";
+        }
+        if (setVer == null) {
+            setVer = scanner.findSingleMethod(sharedConfigDesc, true, "Z", tlAppUpdateDesc);
+        }
         if (setVer == null) {
             setVer = scanner.findSingleMethod(sharedConfigDesc, true, "Z", tlAppUpdateDesc, "Z");
+        }
+        if (setVer == null && appUpdateField != null) {
+            DexScanner.MethodInfo bestVoidSetter = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(sharedConfigDesc)) {
+                if (!m.isStatic || !"V".equals(m.returnDesc)
+                        || m.paramDescs.length != 1 || !tlAppUpdateDesc.equals(m.paramDescs[0])) {
+                    continue;
+                }
+                for (DexScanner.FieldInfo wf : scanner.getWrittenStaticFieldsInMethod(
+                        sharedConfigDesc, m.name, m.paramDescs, sharedConfigDesc)) {
+                    if (appUpdateField.equals(wf.name)) {
+                        if (bestVoidSetter == null || m.getInsnsSize() < bestVoidSetter.getInsnsSize()) {
+                            bestVoidSetter = m;
+                        }
+                        break;
+                    }
+                }
+            }
+            if (bestVoidSetter != null) {
+                setVer = bestVoidSetter.name;
+            }
         }
         if (setVer != null) {
             ctx.addMethod("SharedConfig", "setNewAppVersionAvailable", setVer);
         }
 
-        String appUpdateField = scanner.findSingleField(sharedConfigDesc, true, tlAppUpdateDesc);
+        if (MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "isAppUpdateAvailable")) {
+            ctx.addMethod("SharedConfig", "isAppUpdateAvailable", "isAppUpdateAvailable");
+            return;
+        }
         if (appUpdateField != null) {
             for (DexScanner.MethodInfo m : scanner.getMethods(sharedConfigDesc)) {
                 if (!m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
@@ -1950,7 +2003,6 @@ final class CoreMappingResolver {
             }
         }
     }
-
 
     static void resolveLiquidGlass(MappingContext ctx, DexScanner scanner, String sharedConfigDesc) {
         String liteModeDesc = "Lorg/telegram/messenger/LiteMode;";

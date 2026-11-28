@@ -38,7 +38,9 @@ public class HideUpdateApp {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
                             if (ConfigManager.hideUpdateApp != null && ConfigManager.hideUpdateApp.isEnable()) {
-                                param.setResult(false);
+                                boolean isVoid = param.method instanceof java.lang.reflect.Method
+                                        && ((java.lang.reflect.Method) param.method).getReturnType() == void.class;
+                                param.setResult(isVoid ? null : false);
                             }
                         }
                     };
