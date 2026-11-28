@@ -39,7 +39,6 @@ public class SettingsManager {
         } else {
             settings.oldSettings(settingsController);
         }
-        if (ClientManager.is(ClientManager.Client.ForkgramClassic)) settings.oldSettings(settingsController);
         if (ClientManager.is(ClientManager.Client.Turrit)) Turrit.showGhostModeDialog(settingsController);
     }
 

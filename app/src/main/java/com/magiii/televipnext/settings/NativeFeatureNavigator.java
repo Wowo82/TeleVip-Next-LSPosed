@@ -111,16 +111,16 @@ public final class NativeFeatureNavigator {
                 return;
             }
 
-            boolean[] preScrollApplied = new boolean[1];
-            Object fragment = instantiateFragment(target, preScrollApplied);
+            Object fragment = instantiateFragment(target);
             if (fragment == null) {
                 handleFailure(activity, target, clientName, depth);
                 return;
             }
 
+            boolean preScrollApplied = false;
             if (target.nativeScrollMode == NativeScrollMode.MOMO_SET_SCROLL_TO
                     && target.nativeScrollKey != null) {
-                preScrollApplied[0] = tryMomoSetScrollTo(fragment, target.nativeScrollKey);
+                preScrollApplied = tryMomoSetScrollTo(fragment, target.nativeScrollKey);
             }
 
             long navStartMs = SystemClock.uptimeMillis();
@@ -129,7 +129,7 @@ public final class NativeFeatureNavigator {
                 return;
             }
 
-            if (!preScrollApplied[0]) {
+            if (!preScrollApplied) {
                 schedulePostNavigation(activity, fragment, target, navStartMs);
             }
         } catch (Throwable t) {
@@ -208,22 +208,13 @@ public final class NativeFeatureNavigator {
         }
     }
 
-    private static Object instantiateFragment(NativeFeatureTarget target, boolean[] preScrollApplied) {
+    private static Object instantiateFragment(NativeFeatureTarget target) {
         try {
             Object fragment = null;
             if (target.launchMode == LaunchMode.FRAGMENT) {
                 Class<?> fragCls = resolveClass(target.targetClassName, target.fallbackClassNames);
                 if (fragCls != null) {
                     fragment = invokeBestConstructor(fragCls, target.ctorArgs);
-                }
-            } else if (target.launchMode == LaunchMode.WRAPPER_FRAGMENT) {
-                Class<?> entryCls = resolveClass(target.targetClassName, target.fallbackClassNames);
-                Class<?> wrapperCls = resolveClass(target.wrapperClassName, null);
-                if (entryCls != null && wrapperCls != null) {
-                    Object entryObj = invokeBestConstructor(entryCls, target.ctorArgs);
-                    if (entryObj != null) {
-                        fragment = instantiateWrapper(wrapperCls, entryObj, target, preScrollApplied);
-                    }
                 }
             } else if (target.launchMode == LaunchMode.STATIC_FACTORY) {
                 Class<?> ownerCls = resolveClass(target.targetClassName, target.fallbackClassNames);
@@ -242,53 +233,6 @@ public final class NativeFeatureNavigator {
             Logger.e(t);
             return null;
         }
-    }
-
-    private static Object instantiateWrapper(
-            Class<?> wrapperCls, Object entryObj, NativeFeatureTarget target, boolean[] preScrollApplied) {
-        try {
-            boolean wantKey = target.nativeScrollMode == NativeScrollMode.OCTO_WRAPPER_KEY
-                    && target.nativeScrollKey != null;
-
-            if (wantKey) {
-                for (Constructor<?> c : wrapperCls.getDeclaredConstructors()) {
-                    Class<?>[] params = c.getParameterTypes();
-                    if (params.length == 2
-                            && params[0].isInstance(entryObj)
-                            && params[1] == String.class) {
-                        c.setAccessible(true);
-                        Object wrapper = c.newInstance(entryObj, target.nativeScrollKey);
-                        if (preScrollApplied != null) preScrollApplied[0] = true;
-                        return wrapper;
-                    }
-                }
-            }
-
-            for (Constructor<?> c : wrapperCls.getDeclaredConstructors()) {
-                Class<?>[] params = c.getParameterTypes();
-                if (params.length == 1 && params[0].isInstance(entryObj)) {
-                    c.setAccessible(true);
-                    return c.newInstance(entryObj);
-                }
-            }
-
-            for (Constructor<?> c : wrapperCls.getDeclaredConstructors()) {
-                Class<?>[] params = c.getParameterTypes();
-                if (params.length == 2
-                        && params[0].isInstance(entryObj)
-                        && !params[1].isPrimitive()) {
-                    c.setAccessible(true);
-                    boolean passKey = params[1] == String.class && wantKey;
-                    Object arg2 = passKey ? target.nativeScrollKey : null;
-                    Object wrapper = c.newInstance(entryObj, arg2);
-                    if (passKey && preScrollApplied != null) preScrollApplied[0] = true;
-                    return wrapper;
-                }
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-        return null;
     }
 
     private static boolean tryMomoSetScrollTo(Object fragment, String key) {

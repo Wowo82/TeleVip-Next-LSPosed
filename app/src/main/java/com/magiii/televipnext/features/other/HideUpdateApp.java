@@ -12,8 +12,9 @@ import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-
+import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.XposedCompat;
 
 public class HideUpdateApp {
 
@@ -59,6 +60,19 @@ public class HideUpdateApp {
                     if (ReflectHelper.findMethodExactIfExists(sharedConfigClass, isAvail) != null) {
                         HMethod.hookMethod(sharedConfigClass, isAvail, hideUpdateHook);
                     }
+                }
+
+                Class<?> exteraUpdater = ReflectHelper.findClassIfExists(
+                        "com.exteragram.messenger.updater.UpdaterUtils", Utils.classLoader);
+                if (exteraUpdater != null) {
+                    XposedCompat.hookAllMethods(exteraUpdater, "getAppUpdate", new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            if (ConfigManager.hideUpdateApp != null && ConfigManager.hideUpdateApp.isEnable()) {
+                                param.setResult(null);
+                            }
+                        }
+                    });
                 }
             }
         } catch (Throwable t){

@@ -8,7 +8,6 @@ import android.widget.ImageView;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Drawable.GhostDrawable;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
@@ -538,8 +537,7 @@ public class SettingsHook {
                             if (drawerLayoutContainer != null) {
                                 String closeMethod = Obfuscate.getMethodName("DrawerLayoutContainer", "closeDrawer");
                                 Class<?> dlcClass = drawerLayoutContainer.getClass();
-                                if (!ClientManager.is(ClientManager.Client.ForkgramClassic)
-                                        && ReflectHelper.findMethodExactIfExists(dlcClass, closeMethod) != null) {
+                                if (ReflectHelper.findMethodExactIfExists(dlcClass, closeMethod) != null) {
                                     ReflectHelper.callMethod(drawerLayoutContainer, closeMethod);
                                 } else if (ReflectHelper.findMethodExactIfExists(dlcClass, closeMethod, boolean.class) != null) {
                                     ReflectHelper.callMethod(drawerLayoutContainer, closeMethod, true);

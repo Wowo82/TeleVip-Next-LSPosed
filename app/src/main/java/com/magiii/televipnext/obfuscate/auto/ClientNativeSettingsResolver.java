@@ -4,7 +4,7 @@ package com.magiii.televipnext.obfuscate.auto;
 import java.util.HashMap;
 
 /**
- * Resolves obfuscated client-native settings classes for Nekogram, ExteraGram, Momogram, OctoGram, and Nicegram.
+ * Resolves obfuscated client-native settings classes for Nekogram, ExteraGram, Momogram, and Nicegram.
  */
 final class ClientNativeSettingsResolver {
 
@@ -13,65 +13,7 @@ final class ClientNativeSettingsResolver {
     static void resolveClientNativeSettings(MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {
         if (baseFragmentDesc == null) return;
 
-        // 1. Octogram (guarded by unobfuscated OctoConfig)
-        if (MappingContext.hasClass(scanner, "Lit/octogram/android/unsorted/OctoConfig;")) {
-            final String[] entryHolder = new String[1];
-            String prefFragDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-                if (!baseFragmentDesc.equals(scanner.getSuperClass(desc))) return false;
-                String candEntry = null;
-                boolean has1Arg = false;
-                for (DexScanner.MethodInfo m : methods) {
-                    if (!"<init>".equals(m.name) || m.isStatic) continue;
-                    if (m.paramDescs.length == 2 && "Ljava/lang/String;".equals(m.paramDescs[1])) {
-                        String p0 = m.paramDescs[0];
-                        if (p0.startsWith("L") && !p0.startsWith("Ljava/") && !p0.startsWith("Landroid/")) {
-                            candEntry = p0;
-                        }
-                    }
-                }
-                if (candEntry == null) return false;
-                for (DexScanner.MethodInfo m : methods) {
-                    if ("<init>".equals(m.name) && !m.isStatic
-                            && m.paramDescs.length == 1 && candEntry.equals(m.paramDescs[0])) {
-                        has1Arg = true;
-                        break;
-                    }
-                }
-                if (!has1Arg) return false;
-                boolean hasEntryField = false;
-                boolean hasStringField = false;
-                for (DexScanner.FieldInfo f : fields) {
-                    if (!f.isStatic) {
-                        if (candEntry.equals(f.typeDesc)) hasEntryField = true;
-                        else if ("Ljava/lang/String;".equals(f.typeDesc)) hasStringField = true;
-                    }
-                }
-                if (!hasEntryField || !hasStringField) return false;
-                for (DexScanner.MethodInfo em : scanner.getMethods(candEntry)) {
-                    if (!em.isStatic && em.paramDescs.length == 2
-                            && desc.equals(em.paramDescs[0])
-                            && "Landroid/content/Context;".equals(em.paramDescs[1])) {
-                        entryHolder[0] = candEntry;
-                        return true;
-                    }
-                }
-                return false;
-            });
-            if (prefFragDesc != null && entryHolder[0] != null) {
-                ctx.addClass("it.octogram.android.PreferencesFragment", prefFragDesc);
-                ctx.addClass("it.octogram.android.PreferencesEntry", entryHolder[0]);
-                ctx.addClass("it.octogram.android.GeneralPreferencesEntry",
-                        findOctoEntry(scanner, prefFragDesc, "general", "alwaysShowDownloads", "hideStories"));
-                ctx.addClass("it.octogram.android.ChatsPreferencesEntry",
-                        findOctoEntry(scanner, prefFragDesc, "chats", "formatTimeWithSeconds", "numberRounding", "showDcId"));
-                ctx.addClass("it.octogram.android.PrivacyPreferencesEntry",
-                        findOctoEntry(scanner, prefFragDesc, "privacy", "hidePhoneNumber", "phoneNumberAlternative"));
-                ctx.addClass("it.octogram.android.ExperimentsPreferencesEntry",
-                        findOctoEntry(scanner, prefFragDesc, "experimental", "experimentsEnabled", "downloadBoost", "uploadBoost"));
-            }
-        }
-
-        // 2. Nagram 13.1.1 / NagramX / NagramXF & Nekogram (tw.nekomimi.nekogram.settings.*)
+        // 1. Nagram / NagramXF & Nekogram (tw.nekomimi.nekogram.settings.*)
         String nekoPkg = "Ltw/nekomimi/nekogram/settings/";
         String baseNekoXDesc = "Ltw/nekomimi/nekogram/settings/BaseNekoXSettingsActivity;";
         if (!MappingContext.hasClass(scanner, baseNekoXDesc)) {
@@ -269,39 +211,6 @@ final class ClientNativeSettingsResolver {
                     "NG_GLOBAL_PREFS");
         }
         ctx.addClass("app.nicegram.NicegramSettingsActivity", nicegramSettingsDesc);
-    }
-
-    static String findOctoEntry(DexScanner scanner, String prefFragDesc, String screenSlug, String... octoConfigFields) {
-        return scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-            boolean hasNoArgCtor = false;
-            boolean hasCreatePrefs = false;
-            boolean hasSlug = false;
-            int matchedFields = 0;
-            boolean[] fieldMatched = new boolean[octoConfigFields.length];
-            for (DexScanner.MethodInfo m : methods) {
-                if ("<init>".equals(m.name) && !m.isStatic && m.paramDescs.length == 0) {
-                    hasNoArgCtor = true;
-                }
-                if (!m.isStatic && m.paramDescs.length == 2
-                        && prefFragDesc.equals(m.paramDescs[0])
-                        && "Landroid/content/Context;".equals(m.paramDescs[1])) {
-                    hasCreatePrefs = true;
-                }
-            }
-            if (!hasNoArgCtor || !hasCreatePrefs) return false;
-            for (DexScanner.MethodInfo m : methods) {
-                if (!hasSlug && screenSlug != null && m.usesString(screenSlug)) {
-                    hasSlug = true;
-                }
-                for (int i = 0; i < octoConfigFields.length; i++) {
-                    if (!fieldMatched[i] && m.readsFieldNamed(octoConfigFields[i])) {
-                        fieldMatched[i] = true;
-                        matchedFields++;
-                    }
-                }
-            }
-            return (screenSlug == null || hasSlug) && matchedFields == octoConfigFields.length;
-        });
     }
 
 }

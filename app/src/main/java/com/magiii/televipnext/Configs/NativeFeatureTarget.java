@@ -14,8 +14,6 @@ public final class NativeFeatureTarget {
     public enum LaunchMode {
         /** Direct BaseFragment subclass instantiated via constructor. */
         FRAGMENT,
-        /** Wrapper BaseFragment taking a delegate entry instance (e.g. OctoGram PreferencesFragment). */
-        WRAPPER_FRAGMENT,
         /** Static factory method returning a BaseFragment. */
         STATIC_FACTORY,
         /** ExteraGram SettingsRegistry.getInstance().handleLink(alias, null). */
@@ -31,8 +29,7 @@ public final class NativeFeatureTarget {
         CHERRYGRAM_SLUG,
         NEKO_SCROLL_TO_ROW,
         NEKOGRAM_SCROLL_TO_ROW,
-        MOMO_SET_SCROLL_TO,
-        OCTO_WRAPPER_KEY
+        MOMO_SET_SCROLL_TO
     }
 
     private static final String EXTERA_SETTINGS_REGISTRY =
@@ -44,7 +41,6 @@ public final class NativeFeatureTarget {
     public final LaunchMode launchMode;
     public final String targetClassName;
     public final String[] fallbackClassNames;
-    public final String wrapperClassName;
     public final String factoryMethodName;
     public final Object[] ctorArgs;
     public final Bundle activityExtras;
@@ -61,7 +57,6 @@ public final class NativeFeatureTarget {
         this.launchMode = b.launchMode != null ? b.launchMode : LaunchMode.INFO_ONLY;
         this.targetClassName = b.targetClassName;
         this.fallbackClassNames = b.fallbackClassNames != null ? b.fallbackClassNames.clone() : EMPTY_STRINGS;
-        this.wrapperClassName = b.wrapperClassName;
         this.factoryMethodName = b.factoryMethodName;
         this.ctorArgs = b.ctorArgs != null ? b.ctorArgs.clone() : EMPTY_OBJECTS;
         this.activityExtras = b.activityExtras != null ? new Bundle(b.activityExtras) : null;
@@ -89,7 +84,6 @@ public final class NativeFeatureTarget {
         if (other == null) return false;
         return launchMode == other.launchMode
                 && Objects.equals(targetClassName, other.targetClassName)
-                && Objects.equals(wrapperClassName, other.wrapperClassName)
                 && Objects.equals(factoryMethodName, other.factoryMethodName)
                 && nativeScrollMode == other.nativeScrollMode
                 && Objects.equals(nativeScrollKey, other.nativeScrollKey)
@@ -105,12 +99,6 @@ public final class NativeFeatureTarget {
 
     public static Builder fragment(String className) {
         return new Builder(LaunchMode.FRAGMENT, className);
-    }
-
-    public static Builder wrapperFragment(String wrapperClassName, String entryClassName) {
-        Builder b = new Builder(LaunchMode.WRAPPER_FRAGMENT, entryClassName);
-        b.wrapperClassName = wrapperClassName;
-        return b;
     }
 
     public static Builder factory(String ownerClassName, String methodName, Object... args) {
@@ -142,7 +130,6 @@ public final class NativeFeatureTarget {
         private final LaunchMode launchMode;
         private final String targetClassName;
         private String[] fallbackClassNames;
-        private String wrapperClassName;
         private String factoryMethodName;
         private Object[] ctorArgs;
         private Bundle activityExtras;

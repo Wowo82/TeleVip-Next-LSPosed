@@ -19,18 +19,14 @@ public class ClientManager {
         iMe("com.iMe.android", "iMe"),
         iMeWeb("com.iMe.android.web", "iMe"),
         forkgram("org.forkgram.messenger", "Forkgram"),
-        forkgramBeta("org.forkclient.messenger.beta", "Forkgram"),
         Telegraph("ir.ilmili.telegraph", "Telegraph", com.magiii.televipnext.Clients.Telegraph.class),
         Momogram("momo.gram", "Momogram", com.magiii.televipnext.Clients.Momogram.class),
         Nekogram("tw.nekomimi.nekogram", "Nekogram", true),
         Cherrygram("uz.unnarsx.cherrygram", "Cherrygram", true),
-        ForkgramClassic("org.forkgram.classic", "Forkgram Classic"),
         Turrit("org.telegram.group", "Turrit", com.magiii.televipnext.Clients.Turrit.class),
         NagramXF("fork.risin42.nagramx", "Nagram X Fork"),
         Mercurygram("it.belloworld.mercurygram", "Mercurygram"),
-        ExteraGram("com.exteragram.messenger", "exteraGram"),
-        NagramX("nu.gpu.nagram", "Nagram X"),
-        Octogram("it.octogram.android", "OctoGram");
+        ExteraGram("com.exteragram.messenger", "exteraGram");
 
         private final boolean tgnetObfuscated;
         private final String pkg;

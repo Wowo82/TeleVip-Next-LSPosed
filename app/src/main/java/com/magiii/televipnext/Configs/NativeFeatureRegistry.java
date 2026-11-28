@@ -10,7 +10,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Centralized 14-client matrix mapping (Client, TeleVip featureKey) -> NativeFeatureTarget.
+ * Centralized client matrix mapping (Client, TeleVip featureKey) -> NativeFeatureTarget.
  * Only strictly free, user-facing, full native equivalents are registered here.
  */
 public final class NativeFeatureRegistry {
@@ -21,9 +21,7 @@ public final class NativeFeatureRegistry {
     static {
         registerCherrygram();
         registerExteraGram();
-        registerOctogram();
         registerNagram();
-        registerNagramX();
         registerNagramXF();
         registerNekogram();
         registerMomogram();
@@ -184,75 +182,7 @@ public final class NativeFeatureRegistry {
     }
 
     // =========================================================================
-    // 3. Octogram (it.octogram.android)
-    // =========================================================================
-    private static void registerOctogram() {
-        final ClientManager.Client c = ClientManager.Client.Octogram;
-        final String wrapper = "it.octogram.android.PreferencesFragment";
-        final String privacy = "it.octogram.android.PrivacyPreferencesEntry";
-        final String general = "it.octogram.android.GeneralPreferencesEntry";
-        final String experiments = "it.octogram.android.ExperimentsPreferencesEntry";
-        final String chats = "it.octogram.android.ChatsPreferencesEntry";
-
-        put(c, Keys.HidePhone, NativeFeatureTarget.wrapperFragment(wrapper, privacy)
-                .nativeScroll(NativeScrollMode.OCTO_WRAPPER_KEY, "hidePhoneNumber")
-                .resKeys("HidePhoneNumber")
-                .texts("Hide phone number")
-                .hint("OctoGram > Privacy")
-                .build());
-
-        put(c, Keys.HideStoriesChatList, NativeFeatureTarget.wrapperFragment(wrapper, general)
-                .nativeScroll(NativeScrollMode.OCTO_WRAPPER_KEY, "hideStories")
-                .resKeys("HideStories")
-                .texts("Hide stories")
-                .hint("OctoGram > General")
-                .build());
-
-        put(c, Keys.DownloadSpeed, NativeFeatureTarget.wrapperFragment(wrapper, experiments)
-                .nativeScroll(NativeScrollMode.OCTO_WRAPPER_KEY, "downloadBoost")
-                .resKeys("DownloadBoost", "DownloadBoostType")
-                .texts("Download boost", "Download Boost type")
-                .hint("OctoGram > Experiments")
-                .build());
-
-        put(c, Keys.UploadSpeed, NativeFeatureTarget.wrapperFragment(wrapper, experiments)
-                .nativeScroll(NativeScrollMode.OCTO_WRAPPER_KEY, "uploadBoost")
-                .resKeys("UploadBoost")
-                .texts("Upload boost")
-                .hint("OctoGram > Experiments")
-                .build());
-
-        put(c, Keys.ShowUserID, NativeFeatureTarget.wrapperFragment(wrapper, chats)
-                .nativeScroll(NativeScrollMode.OCTO_WRAPPER_KEY, "showDcId")
-                .resKeys("ShowDcID", "ShowRegistrationDate")
-                .texts("Show Datacenter and ID", "Show registration date")
-                .hint("OctoGram > Chats")
-                .build());
-
-        put(c, Keys.ShowTimeSeconds, NativeFeatureTarget.wrapperFragment(wrapper, chats)
-                .nativeScroll(NativeScrollMode.OCTO_WRAPPER_KEY, "formatTimeWithSeconds")
-                .resKeys("FormatTimeWithSeconds")
-                .texts("Format time with seconds")
-                .hint("OctoGram > Chats")
-                .build());
-
-        put(c, Keys.DisableNumberRounding, NativeFeatureTarget.wrapperFragment(wrapper, chats)
-                .nativeScroll(NativeScrollMode.OCTO_WRAPPER_KEY, "numberRounding")
-                .resKeys("NumberRounding")
-                .texts("Number rounding")
-                .hint("OctoGram > Chats")
-                .build());
-
-        put(c, Keys.AlwaysShowDownloads, NativeFeatureTarget.wrapperFragment(wrapper, general)
-                .nativeScroll(NativeScrollMode.OCTO_WRAPPER_KEY, "alwaysShowDownloads")
-                .resKeys("AlwaysShowDownloads")
-                .texts("Don't hide downloads")
-                .hint("OctoGram > General")
-                .build());
-    }
-
-    // =========================================================================
-    // 4. Nagram (xyz.nextalone.nagram)
+    // 3. Nagram (xyz.nextalone.nagram)
     // =========================================================================
     private static void registerNagram() {
         final ClientManager.Client c = ClientManager.Client.Nagram;
@@ -368,161 +298,7 @@ public final class NativeFeatureRegistry {
     }
 
     // =========================================================================
-    // 5. NagramX (nu.gpu.nagram)
-    // =========================================================================
-    private static void registerNagramX() {
-        final ClientManager.Client c = ClientManager.Client.NagramX;
-        final String ghost = "tw.nekomimi.nekogram.settings.GhostModeActivity";
-        final String general = "tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity";
-        final String chat = "tw.nekomimi.nekogram.settings.NekoChatSettingsActivity";
-        final String experimental = "tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity";
-
-        NativeFeatureTarget nxHideSeen = NativeFeatureTarget.fragment(ghost)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "sendReadMessagePackets")
-                .resKeys("DontSendReadMessagePackets")
-                .texts("Don't Read Messages")
-                .hint("Nagram X > Ghost Mode")
-                .build();
-        putAll(c, nxHideSeen, Keys.HideSeenPrivateChat, Keys.HideSeenChannel);
-
-        put(c, Keys.MarkReadAfterSend, NativeFeatureTarget.fragment(ghost)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "markReadAfterSend")
-                .resKeys("MarkReadAfterSend")
-                .texts("Read on Interact")
-                .hint("Nagram X > Ghost Mode")
-                .build());
-
-        put(c, Keys.HideTyping, NativeFeatureTarget.fragment(ghost)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "sendUploadProgress")
-                .resKeys("DontSendUploadProgress")
-                .texts("Don't Send Typing")
-                .hint("Nagram X > Ghost Mode")
-                .build());
-
-        put(c, Keys.HideStoryView, NativeFeatureTarget.fragment(ghost)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "sendReadStoriesPackets")
-                .resKeys("DontReadStoriesPackets")
-                .texts("Don't Read Stories")
-                .hint("Nagram X > Ghost Mode")
-                .build());
-
-        put(c, Keys.HideOnline, NativeFeatureTarget.fragment(ghost)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "sendOnlinePackets")
-                .resKeys("DontSendOnlinePackets", "SendOfflinePacketAfterOnline")
-                .texts("Don't Send Online", "Go Offline Automatically")
-                .hint("Nagram X > Ghost Mode")
-                .build());
-
-        put(c, Keys.HidePhone, NativeFeatureTarget.fragment(general)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "HidePhone")
-                .resKeys("HidePhone")
-                .texts("Hide Phone Number")
-                .hint("Nagram X > General")
-                .build());
-
-        NativeFeatureTarget nxStories = NativeFeatureTarget.fragment(experimental)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "DisableStories")
-                .resKeys("DisableStories")
-                .texts("Disable Stories")
-                .hint("Nagram X > Experimental")
-                .build();
-        putAll(c, nxStories,
-                Keys.HideStoriesChatList,
-                Keys.HideStoriesRings,
-                Keys.HideStoriesProfile,
-                Keys.DisableStoriesPosting);
-
-        NativeFeatureTarget nxDeleted = NativeFeatureTarget.fragment(experimental)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "EnableSaveDeletedMessages")
-                .resKeys("EnableSaveDeletedMessages")
-                .texts("Save Deleted Messages")
-                .hint("Nagram X > Experimental")
-                .build();
-        putAll(c, nxDeleted,
-                Keys.ShowDeletedPrivate,
-                Keys.ShowDeletedGroups,
-                Keys.ShowDeletedChannels);
-
-        put(c, Keys.ClearDeletedMessages, NativeFeatureTarget.fragment(experimental)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "ClearMessageDatabase")
-                .resKeys("ClearMessageDatabase")
-                .texts("Clear Message Database")
-                .hint("Nagram X > Experimental")
-                .build());
-
-        put(c, Keys.ShowMessageID, NativeFeatureTarget.fragment(chat)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "ShowMessageID")
-                .resKeys("ShowMessageID")
-                .texts("Show Message ID")
-                .hint("Nagram X > Chats")
-                .build());
-
-        put(c, Keys.SaveEditsHistory, NativeFeatureTarget.fragment(experimental)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "EnableSaveEditsHistory")
-                .resKeys("EnableSaveEditsHistory")
-                .texts("Save Edits History")
-                .hint("Nagram X > Experimental")
-                .build());
-
-        put(c, Keys.DownloadSpeed, NativeFeatureTarget.fragment(experimental)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "enhancedFileLoader")
-                .resKeys("enhancedFileLoader")
-                .texts("Download Speed Boost")
-                .hint("Nagram X > Experimental")
-                .build());
-
-        put(c, Keys.UploadSpeed, NativeFeatureTarget.fragment(experimental)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "uploadBoost")
-                .resKeys("uploadBoost")
-                .texts("Upload Speed Boost")
-                .hint("Nagram X > Experimental")
-                .build());
-
-        put(c, Keys.HideNewChatButton, NativeFeatureTarget.fragment(general)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "DisableDialogsFloatingButton")
-                .resKeys("DisableDialogsFloatingButton")
-                .texts("Hide Floating Button")
-                .hint("Nagram X > General")
-                .build());
-
-        put(c, Keys.ShowUserID, NativeFeatureTarget.fragment(general)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "ShowIdAndDc")
-                .resKeys("ShowIdAndDc")
-                .texts("Show ID / DC in Profile")
-                .hint("Nagram X > General")
-                .build());
-
-        put(c, Keys.ShowTimeSeconds, NativeFeatureTarget.fragment(chat)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "showSeconds")
-                .resKeys("showSeconds")
-                .texts("Show Timestamp in Seconds")
-                .hint("Nagram X > Chats")
-                .build());
-
-        put(c, Keys.DisableNumberRounding, NativeFeatureTarget.fragment(general)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "DisableNumberRounding")
-                .resKeys("DisableNumberRounding")
-                .texts("Disable Number Rounding")
-                .hint("Nagram X > General")
-                .build());
-
-        put(c, Keys.AlwaysShowDownloads, NativeFeatureTarget.fragment(general)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "AlwaysShowDownloadIcon")
-                .resKeys("AlwaysShowDownloadIcon")
-                .texts("Always Show Download Icon")
-                .hint("Nagram X > General")
-                .build());
-
-        put(c, Keys.TelegramPremium, NativeFeatureTarget.fragment(experimental)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "localPremium")
-                .resKeys("localPremium")
-                .texts("Local Premium")
-                .hint("Nagram X > Experimental")
-                .build());
-    }
-
-    // =========================================================================
-    // 6. NagramXF (fork.risin42.nagramx)
+    // 4. NagramXF (fork.risin42.nagramx)
     // =========================================================================
     private static void registerNagramXF() {
         final ClientManager.Client c = ClientManager.Client.NagramXF;
@@ -699,7 +475,7 @@ public final class NativeFeatureRegistry {
     }
 
     // =========================================================================
-    // 7. Nekogram (tw.nekomimi.nekogram)
+    // 5. Nekogram (tw.nekomimi.nekogram)
     // =========================================================================
     private static void registerNekogram() {
         final ClientManager.Client c = ClientManager.Client.Nekogram;
@@ -743,7 +519,7 @@ public final class NativeFeatureRegistry {
     }
 
     // =========================================================================
-    // 8. Momogram (momo.gram)
+    // 6. Momogram (momo.gram)
     // =========================================================================
     private static void registerMomogram() {
         final ClientManager.Client c = ClientManager.Client.Momogram;
@@ -854,7 +630,7 @@ public final class NativeFeatureRegistry {
     }
 
     // =========================================================================
-    // 9. Forkgram (forkgram, forkgramBeta, ForkgramClassic)
+    // 7. Forkgram (org.forkgram.messenger)
     // =========================================================================
     private static void registerForkgramFamily() {
         final String forkSettings = "org.forkgram.messenger.ForkSettingsActivity";
@@ -875,14 +651,11 @@ public final class NativeFeatureRegistry {
                 .hint("Forkgram > Fork Settings")
                 .build());
 
-        registerShared(map,
-                ClientManager.Client.forkgram,
-                ClientManager.Client.forkgramBeta,
-                ClientManager.Client.ForkgramClassic);
+        registerShared(map, ClientManager.Client.forkgram);
     }
 
     // =========================================================================
-    // 10. Telegraph (ir.ilmili.telegraph)
+    // 8. Telegraph (ir.ilmili.telegraph)
     // =========================================================================
     private static void registerTelegraph() {
         final ClientManager.Client c = ClientManager.Client.Telegraph;
@@ -940,7 +713,7 @@ public final class NativeFeatureRegistry {
     }
 
     // =========================================================================
-    // 11. iMe (iMe, iMeWeb)
+    // 9. iMe (iMe, iMeWeb)
     // =========================================================================
     private static void registerIMeFamily() {
         final String messages = "com.iMe.fork.ui.fragment.MessagesSettingsFragment";
@@ -988,7 +761,7 @@ public final class NativeFeatureRegistry {
     }
 
     // =========================================================================
-    // 12. Mercurygram (it.belloworld.mercurygram)
+    // 10. Mercurygram (it.belloworld.mercurygram)
     // =========================================================================
     private static void registerMercurygram() {
         final ClientManager.Client c = ClientManager.Client.Mercurygram;
@@ -1026,7 +799,7 @@ public final class NativeFeatureRegistry {
     }
 
     // =========================================================================
-    // 13. Nicegram (app.nicegram)
+    // 11. Nicegram (app.nicegram)
     // =========================================================================
     private static void registerNicegram() {
         final ClientManager.Client c = ClientManager.Client.Nicegram;

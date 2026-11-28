@@ -42,6 +42,7 @@ public class HideBottomBarTabs {
     private static final int INDEX_SETTINGS = 2;
     private static final int INDEX_CALLS = 3;
     private static final int INDEX_PROFILE = 4;
+    private static final int INDEX_FEED = 5;
 
     private static final int PILL_MAX_WIDTH_4_TABS_DP = 344;
     private static final int PILL_MAX_WIDTH_3_TABS_DP = 312;
@@ -124,10 +125,16 @@ public class HideBottomBarTabs {
         return isHideContacts() && isHideSettingsOrCalls() && isHideProfile();
     }
 
-    private static boolean isPositionHidden(int pos) {
-        if (pos == POSITION_CONTACTS) return isHideContacts();
-        if (pos == POSITION_CALLS_OR_SETTINGS) return isHideSettingsOrCalls();
-        if (pos == POSITION_PROFILE) return isHideProfile();
+    private static boolean isPositionHidden(Object mainTabs, int pos) {
+        if (hasContactsOrFeedTab(mainTabs) && pos == POSITION_CONTACTS) {
+            return isHideContacts();
+        }
+        if (pos == getPositionCallsOrSettings(mainTabs)) {
+            return isHideSettingsOrCalls();
+        }
+        if (pos == getPositionProfile(mainTabs)) {
+            return isHideProfile();
+        }
         return false;
     }
 
@@ -221,6 +228,18 @@ public class HideBottomBarTabs {
                 });
             }
 
+            if (ReflectHelper.findMethodExactIfExists(mainTabsCls, "checkUi_contactsOrFeedTabVisible", boolean.class) != null) {
+                HMethod.hookMethod(mainTabsCls, "checkUi_contactsOrFeedTabVisible", boolean.class, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        if (Boolean.TRUE.equals(IN_APPLY.get())) return;
+                        registerInstance(param.thisObject);
+                        boolean animated = param.args.length > 0 && Boolean.TRUE.equals(param.args[0]);
+                        applyToInstance(param.thisObject, animated);
+                    }
+                });
+            }
+
             if (hasNoArgMethod(mainTabsCls, checkUiTabsPositionMethod)) {
                 HMethod.hookMethod(mainTabsCls, checkUiTabsPositionMethod, new BaseMethodHook() {
                     @Override
@@ -248,9 +267,10 @@ public class HideBottomBarTabs {
                     HMethod.hookMethod(vpLayoutCls, canScrollBackwardMethod, MotionEvent.class, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (!isAnyTabHidden() || !VIEWPAGER_TO_MAIN_TABS.containsKey(param.thisObject)) return;
+                            Object mainTabs = VIEWPAGER_TO_MAIN_TABS.get(param.thisObject);
+                            if (!isAnyTabHidden() || mainTabs == null) return;
                             int cur = getCurrentPosition(param.thisObject);
-                            if (cur - 1 < 0 || isPositionHidden(cur - 1)) {
+                            if (cur - 1 < 0 || isPositionHidden(mainTabs, cur - 1)) {
                                 param.setResult(false);
                             }
                         }
@@ -261,9 +281,10 @@ public class HideBottomBarTabs {
                     HMethod.hookMethod(vpLayoutCls, canScrollForwardMethod, MotionEvent.class, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (!isAnyTabHidden() || !VIEWPAGER_TO_MAIN_TABS.containsKey(param.thisObject)) return;
+                            Object mainTabs = VIEWPAGER_TO_MAIN_TABS.get(param.thisObject);
+                            if (!isAnyTabHidden() || mainTabs == null) return;
                             int cur = getCurrentPosition(param.thisObject);
-                            if (cur + 1 >= TABS_COUNT || isPositionHidden(cur + 1)) {
+                            if (cur + 1 >= getTabsCount(mainTabs) || isPositionHidden(mainTabs, cur + 1)) {
                                 param.setResult(false);
                             }
                         }
@@ -603,7 +624,10 @@ public class HideBottomBarTabs {
                 }
             }
 
-            boolean visContacts = !isHideContacts();
+            boolean hasContactsOrFeed = hasContactsOrFeedTab(mainTabs);
+            boolean feedTabEnabled = tabs.length > INDEX_FEED && isFeedTabEnabled(mainTabs);
+            boolean visContacts = hasContactsOrFeed && !feedTabEnabled && !isHideContacts();
+            boolean visFeed = hasContactsOrFeed && feedTabEnabled && !isHideContacts();
             boolean visSettings = !showCallsTab && !isHideSettingsOrCalls();
             boolean visCalls = showCallsTab && !isHideSettingsOrCalls();
             boolean visProfile = !isHideProfile();
@@ -614,14 +638,20 @@ public class HideBottomBarTabs {
                 setTabVisible(tabsView, tabs[INDEX_SETTINGS], visSettings, animated);
                 setTabVisible(tabsView, tabs[INDEX_CALLS], visCalls, animated);
                 setTabVisible(tabsView, tabs[INDEX_PROFILE], visProfile, animated);
+                if (tabs.length > INDEX_FEED) {
+                    setTabVisible(tabsView, tabs[INDEX_FEED], visFeed, animated);
+                }
             } else {
                 setViewVisibility(tabs[INDEX_CONTACTS], visContacts);
                 setViewVisibility(tabs[INDEX_SETTINGS], visSettings);
                 setViewVisibility(tabs[INDEX_CALLS], visCalls);
                 setViewVisibility(tabs[INDEX_PROFILE], visProfile);
+                if (tabs.length > INDEX_FEED) {
+                    setViewVisibility(tabs[INDEX_FEED], visFeed);
+                }
             }
 
-            int visibleCount = 1 + (visContacts ? 1 : 0) + ((visSettings || visCalls) ? 1 : 0) + (visProfile ? 1 : 0);
+            int visibleCount = 1 + ((visContacts || visFeed) ? 1 : 0) + ((visSettings || visCalls) ? 1 : 0) + (visProfile ? 1 : 0);
             if (setMaxWidthMethodObj != null) {
                 int maxWidthDp = visibleCount >= 4 ? PILL_MAX_WIDTH_4_TABS_DP
                         : (visibleCount == 3 ? PILL_MAX_WIDTH_3_TABS_DP : PILL_MAX_WIDTH_2_TABS_DP);
@@ -650,7 +680,7 @@ public class HideBottomBarTabs {
             Object vp = getFieldSafe(mainTabs, viewPagerField);
             if (vp != null) {
                 int curPos = getCurrentPosition(vp);
-                if (isPositionHidden(curPos)) {
+                if (isPositionHidden(mainTabs, curPos)) {
                     if (!selectTabChecked) {
                         selectTabChecked = true;
                         selectTabMethodObj = ReflectHelper.findMethodInHierarchy(
@@ -741,6 +771,50 @@ public class HideBottomBarTabs {
 
     private static boolean hasNoArgMethod(Class<?> cls, String name) {
         return ReflectHelper.findMethodInHierarchy(cls, name) != null;
+    }
+
+    private static boolean hasContactsOrFeedTab(Object mainTabs) {
+        return invokeBoolMethodOrDefault(mainTabs, "hasContactsOrFeedTab", true);
+    }
+
+    private static boolean isFeedTabEnabled(Object mainTabs) {
+        return invokeBoolMethodOrDefault(mainTabs, "isFeedTabEnabled", false);
+    }
+
+    private static int getTabsCount(Object mainTabs) {
+        return invokeIntMethodOrDefault(mainTabs, "getTabsCount", TABS_COUNT);
+    }
+
+    private static int getPositionCallsOrSettings(Object mainTabs) {
+        return invokeIntMethodOrDefault(mainTabs, "getPositionCallsOrSettings", POSITION_CALLS_OR_SETTINGS);
+    }
+
+    private static int getPositionProfile(Object mainTabs) {
+        return invokeIntMethodOrDefault(mainTabs, "getPositionProfile", POSITION_PROFILE);
+    }
+
+    private static boolean invokeBoolMethodOrDefault(Object target, String name, boolean fallback) {
+        if (target == null || name == null) return fallback;
+        Method m = ReflectHelper.findMethodInHierarchy(target.getClass(), name);
+        if (m == null) return fallback;
+        try {
+            Object res = m.invoke(target);
+            return res instanceof Boolean ? (Boolean) res : fallback;
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
+    private static int invokeIntMethodOrDefault(Object target, String name, int fallback) {
+        if (target == null || name == null) return fallback;
+        Method m = ReflectHelper.findMethodInHierarchy(target.getClass(), name);
+        if (m == null) return fallback;
+        try {
+            Object res = m.invoke(target);
+            return res instanceof Integer ? (Integer) res : fallback;
+        } catch (Throwable ignored) {
+            return fallback;
+        }
     }
 
     private static boolean invokeNoArgIfExists(Object target, String name) {

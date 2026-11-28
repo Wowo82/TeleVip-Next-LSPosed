@@ -63,22 +63,22 @@ A dual-API Xposed module (native **libxposed API 101–102** with **Legacy API 9
 
 ---
 
-## 📱 Supported Clients (19 Active)
+## 📱 Supported Clients (18 Active)
 
 | Official & Base | Third-Party Clients |
 |---|---|
-| Telegram (`org.telegram.messenger`) | Mercurygram (`it.belloworld.mercurygram`) |
-| Telegram Beta (`org.telegram.messenger.beta`) | Nagram (`xyz.nextalone.nagram`) |
-| Telegram Web (`org.telegram.messenger.web`) | Nagram XF (`fork.risin42.nagramx`) |
-| Plus Messenger (`org.telegram.plus`) | Nekogram (`tw.nekomimi.nekogram`) |
-| iMe (`com.iMe.android`) | Cherrygram (`uz.unnarsx.cherrygram`) |
-| iMe Web (`com.iMe.android.web`) | Nicegram (`app.nicegram`) |
-| Forkgram (`org.forkgram.messenger`) | Telegraph (`ir.ilmili.telegraph`) |
-| ForkClient Beta (`org.forkclient.messenger.beta`) | Momogram (`momo.gram`) |
-| Forkgram Classic (`org.forkgram.classic`) | Turrit (`org.telegram.group`) |
-| X Plus (`com.xplus.messenger`) | |
+| Telegram (`org.telegram.messenger`) | exteraGram (`com.exteragram.messenger`) |
+| Telegram Beta (`org.telegram.messenger.beta`) | Mercurygram (`it.belloworld.mercurygram`) |
+| Telegram Web (`org.telegram.messenger.web`) | Nagram (`xyz.nextalone.nagram`) |
+| Plus Messenger (`org.telegram.plus`) | Nagram XF (`fork.risin42.nagramx`) |
+| iMe (`com.iMe.android`) | Nekogram (`tw.nekomimi.nekogram`) |
+| iMe Web (`com.iMe.android.web`) | Cherrygram (`uz.unnarsx.cherrygram`) |
+| Forkgram (`org.forkgram.messenger`) | Nicegram (`app.nicegram`) |
+| X Plus (`com.xplus.messenger`) | Telegraph (`ir.ilmili.telegraph`) |
+| | Momogram (`momo.gram`) |
+| | Turrit (`org.telegram.group`) |
 
-> Note: Runtime DEX `AutoMappingResolver` supports fully obfuscated, partially obfuscated, root-repackaged (`tgnet`-obfuscated), and legacy drawer-UI builds automatically — keeping official Telegram, Plus Messenger, Mercurygram, Nagram, Nekogram, Cherrygram, Telegraph, Momogram, Forkgram, Forkgram Classic, Nicegram, iMe, X Plus, and Turrit working across updates without hardcoded JSON mapping tables.
+> Note: Runtime DEX `AutoMappingResolver` supports fully obfuscated, partially obfuscated, and root-repackaged (`tgnet`-obfuscated) builds automatically — keeping official Telegram, Plus Messenger, exteraGram, Mercurygram, Nagram, Nagram XF, Nekogram, Cherrygram, Telegraph, Momogram, Forkgram, Nicegram, iMe, X Plus, and Turrit working across updates without hardcoded JSON mapping tables.
 
 ---
 
