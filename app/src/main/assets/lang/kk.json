@@ -1,5 +1,7 @@
 {
   "Age": "Жасы",
+  "AllowNativeClientFeatures": "Клиенттің кіріктірілген мүмкіндіктерін ашу",
+  "AllowNativeClientFeaturesDesc": "Осы Telegram клиентінде бар TeleVip Next параметрлерін қосуға рұқсат береді. Екеуі қатар қосулы болса, қайшылық туындауы мүмкін.",
   "AlwaysShowDownloads": "Жүктеулерді әрқашан көрсету",
   "AlwaysShowDownloadsDesc": "Чат тізімінің үстіңгі панелінде жүктеулер белгішесін әрқашан көрсетіп тұрады",
   "AlwaysShowProxy": "Проксиді әрқашан көрсету",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Хикаяларды тікелей құрылғыға сақтауға мүмкіндік береді",
   "EnableVoiceMessageSaving": "Дауыстық хабарламаларды сақтауға рұқсат ету",
   "EnableVoiceMessageSavingDesc": "Дауыстық хабарламаларды тікелей аудио файл түрінде сақтайды",
+  "ExperimentalSettings": "Тәжірибелік",
   "FixTLError": "TL қатесін жасыру",
   "FixTLErrorDesc": "Клиент көрсететін «TL error» деген қалқымалы терезелерді жасырады",
   "ForwardRestrictedFailed": "Тыйым салынған чаттан хабарламаны қайта жіберу сәтсіз аяқталды",

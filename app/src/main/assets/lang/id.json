@@ -1,5 +1,7 @@
 {
   "Age": "Usia Akun",
+  "AllowNativeClientFeatures": "Buka Fitur Bawaan Klien",
+  "AllowNativeClientFeaturesDesc": "Izinkan mengaktifkan opsi TeleVip Next yang sudah tersedia di klien Telegram ini. Dapat menimbulkan konflik jika keduanya aktif bersamaan.",
   "AlwaysShowDownloads": "Selalu Tampilkan Unduhan",
   "AlwaysShowDownloadsDesc": "Selalu tampilkan ikon unduhan di bilah atas daftar chat.",
   "AlwaysShowProxy": "Selalu Tampilkan Tombol Proxy",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Izinkan penyimpanan story langsung ke perangkat.",
   "EnableVoiceMessageSaving": "Izinkan Penyimpanan Pesan Suara",
   "EnableVoiceMessageSavingDesc": "Simpan pesan suara sebagai berkas audio.",
+  "ExperimentalSettings": "Eksperimental",
   "FixTLError": "Sembunyikan Galat TL",
   "FixTLErrorDesc": "Sembunyikan pop-up galat TL yang sesekali ditampilkan klien.",
   "ForwardRestrictedFailed": "Gagal meneruskan pesan dari chat dengan pembatasan",

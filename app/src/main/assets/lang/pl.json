@@ -1,5 +1,7 @@
 {
   "Age": "Wiek",
+  "AllowNativeClientFeatures": "Odblokuj wbudowane funkcje klienta",
+  "AllowNativeClientFeaturesDesc": "Pozwala włączyć opcje TeleVip Next, które są już wbudowane w tego klienta Telegrama. Może powodować konflikty, jeśli obie są włączone jednocześnie.",
   "AlwaysShowDownloads": "Zawsze pokazuj pobieranie",
   "AlwaysShowDownloadsDesc": "Zawsze utrzymuje ikonę pobierania widoczną na górnym pasku listy czatów",
   "AlwaysShowProxy": "Zawsze pokazuj proxy",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Umożliwia zapisywanie relacji bezpośrednio na urządzeniu",
   "EnableVoiceMessageSaving": "Włącz zapisywanie wiadomości głosowych",
   "EnableVoiceMessageSavingDesc": "Zapisuje wiadomości głosowe bezpośrednio jako pliki audio",
+  "ExperimentalSettings": "Eksperymentalne",
   "FixTLError": "Ukryj błąd TL",
   "FixTLErrorDesc": "Ukrywa sporadyczne wyskakujące komunikaty „błąd TL” pokazywane przez klienta",
   "ForwardRestrictedFailed": "Nie udało się przekazać wiadomości z ograniczonego czatu",

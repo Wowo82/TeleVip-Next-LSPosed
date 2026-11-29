@@ -1,5 +1,7 @@
 {
   "Age": "سن",
+  "AllowNativeClientFeatures": "باز کردن قابلیت‌های داخلی کلاینت",
+  "AllowNativeClientFeaturesDesc": "اجازه فعال‌سازی گزینه‌های TeleVip Next که از قبل در این کلاینت تلگرام وجود دارند را می‌دهد. در صورت فعال بودن هم‌زمان هر دو، ممکن است تداخل ایجاد شود.",
   "AlwaysShowDownloads": "نمایش همیشگی آیکون دانلودها",
   "AlwaysShowDownloadsDesc": "آیکون دانلودها را همیشه در نوار بالای لیست گفتگوها نمایش بده",
   "AlwaysShowProxy": "نمایش همیشگی پروکسی",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "امکان ذخیره مستقیم استوری‌ها در دستگاه",
   "EnableVoiceMessageSaving": "فعال کردن ذخیره پیام‌های صوتی",
   "EnableVoiceMessageSavingDesc": "ذخیره مستقیم پیام‌های صوتی به عنوان فایل صوتی",
+  "ExperimentalSettings": "آزمایشی",
   "FixTLError": "مخفی کردن خطای TL",
   "FixTLErrorDesc": "پنهان کردن خطاهای گاه‌به‌گاه 'TL error' کلاینت",
   "ForwardRestrictedFailed": "فوروارد پیام از گفتگوی محدودشده ناموفق بود",

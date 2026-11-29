@@ -1,5 +1,7 @@
 {
   "Age": "Ikä",
+  "AllowNativeClientFeatures": "Avaa asiakasohjelman sisäiset ominaisuudet",
+  "AllowNativeClientFeaturesDesc": "Sallii sellaisten TeleVip Next -asetusten käyttöönoton, jotka ovat jo tässä Telegram-sovelluksessa. Voi aiheuttaa ristiriitoja, jos molemmat ovat käytössä yhtä aikaa.",
   "AlwaysShowDownloads": "Näytä lataukset aina",
   "AlwaysShowDownloadsDesc": "Pidä latausten kuvake aina näkyvissä keskustelulistan yläpalkissa",
   "AlwaysShowProxy": "Näytä proxy aina",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Mahdollistaa tarinoiden tallentamisen suoraan laitteellesi",
   "EnableVoiceMessageSaving": "Salli ääniviestien tallennus",
   "EnableVoiceMessageSavingDesc": "Tallenna ääniviestit suoraan äänitiedostoina",
+  "ExperimentalSettings": "Kokeelliset",
   "FixTLError": "Piilota TL-virhe",
   "FixTLErrorDesc": "Piilottaa sovelluksen ajoittain näyttämät ”TL-virhe”-ponnahdusikkunat",
   "ForwardRestrictedFailed": "Viestin välittäminen rajoitetusta keskustelusta epäonnistui",

@@ -1,5 +1,7 @@
 {
   "Age": "Ηλικία",
+  "AllowNativeClientFeatures": "Ξεκλείδωμα ενσωματωμένων λειτουργιών",
+  "AllowNativeClientFeaturesDesc": "Επιτρέπει την ενεργοποίηση επιλογών του TeleVip Next που είναι ήδη ενσωματωμένες σε αυτόν τον client του Telegram. Ενδέχεται να υπάρξουν διενέξεις αν ενεργοποιηθούν ταυτόχρονα.",
   "AlwaysShowDownloads": "Πάντα εμφάνιση λήψεων",
   "AlwaysShowDownloadsDesc": "Διατηρεί πάντα ορατό το εικονίδιο λήψεων στην πάνω γραμμή της λίστας συνομιλιών",
   "AlwaysShowProxy": "Πάντα εμφάνιση Proxy",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Επιτρέπει την αποθήκευση ιστοριών απευθείας στη συσκευή σας",
   "EnableVoiceMessageSaving": "Ενεργοποίηση αποθήκευσης φωνητικών μηνυμάτων",
   "EnableVoiceMessageSavingDesc": "Αποθηκεύει τα φωνητικά μηνύματα απευθείας ως αρχεία ήχου",
+  "ExperimentalSettings": "Πειραματικά",
   "FixTLError": "Απόκρυψη σφάλματος TL",
   "FixTLErrorDesc": "Κρύβει τα περιστασιακά αναδυόμενα παράθυρα «σφάλμα TL» που εμφανίζει ο πελάτης",
   "ForwardRestrictedFailed": "Απέτυχε η προώθηση μηνύματος από περιορισμένη συνομιλία",

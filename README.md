@@ -29,7 +29,7 @@ A dual-API Xposed module (native **libxposed API 101–102** with **Legacy API 9
 ### ⚡ Connections & Speed
 - **Download Speed Boost** (`Off` / `Fast` / `Ultra`)
 - **Upload Speed Boost**
-  *(Features already natively built into your client are automatically shown disabled; double-tap them in TeleVip Next settings to jump directly to the client's native option)*
+  *(Features already natively built into your client are automatically shown disabled; double-tap them in TeleVip Next settings to jump directly to the client's native option, or unlock them under **Credits → Experimental**)*
 
 ### 📸 Media & Stories
 - **Disable Stories**

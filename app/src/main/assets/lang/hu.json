@@ -1,5 +1,7 @@
 {
   "Age": "Kor",
+  "AllowNativeClientFeatures": "Beépített kliensfunkciók feloldása",
+  "AllowNativeClientFeaturesDesc": "Lehetővé teszi az ebben a Telegram-kliensben már meglévő TeleVip Next opciók bekapcsolását. Ütközést okozhat, ha mindkettő egyszerre van engedélyezve.",
   "AlwaysShowDownloads": "Letöltések mindig láthatók",
   "AlwaysShowDownloadsDesc": "A letöltések ikonja mindig látható marad a chatlista felső sávjában",
   "AlwaysShowProxy": "Proxy mindig látható",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Lehetővé teszi a történetek közvetlen mentését az eszközre",
   "EnableVoiceMessageSaving": "Hangüzenetek mentésének engedélyezése",
   "EnableVoiceMessageSavingDesc": "Hangüzenetek mentése közvetlenül hangfájlként",
+  "ExperimentalSettings": "Kísérleti",
   "FixTLError": "TL hiba elrejtése",
   "FixTLErrorDesc": "Elrejti a kliens által mutatott alkalmi „TL hiba” felugró ablakokat",
   "ForwardRestrictedFailed": "Nem sikerült továbbítani az üzenetet a korlátozott chatből",

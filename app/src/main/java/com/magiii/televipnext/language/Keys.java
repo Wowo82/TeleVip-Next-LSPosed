@@ -190,6 +190,9 @@ public class Keys {
     public static final String NativeBuiltInHintNoJump = "NativeBuiltInHintNoJump";
     public static final String NativeTapAgainHint = "NativeTapAgainHint";
     public static final String NativeOpenFailed = "NativeOpenFailed";
+    public static final String ExperimentalSettings = "ExperimentalSettings";
+    public static final String AllowNativeClientFeatures = "AllowNativeClientFeatures";
+    public static final String AllowNativeClientFeaturesDesc = "AllowNativeClientFeaturesDesc";
     public static final String ProxyDisplayOff = "ProxyDisplayOff";
     public static final String ProxyDisplayMenu = "ProxyDisplayMenu";
     public static final String ProxyDisplayTopBar = "ProxyDisplayTopBar";

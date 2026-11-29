@@ -1,5 +1,7 @@
 {
   "Age": "Yaş",
+  "AllowNativeClientFeatures": "Daxili müştəri funksiyalarını aç",
+  "AllowNativeClientFeaturesDesc": "Bu Telegram müştərisində artıq mövcud olan TeleVip Next seçimlərini aktivləşdirməyə icazə verin. Hər ikisi eyni vaxtda aktiv olarsa toqquşma yarana bilər.",
   "AlwaysShowDownloads": "Endirmələri həmişə göstər",
   "AlwaysShowDownloadsDesc": "Söhbət siyahısının yuxarı panelində endirmələr ikonunu həmişə görünür saxlayır",
   "AlwaysShowProxy": "Proksini həmişə göstər",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Hekayələri birbaşa cihazınıza yadda saxlamağa imkan verir",
   "EnableVoiceMessageSaving": "Səsli mesajları yadda saxlamağı aktivləşdir",
   "EnableVoiceMessageSavingDesc": "Səsli mesajları birbaşa audio fayl kimi yadda saxlayın",
+  "ExperimentalSettings": "Eksperimental",
   "FixTLError": "TL xətasını gizlət",
   "FixTLErrorDesc": "Klientin göstərdiyi ara-sıra çıxan «TL xətası» pəncərələrini gizlədir",
   "ForwardRestrictedFailed": "Məhdudiyyətli söhbətdən mesajı yönləndirmək alınmadı",

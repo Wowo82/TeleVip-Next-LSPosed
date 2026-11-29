@@ -1,5 +1,7 @@
 {
   "Age": "Tuổi tài khoản",
+  "AllowNativeClientFeatures": "Mở khóa tính năng client đã có",
+  "AllowNativeClientFeaturesDesc": "Cho phép bật các tùy chọn TeleVip Next dù client Telegram này đã tích hợp sẵn. Có thể xung đột nếu bật song song cả hai.",
   "AlwaysShowDownloads": "Luôn hiện nút Tải xuống",
   "AlwaysShowDownloadsDesc": "Luôn hiển thị biểu tượng tải xuống trên thanh trên cùng của danh sách chat",
   "AlwaysShowProxy": "Luôn hiện Proxy",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Cho phép tải và lưu trực tiếp Tin (Stories) về thiết bị",
   "EnableVoiceMessageSaving": "Cho phép lưu tin nhắn thoại",
   "EnableVoiceMessageSavingDesc": "Lưu tin nhắn thoại trực tiếp dưới dạng tệp âm thanh",
+  "ExperimentalSettings": "Thử nghiệm",
   "FixTLError": "Ẩn lỗi TL Error",
   "FixTLErrorDesc": "Ẩn các hộp thoại báo lỗi 'TL error' thi thoảng xuất hiện",
   "ForwardRestrictedFailed": "Không thể chuyển tiếp tin nhắn từ cuộc trò chuyện bị hạn chế",

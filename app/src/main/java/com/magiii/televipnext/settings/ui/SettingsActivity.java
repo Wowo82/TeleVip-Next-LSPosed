@@ -33,6 +33,7 @@ import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.NativeFeatureTarget;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
+import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -382,6 +383,11 @@ public class SettingsActivity {
                     current.footnotes.add(item);
                 }
             } else if (current != null) {
+                if (item == ConfigManager.hideBottomBarTabs
+                        && !HideBottomBarTabs.isSupported()
+                        && !item.isNativeBuiltIn()) {
+                    continue;
+                }
                 current.items.add(item);
             } else if (type == ConfigItem.TEXT) {
                 standaloneActions.add(item);
@@ -520,6 +526,9 @@ public class SettingsActivity {
             subLp.topMargin = dp(2.5f);
             textCol.addView(subTv, subLp);
         }
+        if (item.hasNativeEquivalent()) {
+            attachNativeHintChip(textCol, null, item.getKey(), item.getNativeTarget(), p);
+        }
 
         GlassDesign.PillSwitchView sw = new GlassDesign.PillSwitchView(context, item.isEnable(), p);
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -612,6 +621,9 @@ public class SettingsActivity {
             subLp.topMargin = dp(2.5f);
             textCol.addView(subTv, subLp);
         }
+        if (parentItem.hasNativeEquivalent() || parentItem.hasAllSwitchChildrenNativeEquivalent()) {
+            attachNativeHintChip(textCol, null, parentItem.getKey(), parentItem.getUnifiedNativeEquivalentChildrenTarget(), p);
+        }
 
         GlassDesign.PillSwitchView parentSw = new GlassDesign.PillSwitchView(context, initialEnabled > 0, p);
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -686,12 +698,20 @@ public class SettingsActivity {
                     continue;
                 }
 
+                LinearLayout cTextCol = new LinearLayout(context);
+                cTextCol.setOrientation(LinearLayout.VERTICAL);
+                cTextCol.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+
                 TextView childTitle = new TextView(context);
                 childTitle.setText(Translator.get(child.getKey()));
                 childTitle.setTextColor(p.textPrimary);
                 childTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
                 childTitle.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
                 childTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                cTextCol.addView(childTitle);
+                if (child.hasNativeEquivalent()) {
+                    attachNativeHintChip(cTextCol, null, child.getKey(), child.getNativeTarget(), p);
+                }
 
                 GlassDesign.PillSwitchView childSw = new GlassDesign.PillSwitchView(context, child.isEnable(), p);
                 childSwitches[i] = childSw;
@@ -700,10 +720,10 @@ public class SettingsActivity {
                 if (isRtl) {
                     cSwLp.rightMargin = dp(14);
                     childRow.addView(childSw, cSwLp);
-                    childRow.addView(childTitle, cTextLp);
+                    childRow.addView(cTextCol, cTextLp);
                 } else {
                     cTextLp.rightMargin = dp(14);
-                    childRow.addView(childTitle, cTextLp);
+                    childRow.addView(cTextCol, cTextLp);
                     childRow.addView(childSw, cSwLp);
                 }
 
@@ -984,6 +1004,9 @@ public class SettingsActivity {
             subLp.topMargin = dp(2f);
             textCol.addView(subTv, subLp);
         }
+        if (item.hasNativeEquivalent()) {
+            attachNativeHintChip(textCol, null, item.getKey(), item.getNativeTarget(), p);
+        }
 
         boolean hasRightPill = isCalendar || isDownloadSpeed || isAlwaysShowProxy;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -1170,6 +1193,47 @@ public class SettingsActivity {
             textCol.addView(subTv, subLp);
         }
 
+        attachNativeHintChip(textCol, row, item.getKey(), target, p);
+
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        if (useDisabledSwitch) {
+            GlassDesign.PillSwitchView sw = new GlassDesign.PillSwitchView(context, false, p);
+            sw.setDisabled(true);
+            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(48), dp(28));
+            if (isRtl) {
+                swLp.rightMargin = dp(14);
+                row.addView(sw, swLp);
+                row.addView(textCol, textLp);
+            } else {
+                textLp.rightMargin = dp(14);
+                row.addView(textCol, textLp);
+                row.addView(sw, swLp);
+            }
+        } else {
+            TextView builtInPill = buildMutedBuiltInPill(p);
+            LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (isRtl) {
+                pillLp.rightMargin = dp(12);
+                row.addView(builtInPill, pillLp);
+                row.addView(textCol, textLp);
+            } else {
+                textLp.rightMargin = dp(12);
+                row.addView(textCol, textLp);
+                row.addView(builtInPill, pillLp);
+            }
+        }
+
+        wrapper.addView(row);
+        return wrapper;
+    }
+
+    private void attachNativeHintChip(
+            LinearLayout textCol,
+            View tapTarget,
+            String itemKey,
+            NativeFeatureTarget target,
+            GlassDesign.Palette p) {
         final boolean jumpable = target != null && target.isJumpable();
         final String clientName = getClientDisplayName();
         final String defaultChipLabel = jumpable
@@ -1222,41 +1286,13 @@ public class SettingsActivity {
         chipLp.gravity = isRtl ? Gravity.RIGHT : Gravity.LEFT;
         textCol.addView(chipBox, chipLp);
 
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        if (useDisabledSwitch) {
-            GlassDesign.PillSwitchView sw = new GlassDesign.PillSwitchView(context, false, p);
-            sw.setDisabled(true);
-            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(48), dp(28));
-            if (isRtl) {
-                swLp.rightMargin = dp(14);
-                row.addView(sw, swLp);
-                row.addView(textCol, textLp);
-            } else {
-                textLp.rightMargin = dp(14);
-                row.addView(textCol, textLp);
-                row.addView(sw, swLp);
-            }
-        } else {
-            TextView builtInPill = buildMutedBuiltInPill(p);
-            LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            if (isRtl) {
-                pillLp.rightMargin = dp(12);
-                row.addView(builtInPill, pillLp);
-                row.addView(textCol, textLp);
-            } else {
-                textLp.rightMargin = dp(12);
-                row.addView(textCol, textLp);
-                row.addView(builtInPill, pillLp);
-            }
+        View clickTarget = tapTarget != null ? tapTarget : chipBox;
+        if (tapTarget == null && jumpable) {
+            chipBox.setForeground(GlassDesign.createPillRippleOverlay(p.ripple, dp(9)));
         }
-
         final ImageView finalChipIcon = chipIcon;
-        row.setOnClickListener(v -> onNativeItemTapped(
-                item.getKey(), target, chipBox, chipTv, finalChipIcon, chipBg, defaultChipLabel));
-
-        wrapper.addView(row);
-        return wrapper;
+        clickTarget.setOnClickListener(v -> onNativeItemTapped(
+                itemKey, target, chipBox, chipTv, finalChipIcon, chipBg, defaultChipLabel));
     }
 
     private TextView buildMutedBuiltInPill(GlassDesign.Palette p) {

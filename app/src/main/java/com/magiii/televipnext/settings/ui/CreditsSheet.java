@@ -31,6 +31,7 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.Clients.ClientManager;
+import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.ConfigPreferences;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -59,6 +60,11 @@ public final class CreditsSheet {
             0xFF2A85FF, 0xFF34C759, 0xFFAF52DE, 0xFFFF9F0A,
             0xFF5856D6, 0xFFFF375F, 0xFF0EA5E9, 0xFF14B8A6
     };
+
+    @FunctionalInterface
+    private interface SwitchToggleListener {
+        void onToggle(boolean checked);
+    }
 
     private CreditsSheet() {}
 
@@ -185,7 +191,7 @@ public final class CreditsSheet {
         show(ctx, controller, null);
     }
 
-    public static void show(Context ctx, SettingsController controller, Runnable onLanguageChanged) {
+    public static void show(Context ctx, SettingsController controller, Runnable onSettingsChanged) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null) return;
 
@@ -252,11 +258,18 @@ public final class CreditsSheet {
             content.addView(updatesCard, updatesLp);
 
             // 3c. Language Card (second options section)
-            View languageCard = buildLanguageCard(activity, p, mediumTf, dialog, controller, onLanguageChanged);
+            View languageCard = buildLanguageCard(activity, p, mediumTf, dialog, controller, onSettingsChanged);
             LinearLayout.LayoutParams langLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             langLp.topMargin = dp(activity, 12);
             content.addView(languageCard, langLp);
+
+            // 3d. Experimental Card (unlock built-in client features)
+            View experimentalCard = buildExperimentalCard(activity, p, mediumTf, onSettingsChanged);
+            LinearLayout.LayoutParams expLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            expLp.topMargin = dp(activity, 12);
+            content.addView(experimentalCard, expLp);
 
             // 3d. Data-driven Credits & Links sections + compact Contributors entry row
             List<JSONObject> specialThanks = collectSpecialThanks(json.optJSONArray("specialThanks"));
@@ -447,40 +460,8 @@ public final class CreditsSheet {
             UpdateManager.Listener[] updateListenerHolder) {
 
         final boolean rtl = Translator.isRtl();
-        LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(GlassDesign.createGlassCardDrawable(p, dp(activity, 22)));
-        card.setClipToOutline(true);
-
-        // Compact header row
-        LinearLayout headerRow = new LinearLayout(activity);
-        headerRow.setOrientation(LinearLayout.HORIZONTAL);
-        headerRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 10));
-
-        ImageView badge = new ImageView(activity);
-        badge.setImageDrawable(GlassDesign.GlassIcons.badgeDrawable(
-                Color.rgb(48, 209, 88), dp(activity, 7), GlassDesign.ICON_UPDATE, Color.WHITE));
-        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(activity, 24), dp(activity, 24));
-
-        TextView headerTv = new TextView(activity);
-        headerTv.setText(Translator.get(Keys.UpdatesSettings));
-        headerTv.setTextColor(p.accentBlue);
-        headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        headerTv.setTypeface(mediumTf);
-        headerTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        headerTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        if (rtl) {
-            badgeLp.leftMargin = dp(activity, 10);
-            headerRow.addView(headerTv);
-            headerRow.addView(badge, badgeLp);
-        } else {
-            badgeLp.rightMargin = dp(activity, 10);
-            headerRow.addView(badge, badgeLp);
-            headerRow.addView(headerTv);
-        }
-        card.addView(headerRow);
+        LinearLayout card = createOptionsCard(
+                activity, p, mediumTf, Color.rgb(48, 209, 88), GlassDesign.ICON_UPDATE, Keys.UpdatesSettings);
 
         // Row 1: Check for Updates
         card.addView(createDivider(activity, p));
@@ -550,58 +531,11 @@ public final class CreditsSheet {
 
         // Row 2: Auto-Check & Download Updates
         card.addView(createDivider(activity, p));
-        LinearLayout autoRow = new LinearLayout(activity);
-        autoRow.setOrientation(LinearLayout.HORIZONTAL);
-        autoRow.setGravity(Gravity.CENTER_VERTICAL);
-        autoRow.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
-        autoRow.setMinimumHeight(dp(activity, 52));
-        autoRow.setBackground(GlassDesign.createRowRipple(p.ripple));
-
-        LinearLayout autoTextCol = new LinearLayout(activity);
-        autoTextCol.setOrientation(LinearLayout.VERTICAL);
-        autoTextCol.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-
-        TextView autoTitle = new TextView(activity);
-        autoTitle.setText(Translator.get(Keys.AutoUpdateCheck));
-        autoTitle.setTextColor(p.textPrimary);
-        autoTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-        autoTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        autoTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        autoTextCol.addView(autoTitle);
-
-        TextView autoSub = new TextView(activity);
-        autoSub.setText(Translator.get(Keys.AutoUpdateCheck + "Desc"));
-        autoSub.setTextColor(p.textSecondary);
-        autoSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        autoSub.setLineSpacing(dp(activity, 2), 1.0f);
-        autoSub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        autoSub.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams autoSubLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        autoSubLp.topMargin = dp(activity, 2);
-        autoTextCol.addView(autoSub, autoSubLp);
-
         boolean autoEnabled = !ConfigPreferences.contains(Keys.AutoUpdateCheck)
                 || ConfigPreferences.getBoolean(Keys.AutoUpdateCheck);
-        GlassDesign.PillSwitchView sw = new GlassDesign.PillSwitchView(activity, autoEnabled, p);
-        LinearLayout.LayoutParams autoTextLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 28));
-        if (rtl) {
-            swLp.rightMargin = dp(activity, 14);
-            autoRow.addView(sw, swLp);
-            autoRow.addView(autoTextCol, autoTextLp);
-        } else {
-            autoTextLp.rightMargin = dp(activity, 14);
-            autoRow.addView(autoTextCol, autoTextLp);
-            autoRow.addView(sw, swLp);
-        }
-
-        autoRow.setOnClickListener(v -> {
-            boolean next = !sw.isChecked();
-            sw.setChecked(next, true);
-            ConfigPreferences.putBoolean(Keys.AutoUpdateCheck, next);
-        });
-        card.addView(autoRow);
+        card.addView(createSwitchRow(
+                activity, p, Keys.AutoUpdateCheck, Keys.AutoUpdateCheck + "Desc",
+                autoEnabled, next -> ConfigPreferences.putBoolean(Keys.AutoUpdateCheck, next)));
 
         return card;
     }
@@ -612,7 +546,7 @@ public final class CreditsSheet {
             Typeface mediumTf,
             Dialog dialog,
             SettingsController controller,
-            Runnable onLanguageChanged) {
+            Runnable onSettingsChanged) {
 
         final boolean rtl = Translator.isRtl();
         LinearLayout card = new LinearLayout(activity);
@@ -701,8 +635,128 @@ public final class CreditsSheet {
             card.addView(endGroup, endLp);
         }
 
-        card.setOnClickListener(v -> showLanguagePicker(activity, dialog, controller, onLanguageChanged));
+        card.setOnClickListener(v -> showLanguagePicker(activity, dialog, controller, onSettingsChanged));
         return card;
+    }
+
+    private static View buildExperimentalCard(
+            Activity activity,
+            GlassDesign.Palette p,
+            Typeface mediumTf,
+            Runnable onSettingsChanged) {
+        LinearLayout card = createOptionsCard(
+                activity, p, mediumTf, Color.rgb(255, 149, 0), GlassDesign.ICON_EXPERIMENTAL, Keys.ExperimentalSettings);
+        card.addView(createDivider(activity, p));
+        card.addView(createSwitchRow(
+                activity, p, Keys.AllowNativeClientFeatures, Keys.AllowNativeClientFeaturesDesc,
+                ConfigManager.isAllowNativeClientFeatures(), next -> {
+                    ConfigManager.setAllowNativeClientFeatures(next);
+                    if (onSettingsChanged != null) onSettingsChanged.run();
+                }));
+        return card;
+    }
+
+    private static LinearLayout createOptionsCard(
+            Activity activity,
+            GlassDesign.Palette p,
+            Typeface mediumTf,
+            int badgeColor,
+            int iconType,
+            String titleKey) {
+        final boolean rtl = Translator.isRtl();
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(GlassDesign.createGlassCardDrawable(p, dp(activity, 22)));
+        card.setClipToOutline(true);
+
+        LinearLayout headerRow = new LinearLayout(activity);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 10));
+
+        ImageView badge = new ImageView(activity);
+        badge.setImageDrawable(GlassDesign.GlassIcons.badgeDrawable(badgeColor, dp(activity, 7), iconType, Color.WHITE));
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(activity, 24), dp(activity, 24));
+
+        TextView headerTv = new TextView(activity);
+        headerTv.setText(Translator.get(titleKey));
+        headerTv.setTextColor(p.accentBlue);
+        headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        headerTv.setTypeface(mediumTf);
+        headerTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        headerTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+
+        if (rtl) {
+            badgeLp.leftMargin = dp(activity, 10);
+            headerRow.addView(headerTv);
+            headerRow.addView(badge, badgeLp);
+        } else {
+            badgeLp.rightMargin = dp(activity, 10);
+            headerRow.addView(badge, badgeLp);
+            headerRow.addView(headerTv);
+        }
+        card.addView(headerRow);
+        return card;
+    }
+
+    private static View createSwitchRow(
+            Activity activity,
+            GlassDesign.Palette p,
+            String titleKey,
+            String descKey,
+            boolean initialChecked,
+            SwitchToggleListener onToggle) {
+        final boolean rtl = Translator.isRtl();
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
+        row.setMinimumHeight(dp(activity, 52));
+        row.setBackground(GlassDesign.createRowRipple(p.ripple));
+
+        LinearLayout textCol = new LinearLayout(activity);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+
+        TextView titleTv = new TextView(activity);
+        titleTv.setText(Translator.get(titleKey));
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(titleTv);
+
+        TextView subTv = new TextView(activity);
+        subTv.setText(Translator.get(descKey));
+        subTv.setTextColor(p.textSecondary);
+        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        subTv.setLineSpacing(dp(activity, 2), 1.0f);
+        subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(activity, 2);
+        textCol.addView(subTv, subLp);
+
+        GlassDesign.PillSwitchView sw = new GlassDesign.PillSwitchView(activity, initialChecked, p);
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 28));
+        if (rtl) {
+            swLp.rightMargin = dp(activity, 14);
+            row.addView(sw, swLp);
+            row.addView(textCol, textLp);
+        } else {
+            textLp.rightMargin = dp(activity, 14);
+            row.addView(textCol, textLp);
+            row.addView(sw, swLp);
+        }
+
+        row.setOnClickListener(v -> {
+            boolean next = !sw.isChecked();
+            sw.setChecked(next, true);
+            if (onToggle != null) onToggle.onToggle(next);
+        });
+        return row;
     }
 
     private static void showLanguagePicker(

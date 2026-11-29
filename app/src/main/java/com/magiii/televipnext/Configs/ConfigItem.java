@@ -47,16 +47,7 @@ public class ConfigItem {
         this.type = type;
         this.key = key;
         this.children = children;
-        boolean any = false;
-        if (children != null) {
-            for (ConfigItem child : children) {
-                if (child != null && child.getType() == SWITCH && !child.isNativeBuiltIn() && child.isEnable()) {
-                    any = true;
-                    break;
-                }
-            }
-        }
-        enable = any;
+        syncEnableFromChildren();
     }
 
     public ConfigItem(int type, String key) {
@@ -74,16 +65,29 @@ public class ConfigItem {
 
     public List<ConfigItem> getChildren() { return children; }
 
-    public boolean isNativeBuiltIn() { return nativeTarget != null; }
+    public boolean hasNativeEquivalent() { return nativeTarget != null; }
+
+    public boolean isNativeBuiltIn() {
+        return nativeTarget != null && !ConfigManager.isAllowNativeClientFeatures();
+    }
 
     public NativeFeatureTarget getNativeTarget() { return nativeTarget; }
 
     public ConfigItem setNativeTarget(NativeFeatureTarget target) {
         this.nativeTarget = target;
-        if (target != null) {
-            this.enable = false;
-        }
         return this;
+    }
+
+    public void syncEnableFromChildren() {
+        if (children == null || type != EXPANDABLE_SWITCH) return;
+        boolean any = false;
+        for (ConfigItem child : children) {
+            if (child != null && child.getType() == SWITCH && !child.isNativeBuiltIn() && child.isEnable()) {
+                any = true;
+                break;
+            }
+        }
+        this.enable = any;
     }
 
     public int getActiveSwitchChildCount() {
@@ -109,12 +113,21 @@ public class ConfigItem {
     }
 
     public boolean isAllSwitchChildrenNative() {
+        return areAllSwitchChildrenNative(true);
+    }
+
+    public boolean hasAllSwitchChildrenNativeEquivalent() {
+        return areAllSwitchChildrenNative(false);
+    }
+
+    private boolean areAllSwitchChildrenNative(boolean activeLockOnly) {
         if (children == null) return false;
         int switchCount = 0;
         for (ConfigItem child : children) {
             if (child != null && child.getType() == SWITCH) {
                 switchCount++;
-                if (!child.isNativeBuiltIn()) {
+                boolean isNative = activeLockOnly ? child.isNativeBuiltIn() : child.hasNativeEquivalent();
+                if (!isNative) {
                     return false;
                 }
             }
@@ -123,10 +136,22 @@ public class ConfigItem {
     }
 
     public NativeFeatureTarget getUnifiedNativeChildrenTarget() {
-        if (nativeTarget != null) {
+        return findUnifiedChildrenTarget(true);
+    }
+
+    public NativeFeatureTarget getUnifiedNativeEquivalentChildrenTarget() {
+        return findUnifiedChildrenTarget(false);
+    }
+
+    private NativeFeatureTarget findUnifiedChildrenTarget(boolean activeLockOnly) {
+        boolean selfNative = activeLockOnly ? isNativeBuiltIn() : hasNativeEquivalent();
+        if (selfNative) {
             return nativeTarget;
         }
-        if (!isAllSwitchChildrenNative() || children == null) {
+        boolean allChildrenNative = activeLockOnly
+                ? isAllSwitchChildrenNative()
+                : hasAllSwitchChildrenNativeEquivalent();
+        if (!allChildrenNative || children == null) {
             return null;
         }
         NativeFeatureTarget unified = null;
@@ -142,7 +167,8 @@ public class ConfigItem {
                 }
             } else {
                 // Non-switch child (e.g. ClearDeletedMessages TEXT) must also share the same target to unify
-                if (!child.isNativeBuiltIn() || unified == null
+                boolean childNative = activeLockOnly ? child.isNativeBuiltIn() : child.hasNativeEquivalent();
+                if (!childNative || unified == null
                         || !unified.hasSameDestination(child.getNativeTarget())) {
                     return null;
                 }
@@ -152,25 +178,25 @@ public class ConfigItem {
     }
 
     public boolean isEnable() {
-        if (nativeTarget != null) return false;
+        if (isNativeBuiltIn()) return false;
         return enable;
     }
 
     public boolean isRestartRequired() { return restartRequired; }
 
     public void setEnable(boolean value) {
-        if (nativeTarget != null) return;
+        if (isNativeBuiltIn()) return;
         this.enable = value;
         ConfigPreferences.putBoolean(key, value);
     }
 
     public int getIntValue() {
-        if (nativeTarget != null) return 0;
+        if (isNativeBuiltIn()) return 0;
         return ConfigPreferences.getInt(key + "Int");
     }
 
     public void setIntValue(int value) {
-        if (nativeTarget != null) return;
+        if (isNativeBuiltIn()) return;
         ConfigPreferences.putInt(key + "Int", value);
     }
 
@@ -181,7 +207,7 @@ public class ConfigItem {
     }
 
     public void run() {
-        if (nativeTarget != null) return;
+        if (isNativeBuiltIn()) return;
         if (runnable != null) runnable.run();
     }
 

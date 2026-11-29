@@ -1,5 +1,7 @@
 {
   "Age": "อายุ",
+  "AllowNativeClientFeatures": "ปลดล็อกฟีเจอร์ที่มีในไคลเอนต์",
+  "AllowNativeClientFeaturesDesc": "อนุญาตให้เปิดใช้งานตัวเลือกของ TeleVip Next ที่มีอยู่แล้วในไคลเอนต์ Telegram นี้ อาจเกิดความขัดแย้งหากเปิดใช้งานพร้อมกันทั้งคู่",
   "AlwaysShowDownloads": "แสดงดาวน์โหลดเสมอ",
   "AlwaysShowDownloadsDesc": "แสดงไอคอนดาวน์โหลดในแถบด้านบนของรายการแชทเสมอ",
   "AlwaysShowProxy": "แสดงพรอกซีเสมอ",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "เปิดใช้การบันทึกสตอรี่ลงอุปกรณ์โดยตรง",
   "EnableVoiceMessageSaving": "เปิดใช้การบันทึกข้อความเสียง",
   "EnableVoiceMessageSavingDesc": "บันทึกข้อความเสียงเป็นไฟล์เสียงโดยตรง",
+  "ExperimentalSettings": "ทดลอง",
   "FixTLError": "ซ่อนข้อผิดพลาด TL",
   "FixTLErrorDesc": "ซ่อนป๊อปอัป 'TL error' ที่ไคลเอนต์แสดงเป็นครั้งคราว",
   "ForwardRestrictedFailed": "ส่งต่อข้อความจากแชทที่ถูกจำกัดไม่สำเร็จ",

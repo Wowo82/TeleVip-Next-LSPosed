@@ -1,5 +1,7 @@
 {
   "Age": "వయస్సు",
+  "AllowNativeClientFeatures": "బిల్ట్-ఇన్ క్లయింట్ ఫీచర్లను అన్‌లాక్ చేయండి",
+  "AllowNativeClientFeaturesDesc": "ఈ Telegram క్లయింట్‌లో ఇప్పటికే ఉన్న TeleVip Next ఎంపికలను ఆన్ చేయడానికి అనుమతించండి. రెండూ ఒకేసారి ఆన్‌లో ఉంటే సమస్య రావచ్చు.",
   "AlwaysShowDownloads": "డౌన్‌లోడ్‌లను ఎప్పుడూ చూపించండి",
   "AlwaysShowDownloadsDesc": "చాట్ జాబితా పై బార్‌లో డౌన్‌లోడ్ ఐకాన్ ఎప్పుడూ కనిపించేలా ఉంచండి",
   "AlwaysShowProxy": "ప్రాక్సీని ఎప్పుడూ చూపించండి",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "స్టోరీలను నేరుగా మీ డివైస్‌లో సేవ్ చేయడానికి అనుమతిస్తుంది",
   "EnableVoiceMessageSaving": "వాయిస్ సందేశాలను సేవ్ చేయడం ప్రారంభించండి",
   "EnableVoiceMessageSavingDesc": "వాయిస్ సందేశాలను నేరుగా ఆడియో ఫైల్‌లుగా సేవ్ చేయండి",
+  "ExperimentalSettings": "ప్రయోగాత్మకం",
   "FixTLError": "TL లోపాన్ని దాచండి",
   "FixTLErrorDesc": "క్లయింట్ చూపించే అప్పుడప్పుడు 'TL లోపం' పాప్-అప్‌లను దాస్తుంది",
   "ForwardRestrictedFailed": "నియంత్రిత చాట్ నుండి సందేశాన్ని ఫార్వర్డ్ చేయడం విఫలమైంది",

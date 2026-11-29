@@ -1,5 +1,7 @@
 {
   "Age": "가입 기간",
+  "AllowNativeClientFeatures": "클라이언트 기본 기능 잠금 해제",
+  "AllowNativeClientFeaturesDesc": "이 Telegram 클라이언트에 이미 내장된 TeleVip Next 옵션을 켤 수 있도록 허용합니다. 두 기능을 동시에 켜면 충돌할 수 있습니다.",
   "AlwaysShowDownloads": "다운로드 항상 표시",
   "AlwaysShowDownloadsDesc": "채팅 목록 상단 바에 다운로드 아이콘을 항상 표시합니다",
   "AlwaysShowProxy": "프록시 항상 표시",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "스토리를 기기에 바로 저장할 수 있습니다",
   "EnableVoiceMessageSaving": "음성 메시지 저장 허용",
   "EnableVoiceMessageSavingDesc": "음성 메시지를 오디오 파일로 바로 저장합니다",
+  "ExperimentalSettings": "실험실",
   "FixTLError": "TL 오류 숨기기",
   "FixTLErrorDesc": "클라이언트에서 표시하는 'TL 오류' 팝업을 숨깁니다",
   "ForwardRestrictedFailed": "제한된 채팅에서 메시지를 전달하지 못했습니다",

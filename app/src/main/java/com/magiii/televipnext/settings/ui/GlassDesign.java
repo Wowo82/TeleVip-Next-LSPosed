@@ -58,6 +58,7 @@ public final class GlassDesign {
     public static final int ICON_UPDATE = 11;
     public static final int ICON_LANGUAGE = 12;
     public static final int ICON_GLASS = 13;
+    public static final int ICON_EXPERIMENTAL = 14;
 
     private GlassDesign() {}
 
@@ -1234,6 +1235,26 @@ public final class GlassDesign {
                             shine.moveTo(9.2f, 14.4f);
                             shine.quadTo(9.4f, 17.0f, 11.8f, 17.6f);
                             c.drawPath(shine, stroke);
+                            break;
+                        }
+                        case ICON_EXPERIMENTAL: {
+                            // Laboratory Erlenmeyer flask for Experimental section
+                            stroke.setStrokeWidth(1.85f);
+                            Path flask = new Path();
+                            flask.moveTo(9.4f, 4.2f);
+                            flask.lineTo(14.6f, 4.2f);
+                            flask.moveTo(10.3f, 4.2f);
+                            flask.lineTo(10.3f, 9.2f);
+                            flask.lineTo(5.6f, 17.6f);
+                            flask.quadTo(4.9f, 19.4f, 6.8f, 19.6f);
+                            flask.lineTo(17.2f, 19.6f);
+                            flask.quadTo(19.1f, 19.4f, 18.4f, 17.6f);
+                            flask.lineTo(13.7f, 9.2f);
+                            flask.lineTo(13.7f, 4.2f);
+                            c.drawPath(flask, stroke);
+                            c.drawLine(7.6f, 15.0f, 16.4f, 15.0f, stroke);
+                            c.drawCircle(10.2f, 17.3f, 0.9f, fill);
+                            c.drawCircle(13.5f, 16.9f, 0.7f, fill);
                             break;
                         }
                         case ICON_RESTART:

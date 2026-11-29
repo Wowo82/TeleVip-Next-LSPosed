@@ -1,5 +1,7 @@
 {
   "Age": "Edad",
+  "AllowNativeClientFeatures": "I-unlock ang Built-in Client Features",
+  "AllowNativeClientFeaturesDesc": "Pinapayagang paganahin ang mga opsyon ng TeleVip Next kahit built-in na ito sa Telegram client na ito. Maaaring magkaroon ng conflict kapag sabay na nakabukas ang dalawa.",
   "AlwaysShowDownloads": "Palaging Ipakita ang mga Download",
   "AlwaysShowDownloadsDesc": "Palaging panatilihing nakikita ang download icon sa top bar ng listahan ng chat",
   "AlwaysShowProxy": "Palaging Ipakita ang Proxy",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Pinapagana ang pag-save ng mga story nang direkta sa iyong device",
   "EnableVoiceMessageSaving": "I-enable ang Pag-save ng mga Voice Message",
   "EnableVoiceMessageSavingDesc": "I-save ang mga voice message nang direkta bilang audio file",
+  "ExperimentalSettings": "Eksperimental",
   "FixTLError": "Itago ang TL Error",
   "FixTLErrorDesc": "Itinatago ang paminsan-minsang 'TL error' na mga pop-up na ipinapakita ng client",
   "ForwardRestrictedFailed": "Nabigong ipasa ang mensahe mula sa restricted na chat",

@@ -46,6 +46,8 @@ public class ConfigManager {
     
 
     private static final List<ConfigItem> items = new ArrayList<>();
+    private static volatile boolean allowNativeClientFeatures = false;
+    private static boolean baseHooksInstalled = false;
 
 
     // GhostMode
@@ -133,6 +135,8 @@ public class ConfigManager {
 
     public static void load() {
         items.clear();
+        allowNativeClientFeatures = ConfigPreferences.isInitialized()
+                && ConfigPreferences.getBoolean(Keys.AllowNativeClientFeatures);
 
         // GhostMode
         ghostModeSettings = new ConfigItem(ConfigItem.HEADER, Keys.GhostModeSettings);
@@ -416,15 +420,46 @@ public class ConfigManager {
         return item;
     }
 
-    private static boolean isNativeKey(String key) {
+    private static boolean hasNativeRegistryKey(String key) {
         return NativeFeatureRegistry.resolve(ClientManager.getCurrent(), key) != null;
     }
 
+    private static boolean isNativeKey(String key) {
+        return !allowNativeClientFeatures && hasNativeRegistryKey(key);
+    }
+
     private static boolean hasNativeHideBottomBarTabs() {
-        return isNativeKey(Keys.HideBottomBarTabs)
-                || isNativeKey(Keys.HideBottomTabContacts)
-                || isNativeKey(Keys.HideBottomTabSettingsCalls)
-                || isNativeKey(Keys.HideBottomTabProfile);
+        return hasNativeRegistryKey(Keys.HideBottomBarTabs)
+                || hasNativeRegistryKey(Keys.HideBottomTabContacts)
+                || hasNativeRegistryKey(Keys.HideBottomTabSettingsCalls)
+                || hasNativeRegistryKey(Keys.HideBottomTabProfile);
+    }
+
+    public static boolean isAllowNativeClientFeatures() {
+        return allowNativeClientFeatures;
+    }
+
+    public static void setAllowNativeClientFeatures(boolean allow) {
+        allowNativeClientFeatures = allow;
+        if (ConfigPreferences.isInitialized()) {
+            ConfigPreferences.putBoolean(Keys.AllowNativeClientFeatures, allow);
+        }
+        syncExpandableParents();
+        if (!items.isEmpty()) {
+            if (allow) {
+                syncToggleableFeatures();
+            } else {
+                refreshLiveUiFeatures();
+            }
+        }
+    }
+
+    private static void syncExpandableParents() {
+        for (ConfigItem item : items) {
+            if (item != null && item.getType() == ConfigItem.EXPANDABLE_SWITCH) {
+                item.syncEnableFromChildren();
+            }
+        }
     }
 
     public static List<ConfigItem> getItems() {
@@ -432,6 +467,27 @@ public class ConfigManager {
     }
 
     public static void readFeature() {
+        syncToggleableFeatures();
+        if (baseHooksInstalled) return;
+        baseHooksInstalled = true;
+        try {
+            if (!ClientManager.is(ClientManager.Client.Telegraph)
+                    && !ClientManager.is(ClientManager.Client.Nekogram)
+                    && !ClientManager.is(ClientManager.Client.Cherrygram)) {
+                FeatureInitializer.init();
+                CopyNameHook.init();
+                EditOnlineTextView.init();
+            }
+            AlwaysSaveMedia.init();
+            if (ClientManager.is(ClientManager.Client.Telegraph)) {
+                Telegraph.removeAd();
+            }
+        } catch (Throwable e) {
+            Logger.e(e);
+        }
+    }
+
+    private static void syncToggleableFeatures() {
         try {
             for (ConfigItem item : items) {
                 if (item == null || item.isNativeBuiltIn()) continue;
@@ -452,11 +508,6 @@ public class ConfigManager {
                 }
             }
 
-            if (!ClientManager.is(ClientManager.Client.Telegraph) && !ClientManager.is(ClientManager.Client.Nekogram) && !ClientManager.is(ClientManager.Client.Cherrygram)) {
-                FeatureInitializer.init();
-                CopyNameHook.init();
-                EditOnlineTextView.init();
-            }
             if (alwaysShowProxy != null && !alwaysShowProxy.isNativeBuiltIn()) {
                 AlwaysShowProxy.init();
             }
@@ -479,14 +530,33 @@ public class ConfigManager {
             if (hideSponsoredAds != null && !hideSponsoredAds.isNativeBuiltIn()) {
                 HideSponsoredAds.init();
             }
-            AlwaysSaveMedia.init();
             if (showDeletedMessages != null && !showDeletedMessages.isNativeBuiltIn()
                     && !showDeletedMessages.isAllSwitchChildrenNative()) {
                 ShowDeletedMessages.initMenuHooks();
             }
+        } catch (Throwable e) {
+            Logger.e(e);
+        }
+    }
 
-            if (ClientManager.is(ClientManager.Client.Telegraph)) Telegraph.removeAd();
-
+    private static void refreshLiveUiFeatures() {
+        try {
+            if (alwaysShowProxy != null && alwaysShowProxy.hasNativeEquivalent()) {
+                AlwaysShowProxy.refreshAll();
+            }
+            if (alwaysShowDownloads != null && alwaysShowDownloads.hasNativeEquivalent()) {
+                AlwaysShowDownloads.refreshAll();
+            }
+            if (hideBottomBarTabs != null && (hideBottomBarTabs.hasNativeEquivalent()
+                    || hideBottomBarTabs.isAllSwitchChildrenNative()) && HideBottomBarTabs.isSupported()) {
+                HideBottomBarTabs.refreshAll();
+            }
+            if (hideNewChatButton != null && hideNewChatButton.hasNativeEquivalent()) {
+                HideNewChatButton.refreshAll();
+            }
+            if (liquidGlass != null && liquidGlass.hasNativeEquivalent() && LiquidGlass.isSupported()) {
+                LiquidGlass.refreshAll();
+            }
         } catch (Throwable e) {
             Logger.e(e);
         }

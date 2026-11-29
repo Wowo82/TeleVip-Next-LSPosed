@@ -1,5 +1,7 @@
 {
   "Age": "வயது",
+  "AllowNativeClientFeatures": "உள்ளமைந்த கிளையண்ட் அம்சங்களைத் திறக்கவும்",
+  "AllowNativeClientFeaturesDesc": "இந்த Telegram கிளையண்டில் ஏற்கனவே உள்ள TeleVip Next விருப்பங்களை இயக்க அனுமதிக்கவும். இரண்டும் ஒரே நேரத்தில் இயக்கப்பட்டால் முரண்பாடு ஏற்படலாம்.",
   "AlwaysShowDownloads": "பதிவிறக்கங்களை எப்போதும் காட்டு",
   "AlwaysShowDownloadsDesc": "அரட்டைப் பட்டியலின் மேல் பட்டையில் பதிவிறக்க ஐகானை எப்போதும் தெரியப்படுத்து",
   "AlwaysShowProxy": "ப்ராக்ஸியை எப்போதும் காட்டு",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "ஸ்டோரிகளை நேரடியாக உங்கள் சாதனத்தில் சேமிக்க அனுமக்கும்",
   "EnableVoiceMessageSaving": "குரல் செய்திகளைச் சேமிப்பை இயக்கு",
   "EnableVoiceMessageSavingDesc": "குரல் செய்திகளை நேரடியாக ஆடியோ கோப்பாகச் சேமி",
+  "ExperimentalSettings": "சோதனை",
   "FixTLError": "TL பிழையை மறை",
   "FixTLErrorDesc": "க்ளையன்ட் காட்டும் அவ்வப்போது 'TL பிழை' பாப்-அப்களை மறைக்கும்",
   "ForwardRestrictedFailed": "தடைசெய்யப்பட்ட அரட்டையிலிருந்து செய்தியை முன்னனுப்ப முடியவில்லை",

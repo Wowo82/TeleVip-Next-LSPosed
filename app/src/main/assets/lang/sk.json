@@ -1,5 +1,7 @@
 {
   "Age": "Vek",
+  "AllowNativeClientFeatures": "Odomknúť vstavané funkcie klienta",
+  "AllowNativeClientFeaturesDesc": "Umožní zapnúť možnosti TeleVip Next, ktoré už tento klient Telegramu obsahuje. Pri súčasnom zapnutí oboch môže dôjsť ku konfliktu.",
   "AlwaysShowDownloads": "Vždy zobraziť sťahovania",
   "AlwaysShowDownloadsDesc": "Vždy ponechá ikonu sťahovania viditeľnú v hornom paneli zoznamu chatov",
   "AlwaysShowProxy": "Vždy zobraziť proxy",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Umožňuje ukladať príbehy priamo do zariadenia",
   "EnableVoiceMessageSaving": "Povoliť ukladanie hlasových správ",
   "EnableVoiceMessageSavingDesc": "Ukladá hlasové správy priamo ako zvukové súbory",
+  "ExperimentalSettings": "Experimentálne",
   "FixTLError": "Skryť chybu TL",
   "FixTLErrorDesc": "Skryje občasné vyskakovacie okná s „chybou TL“, ktoré zobrazuje klient",
   "ForwardRestrictedFailed": "Nepodarilo sa preposlať správu z obmedzeného chatu",

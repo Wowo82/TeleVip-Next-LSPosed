@@ -1,5 +1,7 @@
 {
   "Age": "גיל",
+  "AllowNativeClientFeatures": "פתיחת תכונות מובנות של הקליינט",
+  "AllowNativeClientFeaturesDesc": "מאפשר להפעיל אפשרויות של TeleVip Next שכבר קיימות בקליינט טלגרם זה. עלול לגרום להתנגשות אם שתיהן מופעלות בו-זמנית.",
   "AlwaysShowDownloads": "הצגת הורדות תמיד",
   "AlwaysShowDownloadsDesc": "לשמור את סמל ההורדות גלוי תמיד בסרגל העליון של רשימת הצ'אטים",
   "AlwaysShowProxy": "הצגת פרוקסי תמיד",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "מאפשר שמירת סטוריז ישירות למכשיר שלכם",
   "EnableVoiceMessageSaving": "הפעלת שמירת הודעות קוליות",
   "EnableVoiceMessageSavingDesc": "שמירת הודעות קוליות ישירות כקובצי שמע",
+  "ExperimentalSettings": "ניסיוני",
   "FixTLError": "הסתרת שגיאת TL",
   "FixTLErrorDesc": "מסתיר חלוניות 'שגיאת TL' שמופיעות מדי פעם בלקוח",
   "ForwardRestrictedFailed": "העברת ההודעה מצ'אט מוגבל נכשלה",

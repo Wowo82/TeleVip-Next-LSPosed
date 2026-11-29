@@ -1,5 +1,7 @@
 {
   "Age": "အသုံးပြုမှု ကာလ",
+  "AllowNativeClientFeatures": "Client တွင်ပါပြီးသား လုပ်ဆောင်ချက်များ ဖွင့်ရန်",
+  "AllowNativeClientFeaturesDesc": "ဤ Telegram client တွင် ပါဝင်ပြီးသားဖြစ်သော TeleVip Next ရွေးချယ်မှုများကိုပါ ဖွင့်ခွင့်ပြုမည်။ နှစ်ခုလုံး တစ်ပြိုင်နက်ဖွင့်ထားပါက ပဋိပက္ခဖြစ်နိုင်သည်။",
   "AlwaysShowDownloads": "ဒေါင်းလုဒ်များ အမြဲပြရန်",
   "AlwaysShowDownloadsDesc": "စကားဝိုင်းစာရင်း အပေါ်ဘားရှိ ဒေါင်းလုဒ်ပုံစံကို အမြဲပြသည်",
   "AlwaysShowProxy": "Proxy အမြဲပြရန်",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "စတိုရီများကို စက်ထဲသို့ တိုက်ရိုက်သိမ်းဆည်းနိုင်စေသည်",
   "EnableVoiceMessageSaving": "အသံစာတို သိမ်းဆည်းခြင်း ဖွင့်ရန်",
   "EnableVoiceMessageSavingDesc": "အသံစာတိုများကို အသံဖိုင်အဖြစ် တိုက်ရိုက်သိမ်းဆည်းသည်",
+  "ExperimentalSettings": "စမ်းသပ်ဆဲ",
   "FixTLError": "TL Error ဖျောက်ရန်",
   "FixTLErrorDesc": "Client မှ အကြိမ်ကြိမ်ပြသော 'TL error' ပေါ်ပေါက်များကို ဖျောက်သည်",
   "ForwardRestrictedFailed": "ကန့်သတ်ထားသော စကားဝိုင်းမှ စာတို ကူးပို့ခြင်း မအောင်မြင်ပါ",

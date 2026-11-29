@@ -1,5 +1,7 @@
 {
   "Age": "عمر",
+  "AllowNativeClientFeatures": "کلائنٹ کے بلٹ ان فیچرز کھولیں",
+  "AllowNativeClientFeaturesDesc": "اس ٹیلیگرام کلائنٹ میں پہلے سے موجود TeleVip Next آپشنز کو فعال کرنے کی اجازت دیں۔ دونوں ایک ساتھ فعال ہونے پر ٹکراؤ ہو سکتا ہے۔",
   "AlwaysShowDownloads": "ڈاؤن لوڈز ہمیشہ دکھائیں",
   "AlwaysShowDownloadsDesc": "چیٹ لسٹ کے اوپری بار میں ڈاؤن لوڈز کا آئیکن ہمیشہ نظر رکھیں",
   "AlwaysShowProxy": "پروکسی ہمیشہ دکھائیں",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "اسٹوریاں براہِ راست اپنے ڈیوائس پر محفوظ کرنے کا راستہ کھولتا ہے",
   "EnableVoiceMessageSaving": "وائس پیغامات محفوظ کرنا فعال کریں",
   "EnableVoiceMessageSavingDesc": "وائس پیغامات براہِ راست آڈیو فائلز کے طور پر محفوظ کریں",
+  "ExperimentalSettings": "تجرباتی",
   "FixTLError": "TL ایرر چھپائیں",
   "FixTLErrorDesc": "کلائنٹ کی جانب سے دکھائے جانے والے وقتی 'TL error' پاپ اپس چھپاتا ہے",
   "ForwardRestrictedFailed": "پابند چیٹ سے پیغام فارورڈ کرنے میں ناکامی",

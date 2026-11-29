@@ -1,5 +1,7 @@
 {
   "Age": "Age",
+  "AllowNativeClientFeatures": "Unlock Built-in Client Features",
+  "AllowNativeClientFeaturesDesc": "Allow enabling TeleVip Next options that are already built into this Telegram client. May conflict if both are enabled at the same time.",
   "AlwaysShowDownloads": "Always Show Downloads",
   "AlwaysShowDownloadsDesc": "Always keep the downloads icon visible in the chat list top bar",
   "AlwaysShowProxy": "Always Show Proxy",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Enables saving stories directly to your device",
   "EnableVoiceMessageSaving": "Enable Saving Voice Messages",
   "EnableVoiceMessageSavingDesc": "Save voice messages directly as audio files",
+  "ExperimentalSettings": "Experimental",
   "FixTLError": "Hide TL Error",
   "FixTLErrorDesc": "Hides occasional 'TL error' pop-ups shown by the client",
   "ForwardRestrictedFailed": "Failed to forward message from restricted chat",

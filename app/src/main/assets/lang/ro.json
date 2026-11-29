@@ -1,5 +1,7 @@
 {
   "Age": "Vechime",
+  "AllowNativeClientFeatures": "Deblochează funcțiile integrate ale clientului",
+  "AllowNativeClientFeaturesDesc": "Permite activarea opțiunilor TeleVip Next care sunt deja integrate în acest client Telegram. Pot apărea conflicte dacă ambele sunt active simultan.",
   "AlwaysShowDownloads": "Afișează mereu descărcările",
   "AlwaysShowDownloadsDesc": "Păstrează mereu vizibilă pictograma descărcărilor în bara de sus a listei de conversații",
   "AlwaysShowProxy": "Afișează mereu proxy-ul",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Permite salvarea poveștilor direct pe dispozitiv",
   "EnableVoiceMessageSaving": "Activează salvarea mesajelor vocale",
   "EnableVoiceMessageSavingDesc": "Salvează mesajele vocale direct ca fișiere audio",
+  "ExperimentalSettings": "Experimental",
   "FixTLError": "Ascunde eroarea TL",
   "FixTLErrorDesc": "Ascunde ferestrele pop-up ocazionale de tip „eroare TL” afișate de client",
   "ForwardRestrictedFailed": "Redirecționarea mesajului din conversația restricționată a eșuat",

@@ -1,0 +1,101 @@
+package com.magiii.televipnext.Configs;
+
+import org.junit.After;
+import org.junit.Test;
+
+import java.util.Arrays;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+public class ConfigItemNativeOverrideTest {
+
+    @After
+    public void tearDown() {
+        ConfigManager.setAllowNativeClientFeatures(false);
+    }
+
+    @Test
+    public void lockedNativeItemSuppressesStateUntilExperimentalUnlocked() {
+        ConfigManager.setAllowNativeClientFeatures(false);
+        final int[] runCount = {0};
+        ConfigItem item = new ConfigItem(ConfigItem.SWITCH, "HidePhone", true, () -> runCount[0]++);
+        NativeFeatureTarget target = NativeFeatureTarget.fragment("com.example.NativeScreen").build();
+        item.setNativeTarget(target);
+
+        assertFalse(ConfigManager.isAllowNativeClientFeatures());
+        assertTrue(item.hasNativeEquivalent());
+        assertTrue(item.isNativeBuiltIn());
+        assertFalse(item.isEnable());
+
+        item.setEnable(false);
+        item.run();
+        assertEquals(0, runCount[0]);
+
+        ConfigManager.setAllowNativeClientFeatures(true);
+        assertTrue(ConfigManager.isAllowNativeClientFeatures());
+        assertTrue(item.hasNativeEquivalent());
+        assertFalse(item.isNativeBuiltIn());
+        assertTrue(item.isEnable());
+
+        item.run();
+        assertEquals(1, runCount[0]);
+
+        item.setEnable(false);
+        assertFalse(item.isEnable());
+        item.setEnable(true);
+        assertTrue(item.isEnable());
+
+        ConfigManager.setAllowNativeClientFeatures(false);
+        assertTrue(item.isNativeBuiltIn());
+        assertFalse(item.isEnable());
+        item.run();
+        assertEquals(1, runCount[0]);
+    }
+
+    @Test
+    public void expandableChildrenRespectExperimentalOverride() {
+        ConfigManager.setAllowNativeClientFeatures(false);
+        NativeFeatureTarget target = NativeFeatureTarget.fragment("com.example.NativeTabs").build();
+
+        ConfigItem childEnabled = new ConfigItem(ConfigItem.SWITCH, "HideBottomTabContacts", true, null)
+                .setNativeTarget(target);
+        ConfigItem childDisabled = new ConfigItem(ConfigItem.SWITCH, "HideBottomTabProfile", false, null)
+                .setNativeTarget(target);
+        ConfigItem parent = new ConfigItem(
+                ConfigItem.EXPANDABLE_SWITCH,
+                "HideBottomBarTabs",
+                Arrays.asList(childEnabled, childDisabled));
+
+        assertTrue(parent.isAllSwitchChildrenNative());
+        assertTrue(parent.hasAllSwitchChildrenNativeEquivalent());
+        assertNotNull(parent.getUnifiedNativeChildrenTarget());
+        assertNotNull(parent.getUnifiedNativeEquivalentChildrenTarget());
+        assertEquals(0, parent.getActiveSwitchChildCount());
+        assertFalse(parent.isEnable());
+
+        ConfigManager.setAllowNativeClientFeatures(true);
+        parent.syncEnableFromChildren();
+
+        assertFalse(parent.isAllSwitchChildrenNative());
+        assertTrue(parent.hasAllSwitchChildrenNativeEquivalent());
+        assertNull(parent.getUnifiedNativeChildrenTarget());
+        assertNotNull(parent.getUnifiedNativeEquivalentChildrenTarget());
+        assertEquals(2, parent.getActiveSwitchChildCount());
+        assertEquals(1, parent.getEnabledActiveSwitchChildCount());
+        assertTrue(parent.isEnable());
+
+        ConfigManager.setAllowNativeClientFeatures(false);
+        parent.syncEnableFromChildren();
+
+        assertTrue(parent.isAllSwitchChildrenNative());
+        assertTrue(parent.hasAllSwitchChildrenNativeEquivalent());
+        assertNotNull(parent.getUnifiedNativeEquivalentChildrenTarget());
+        assertNotNull(parent.getUnifiedNativeChildrenTarget());
+        assertEquals(0, parent.getActiveSwitchChildCount());
+        assertFalse(parent.isEnable());
+    }
+}

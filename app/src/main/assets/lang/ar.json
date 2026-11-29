@@ -1,5 +1,7 @@
 {
   "Age": "العمر",
+  "AllowNativeClientFeatures": "فتح ميزات العميل المدمجة",
+  "AllowNativeClientFeaturesDesc": "السماح بتفعيل خيارات TeleVip Next المتوفرة بالفعل داخل عميل تيليجرام هذا. قد يحدث تعارض إذا تم تفعيل كليهما معًا.",
   "AlwaysShowDownloads": "إظهار أيقونة التنزيلات دائماً",
   "AlwaysShowDownloadsDesc": "إبقاء أيقونة التنزيلات ظاهرة دائماً في الشريط العلوي لقائمة المحادثات",
   "AlwaysShowProxy": "إظهار البروكسي دائماً",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "يتيح حفظ القصص مباشرة على جهازك",
   "EnableVoiceMessageSaving": "السماح بحفظ الرسائل الصوتية",
   "EnableVoiceMessageSavingDesc": "حفظ الرسائل الصوتية مباشرة كملفات صوتية",
+  "ExperimentalSettings": "تجريبي",
   "FixTLError": "إخفاء TL Error",
   "FixTLErrorDesc": "إخفاء نوافذ خطأ TL المنبثقة العرضية",
   "ForwardRestrictedFailed": "فشل إعادة توجيه الرسالة من محادثة مقيدة",

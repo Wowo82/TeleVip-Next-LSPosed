@@ -1,5 +1,7 @@
 {
   "Age": "उम्र",
+  "AllowNativeClientFeatures": "बिल्ट-इन क्लाइंट फ़ीचर अनलॉक करें",
+  "AllowNativeClientFeaturesDesc": "इस Telegram क्लाइंट में पहले से मौजूद TeleVip Next विकल्पों को चालू करने की अनुमति दें। दोनों को एक साथ चालू रखने पर टकराव हो सकता है।",
   "AlwaysShowDownloads": "डाउनलोड हमेशा दिखाएँ",
   "AlwaysShowDownloadsDesc": "चैट सूची की ऊपरी बार में डाउनलोड आइकन हमेशा दिखाई देता रखें",
   "AlwaysShowProxy": "प्रॉक्सी हमेशा दिखाएँ",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "स्टोरी सीधे अपने डिवाइस पर सेव करने देता है",
   "EnableVoiceMessageSaving": "वॉयस मैसेज सेव करना चालू करें",
   "EnableVoiceMessageSavingDesc": "वॉयस मैसेज सीधे ऑडियो फ़ाइल के रूप में सेव करें",
+  "ExperimentalSettings": "प्रयोगात्मक",
   "FixTLError": "TL त्रुटि छिपाएँ",
   "FixTLErrorDesc": "क्लाइंट की ओर से कभी-कभी दिखने वाले 'TL त्रुटि' पॉप-अप छिपाता है",
   "ForwardRestrictedFailed": "प्रतिबंधित चैट से संदेश फ़ॉरवर्ड नहीं हो सका",

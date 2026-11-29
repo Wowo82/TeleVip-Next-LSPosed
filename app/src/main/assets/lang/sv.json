@@ -1,5 +1,7 @@
 {
   "Age": "Ålder",
+  "AllowNativeClientFeatures": "Lås upp inbyggda klientfunktioner",
+  "AllowNativeClientFeaturesDesc": "Tillåt att TeleVip Next-alternativ aktiveras även om de redan finns inbyggda i denna Telegram-klient. Kan orsaka konflikter om båda är aktiva samtidigt.",
   "AlwaysShowDownloads": "Visa alltid nedladdningar",
   "AlwaysShowDownloadsDesc": "Håll nedladdningsikonen alltid synlig i chattlistans övre fält",
   "AlwaysShowProxy": "Visa alltid proxy",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Möjliggör sparande av historier direkt till din enhet",
   "EnableVoiceMessageSaving": "Tillåt att spara röstmeddelanden",
   "EnableVoiceMessageSavingDesc": "Spara röstmeddelanden direkt som ljudfiler",
+  "ExperimentalSettings": "Experimentell",
   "FixTLError": "Dölj TL-fel",
   "FixTLErrorDesc": "Döljer tillfälliga ”TL-fel”-popupfönster som klienten visar",
   "ForwardRestrictedFailed": "Kunde inte vidarebefordra meddelandet från begränsad chatt",

@@ -1,5 +1,7 @@
 {
   "Age": "Yoshi",
+  "AllowNativeClientFeatures": "Mijozning oʻrnatilgan funksiyalarini ochish",
+  "AllowNativeClientFeaturesDesc": "Ushbu Telegram mijozida allaqachon mavjud boʻlgan TeleVip Next parametrlarini yoqishga ruxsat beradi. Ikkalasi bir vaqtda yoqilsa, ziddiyat yuzaga kelishi mumkin.",
   "AlwaysShowDownloads": "Yuklanmalarni doim koʻrsatish",
   "AlwaysShowDownloadsDesc": "Suhbatlar roʻyxatining yuqori panelida yuklanmalar belgisini doim koʻrsatib turadi",
   "AlwaysShowProxy": "Proksini doim koʻrsatish",
@@ -66,6 +68,7 @@
   "EnableSavingStoriesDesc": "Hikoyalarni toʻgʻridan-toʻgʻri qurilmaga saqlash imkonini beradi",
   "EnableVoiceMessageSaving": "Ovozli xabarlarni saqlashga ruxsat berish",
   "EnableVoiceMessageSavingDesc": "Ovozli xabarlarni toʻgʻridan-toʻgʻri audio fayl sifatida saqlaydi",
+  "ExperimentalSettings": "Eksperimental",
   "FixTLError": "TL xatosini yashirish",
   "FixTLErrorDesc": "Klient vaqti-vaqti bilan koʻrsatadigan «TL error» ogohlantirish oynalarini yashiradi",
   "ForwardRestrictedFailed": "Cheklov qoʻyilgan suhbatdan xabarni qayta yuborib boʻlmadi",
