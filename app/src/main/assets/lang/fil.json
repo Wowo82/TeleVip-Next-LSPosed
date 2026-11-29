@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Pinapanatili ang mga mensaheng binura ng iba at minamarka silang binura",
   "ShowDeletedPrivate": "Mga Pribadong Chat",
   "ShowDeletedPrivateDesc": "Panatilihin ang mga binurang mensahe sa mga pribadong chat",
+  "ShowMediaFileSize": "Ipakita ang laki ng media file",
+  "ShowMediaFileSizeDesc": "Ipinapakita ang aktwal na laki sa bawat larawan, video, at thumbnail ng file sa mga chat at album",
   "ShowMessageID": "Ipakita ang ID ng Mensahe",
   "ShowMessageIDDesc": "Ipinapakita ang ID ng bawat mensahe sa chat",
   "ShowTimeSeconds": "Ipakita ang mga Segundo",

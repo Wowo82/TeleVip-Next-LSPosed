@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "অন্যরা যে মেসেজ মুছে ফেলে সেগুলি রাখে এবং মুছে ফেলা হিসেবে মার্ক করে",
   "ShowDeletedPrivate": "প্রাইভেট চ্যাট",
   "ShowDeletedPrivateDesc": "প্রাইভেট চ্যাটে মুছে ফেলা মেসেজ রাখুন",
+  "ShowMediaFileSize": "মিডিয়া ফাইলের আকার দেখান",
+  "ShowMediaFileSizeDesc": "চ্যাট এবং অ্যালবামের প্রতিটি ছবি, ভিডিও এবং ফাইলের থাম্বনেইলে প্রকৃত আকার দেখায়",
   "ShowMessageID": "মেসেজ ID দেখান",
   "ShowMessageIDDesc": "চ্যাটে প্রতিটি মেসেজের ID দেখায়",
   "ShowTimeSeconds": "সেকেন্ড দেখান",

@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "相手が削除したメッセージを保持し、削除済みとして表示します",
   "ShowDeletedPrivate": "個人チャット",
   "ShowDeletedPrivateDesc": "個人チャットで削除されたメッセージを保持します",
+  "ShowMediaFileSize": "メディアのファイルサイズを表示",
+  "ShowMediaFileSizeDesc": "チャットやアルバム内のすべての写真、動画、ファイルサムネイルに実際のサイズを表示します",
   "ShowMessageID": "メッセージIDを表示",
   "ShowMessageIDDesc": "チャット内の各メッセージのIDを表示します",
   "ShowTimeSeconds": "秒を表示",

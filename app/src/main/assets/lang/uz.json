@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Boshqalar oʻchirgan xabarlarni saqlab, ularni oʻchirilgan deb belgilaydi",
   "ShowDeletedPrivate": "Shaxsiy suhbatlar",
   "ShowDeletedPrivateDesc": "Shaxsiy suhbatlarda oʻchirilgan xabarlarni saqlaydi",
+  "ShowMediaFileSize": "Media fayl hajmini koʻrsatish",
+  "ShowMediaFileSizeDesc": "Chatlar va albomlardagi har bir rasm, video va fayl eskizida haqiqiy hajmni koʻrsatadi",
   "ShowMessageID": "Xabar ID sini koʻrsatish",
   "ShowMessageIDDesc": "Suhbatdagi har bir xabarning ID sini koʻrsatadi",
   "ShowTimeSeconds": "Sekundlarni koʻrsatish",

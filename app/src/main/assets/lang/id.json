@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Pertahankan pesan yang dihapus pengguna lain dan tandai sebagai sudah dihapus.",
   "ShowDeletedPrivate": "Chat Pribadi",
   "ShowDeletedPrivateDesc": "Pertahankan pesan terhapus di chat pribadi.",
+  "ShowMediaFileSize": "Tampilkan ukuran file media",
+  "ShowMediaFileSizeDesc": "Menampilkan ukuran sebenarnya pada setiap foto, video, dan thumbnail file di obrolan dan album",
   "ShowMessageID": "Tampilkan ID Pesan",
   "ShowMessageIDDesc": "Tampilkan ID setiap pesan di dalam chat.",
   "ShowTimeSeconds": "Tampilkan Detik",

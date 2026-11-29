@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "دوسروں کے حذف کردہ پیغامات محفوظ رکھتا ہے اور انہیں حذف شدہ نشان زد کرتا ہے",
   "ShowDeletedPrivate": "پرائیویٹ چیٹس",
   "ShowDeletedPrivateDesc": "پرائیویٹ چیٹس میں حذف شدہ پیغامات محفوظ رکھیں",
+  "ShowMediaFileSize": "میڈیا فائل کا سائز دکھائیں",
+  "ShowMediaFileSizeDesc": "چیٹس اور البمز میں ہر تصویر، ویڈیو اور فائل تھمب نیل پر اصل سائز دکھاتا ہے",
   "ShowMessageID": "پیغام کی ID دکھائیں",
   "ShowMessageIDDesc": "چیٹ میں ہر پیغام کی ID دکھاتا ہے",
   "ShowTimeSeconds": "سیکنڈ دکھائیں",

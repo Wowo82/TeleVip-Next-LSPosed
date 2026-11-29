@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Behåller meddelanden som andra raderar och markerar dem som borttagna",
   "ShowDeletedPrivate": "Privata chattar",
   "ShowDeletedPrivateDesc": "Behåll borttagna meddelanden i privata chattar",
+  "ShowMediaFileSize": "Visa mediafilens storlek",
+  "ShowMediaFileSizeDesc": "Visar den faktiska storleken på varje foto, video och filminiatyr i chattar och album",
   "ShowMessageID": "Visa meddelande-ID",
   "ShowMessageIDDesc": "Visar ID för varje meddelande i chatten",
   "ShowTimeSeconds": "Visa sekunder",

@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Megőrzi a mások által törölt üzeneteket, és töröltként jelöli meg őket",
   "ShowDeletedPrivate": "Privát chatek",
   "ShowDeletedPrivateDesc": "Törölt üzenetek megtartása privát chatekben",
+  "ShowMediaFileSize": "Médiafájl méretének megjelenítése",
+  "ShowMediaFileSizeDesc": "Megjeleníti a tényleges méretet minden fotón, videón és fájl bélyegképén a csevegésekben és albumokban",
   "ShowMessageID": "Üzenet ID megjelenítése",
   "ShowMessageIDDesc": "Megjeleníti minden üzenet ID-ját a chatben",
   "ShowTimeSeconds": "Másodpercek megjelenítése",

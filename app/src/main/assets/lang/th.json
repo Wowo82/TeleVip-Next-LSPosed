@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "เก็บข้อความที่ผู้อื่นลบและทำเครื่องหมายว่าถูกลบ",
   "ShowDeletedPrivate": "แชทส่วนตัว",
   "ShowDeletedPrivateDesc": "เก็บข้อความที่ถูกลบในแชทส่วนตัว",
+  "ShowMediaFileSize": "แสดงขนาดไฟล์มีเดีย",
+  "ShowMediaFileSizeDesc": "แสดงขนาดไฟล์จริงบนรูปภาพ วิดีโอ และภาพตัวอย่างไฟล์ทุกรายการในแชทและอัลบั้ม",
   "ShowMessageID": "แสดง ID ข้อความ",
   "ShowMessageIDDesc": "แสดง ID ของแต่ละข้อความในแชท",
   "ShowTimeSeconds": "แสดงวินาที",

@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Păstrează mesajele șterse de alții și le marchează ca șterse",
   "ShowDeletedPrivate": "Conversații private",
   "ShowDeletedPrivateDesc": "Păstrează mesajele șterse în conversațiile private",
+  "ShowMediaFileSize": "Afișează dimensiunea fișierului media",
+  "ShowMediaFileSizeDesc": "Afișează dimensiunea reală pe fiecare fotografie, videoclip și miniatură de fișier din conversații și albume",
   "ShowMessageID": "Afișează ID-ul mesajului",
   "ShowMessageIDDesc": "Afișează ID-ul fiecărui mesaj din conversație",
   "ShowTimeSeconds": "Afișează secundele",

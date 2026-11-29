@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Başkalarının sildiği mesajları saklar ve silindi olarak işaretler",
   "ShowDeletedPrivate": "Özel Sohbetler",
   "ShowDeletedPrivateDesc": "Özel sohbetlerde silinen mesajları sakla",
+  "ShowMediaFileSize": "Medya dosya boyutunu göster",
+  "ShowMediaFileSizeDesc": "Sohbetlerdeki ve albümlerdeki her fotoğraf, video ve dosya küçük resminde gerçek boyutu gösterir",
   "ShowMessageID": "Mesaj ID'sini Göster",
   "ShowMessageIDDesc": "Sohbetteki her mesajın ID'sini gösterir",
   "ShowTimeSeconds": "Saniyeleri Göster",

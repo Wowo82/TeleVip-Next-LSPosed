@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "پیام‌های حذف‌شده توسط دیگران را نگه می‌دارد و با برچسب حذف‌شده نشان می‌دهد",
   "ShowDeletedPrivate": "چت‌های خصوصی",
   "ShowDeletedPrivateDesc": "نگهداری پیام‌های حذف‌شده در چت‌های خصوصی",
+  "ShowMediaFileSize": "نمایش حجم فایل رسانه",
+  "ShowMediaFileSizeDesc": "حجم واقعی هر عکس، ویدیو و پیش‌نمایش فایل را در گفتگوها و آلبوم‌ها نمایش می‌دهد",
   "ShowMessageID": "نمایش شناسه پیام",
   "ShowMessageIDDesc": "شناسه عددی هر پیام را داخل چت نمایش می‌دهد",
   "ShowTimeSeconds": "نمایش ثانیه",

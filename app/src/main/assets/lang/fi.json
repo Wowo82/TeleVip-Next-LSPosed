@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Säilyttää muiden poistamat viestit ja merkitsee ne poistetuiksi",
   "ShowDeletedPrivate": "Yksityiset keskustelut",
   "ShowDeletedPrivateDesc": "Säilytä poistetut viestit yksityisissä keskusteluissa",
+  "ShowMediaFileSize": "Näytä mediatiedoston koko",
+  "ShowMediaFileSizeDesc": "Näyttää todellisen tiedostokoon jokaisessa kuvassa, videossa ja tiedoston pikkukuvassa keskusteluissa ja albumeissa",
   "ShowMessageID": "Näytä viestin tunnus",
   "ShowMessageIDDesc": "Näyttää jokaisen viestin tunnuksen keskustelussa",
   "ShowTimeSeconds": "Näytä sekunnit",

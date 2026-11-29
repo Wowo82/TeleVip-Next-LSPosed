@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "שומר הודעות שאחרים מוחקים ומסמן אותן כנמחקו",
   "ShowDeletedPrivate": "צ'אטים פרטיים",
   "ShowDeletedPrivateDesc": "שמירת הודעות שנמחקו בצ'אטים פרטיים",
+  "ShowMediaFileSize": "הצג גודל קובץ מדיה",
+  "ShowMediaFileSizeDesc": "מציג את הגודל הממשי על כל תמונה, סרטון ותמונה ממוזערת של קובץ בצ'אטים ובאלבומים",
   "ShowMessageID": "הצגת מזהה הודעה",
   "ShowMessageIDDesc": "מציג את המזהה של כל הודעה בצ'אט",
   "ShowTimeSeconds": "הצגת שניות",

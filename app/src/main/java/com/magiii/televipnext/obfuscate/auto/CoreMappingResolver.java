@@ -1771,6 +1771,7 @@ final class CoreMappingResolver {
                     ctx.addMethod("ChatMessageCell", "getMessageObject", getMsgObjM.name);
                 }
             }
+            resolveChatMessageCellMediaOverlays(ctx, scanner, chatMsgCellDesc, msgObjDesc);
             // Find ChatActivity$ChatMessageCellDelegate implementation on ChatActivity (largest didPressImage)
             boolean resolvedDelegateImpl = false;
             for (int pass = 0; pass < 2 && !resolvedDelegateImpl; pass++) {
@@ -2822,6 +2823,200 @@ final class CoreMappingResolver {
         };
         String found = scanner.findClassByPredicate("Lorg/telegram/messenger/", pred);
         return found != null ? found : scanner.findClassByPredicate(null, pred);
+    }
+
+    private static void resolveChatMessageCellMediaOverlays(
+            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String msgObjDesc) {
+        if (msgObjDesc != null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
+                if (!m.isStatic && "J".equals(m.returnDesc) && m.paramDescs.length == 0
+                        && "getSize".equals(m.name)) {
+                    ctx.addMethod("MessageObject", "getSize", m.name);
+                    break;
+                }
+            }
+        }
+
+        DexScanner.MethodInfo drawOverlaysMeth = findDrawOverlaysMethod(scanner, chatMsgCellDesc);
+        if (drawOverlaysMeth != null) {
+            ctx.addMethod("ChatMessageCell", "drawOverlays", drawOverlaysMeth.name);
+        }
+
+        String imageReceiverDesc = MappingContext.hasClass(scanner, "Lorg/telegram/messenger/ImageReceiver;")
+                ? "Lorg/telegram/messenger/ImageReceiver;" : null;
+        String photoImageField = null;
+        List<String> imageCoordsFields = null;
+
+        if (imageReceiverDesc == null && drawOverlaysMeth != null) {
+            Map<String, Integer> irFieldCounts = new HashMap<>();
+            Map<String, String> irFieldTypes = new HashMap<>();
+            Map<String, List<String>> typeCoordsCache = new HashMap<>();
+            Set<String> checkedTypes = new HashSet<>();
+
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    chatMsgCellDesc, drawOverlaysMeth.name, drawOverlaysMeth.paramDescs, chatMsgCellDesc)) {
+                if (rf.typeDesc == null || !rf.typeDesc.startsWith("L")
+                        || rf.typeDesc.startsWith("Ljava/") || rf.typeDesc.startsWith("Landroid/")) {
+                    continue;
+                }
+                if (checkedTypes.add(rf.typeDesc)) {
+                    List<String> coords = resolveImageCoordsFields(scanner, rf.typeDesc);
+                    if (coords != null) {
+                        typeCoordsCache.put(rf.typeDesc, coords);
+                    }
+                }
+                if (typeCoordsCache.containsKey(rf.typeDesc)) {
+                    Integer prev = irFieldCounts.get(rf.name);
+                    irFieldCounts.put(rf.name, prev == null ? 1 : prev + 1);
+                    irFieldTypes.put(rf.name, rf.typeDesc);
+                }
+            }
+
+            int bestIrReads = 0;
+            for (Map.Entry<String, Integer> e : irFieldCounts.entrySet()) {
+                if (e.getValue() > bestIrReads) {
+                    bestIrReads = e.getValue();
+                    photoImageField = e.getKey();
+                    imageReceiverDesc = irFieldTypes.get(e.getKey());
+                    imageCoordsFields = typeCoordsCache.get(imageReceiverDesc);
+                }
+            }
+        }
+
+        if (imageReceiverDesc != null) {
+            ctx.addClass(ClassNames.IMAGE_RECEIVER, imageReceiverDesc);
+
+            for (DexScanner.FieldInfo f : scanner.getFields(chatMsgCellDesc)) {
+                if (!f.isStatic && imageReceiverDesc.equals(f.typeDesc) && "photoImage".equals(f.name)) {
+                    photoImageField = f.name;
+                    break;
+                }
+            }
+            if (photoImageField == null && drawOverlaysMeth != null) {
+                Map<String, Integer> irReads = new HashMap<>();
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        chatMsgCellDesc, drawOverlaysMeth.name, drawOverlaysMeth.paramDescs, chatMsgCellDesc)) {
+                    if (imageReceiverDesc.equals(rf.typeDesc)) {
+                        Integer c = irReads.get(rf.name);
+                        irReads.put(rf.name, c == null ? 1 : c + 1);
+                    }
+                }
+                int bestCount = 0;
+                for (Map.Entry<String, Integer> e : irReads.entrySet()) {
+                    if (e.getValue() > bestCount) {
+                        bestCount = e.getValue();
+                        photoImageField = e.getKey();
+                    }
+                }
+            }
+            if (photoImageField != null) {
+                ctx.addField("ChatMessageCell", "photoImage", photoImageField);
+            }
+
+            if (imageCoordsFields == null) {
+                imageCoordsFields = resolveImageCoordsFields(scanner, imageReceiverDesc);
+            }
+            if (imageCoordsFields != null) {
+                ctx.addField("ImageReceiver", "imageX", imageCoordsFields.get(0));
+                ctx.addField("ImageReceiver", "imageY", imageCoordsFields.get(1));
+                ctx.addField("ImageReceiver", "imageW", imageCoordsFields.get(2));
+                ctx.addField("ImageReceiver", "imageH", imageCoordsFields.get(3));
+            }
+
+            String isVisibleField = resolveImageReceiverVisibleField(scanner, imageReceiverDesc);
+            if (isVisibleField != null) {
+                ctx.addField("ImageReceiver", "isVisible", isVisibleField);
+            }
+        }
+
+        for (DexScanner.FieldInfo f : scanner.getFields(chatMsgCellDesc)) {
+            if (!f.isStatic && "Z".equals(f.typeDesc) && "drawPhotoImage".equals(f.name)) {
+                ctx.addField("ChatMessageCell", "drawPhotoImage", f.name);
+                break;
+            }
+        }
+    }
+
+    private static DexScanner.MethodInfo findDrawOverlaysMethod(DexScanner scanner, String chatMsgCellDesc) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                    && "Landroid/graphics/Canvas;".equals(m.paramDescs[0])
+                    && "drawOverlays".equals(m.name)) {
+                return m;
+            }
+        }
+        // Fallback for R8-obfuscated builds: drawOverlays is the unique large (Canvas)V method calling elapsedRealtime
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                    && "Landroid/graphics/Canvas;".equals(m.paramDescs[0])
+                    && !"onDraw".equals(m.name) && !"draw".equals(m.name)
+                    && m.getInsnsSize() > 500) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        chatMsgCellDesc, m.name, m.paramDescs, "Landroid/os/SystemClock;")) {
+                    if ("elapsedRealtime".equals(ref.name)) {
+                        return m;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static List<String> resolveImageCoordsFields(DexScanner scanner, String typeDesc) {
+        if (typeDesc == null) return null;
+        List<String> bestFields = null;
+        int bestInsns = Integer.MAX_VALUE;
+        for (DexScanner.MethodInfo m : scanner.getMethods(typeDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 4
+                    && "F".equals(m.paramDescs[0]) && "F".equals(m.paramDescs[1])
+                    && "F".equals(m.paramDescs[2]) && "F".equals(m.paramDescs[3])) {
+                List<String> floatWrites = new ArrayList<>();
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(typeDesc, m.name, m.paramDescs, typeDesc)) {
+                    if ("F".equals(wf.typeDesc) && !floatWrites.contains(wf.name)) {
+                        floatWrites.add(wf.name);
+                    }
+                }
+                if (floatWrites.size() < 4) continue;
+                if ("setImageCoords".equals(m.name)) {
+                    return floatWrites;
+                }
+                if (m.getInsnsSize() < bestInsns) {
+                    bestInsns = m.getInsnsSize();
+                    bestFields = floatWrites;
+                }
+            }
+        }
+        return bestFields;
+    }
+
+    private static String resolveImageReceiverVisibleField(DexScanner scanner, String imageReceiverDesc) {
+        for (DexScanner.FieldInfo f : scanner.getFields(imageReceiverDesc)) {
+            if (!f.isStatic && "Z".equals(f.typeDesc) && "isVisible".equals(f.name)) {
+                return f.name;
+            }
+        }
+        DexScanner.MethodInfo setVisibleMeth = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(imageReceiverDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                    && "Z".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])) {
+                if ("setVisible".equals(m.name)) {
+                    setVisibleMeth = m;
+                    break;
+                }
+                if (setVisibleMeth == null || m.getInsnsSize() > setVisibleMeth.getInsnsSize()) {
+                    setVisibleMeth = m;
+                }
+            }
+        }
+        if (setVisibleMeth != null) {
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    imageReceiverDesc, setVisibleMeth.name, setVisibleMeth.paramDescs, imageReceiverDesc)) {
+                if ("Z".equals(wf.typeDesc)) {
+                    return wf.name;
+                }
+            }
+        }
+        return null;
     }
 
 }

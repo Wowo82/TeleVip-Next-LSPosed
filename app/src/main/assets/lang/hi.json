@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "दूसरों द्वारा हटाए गए संदेश रखता है और उन्हें हटाया गया मार्क करता है",
   "ShowDeletedPrivate": "प्राइवेट चैट",
   "ShowDeletedPrivateDesc": "प्राइवेट चैट में हटाए गए संदेश रखें",
+  "ShowMediaFileSize": "मीडिया फ़ाइल का आकार दिखाएं",
+  "ShowMediaFileSizeDesc": "चैट और एल्बम में हर फ़ोटो, वीडियो और फ़ाइल थंबनेल पर वास्तविक आकार दिखाता है",
   "ShowMessageID": "संदेश ID दिखाएँ",
   "ShowMessageIDDesc": "चैट में हर संदेश का ID दिखाता है",
   "ShowTimeSeconds": "सेकंड दिखाएँ",

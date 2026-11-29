@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Conserva i messaggi eliminati da altri e li contrassegna come eliminati",
   "ShowDeletedPrivate": "Chat private",
   "ShowDeletedPrivateDesc": "Conserva i messaggi eliminati nelle chat private",
+  "ShowMediaFileSize": "Mostra dimensione file multimediali",
+  "ShowMediaFileSizeDesc": "Mostra la dimensione effettiva su ogni foto, video e miniatura di file nelle chat e negli album",
   "ShowMessageID": "Mostra l'ID del messaggio",
   "ShowMessageIDDesc": "Mostra l'ID di ogni messaggio nella chat",
   "ShowTimeSeconds": "Mostra i secondi",

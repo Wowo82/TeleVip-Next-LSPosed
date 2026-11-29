@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Запазва съобщенията, изтрити от други, и ги маркира като изтрити",
   "ShowDeletedPrivate": "Лични чатове",
   "ShowDeletedPrivateDesc": "Запазване на изтритите съобщения в лични чатове",
+  "ShowMediaFileSize": "Показване на размера на медията",
+  "ShowMediaFileSizeDesc": "Показва действителния размер на всяка снимка, видео и миниатюра на файл в чатове и албуми",
   "ShowMessageID": "Показване на ID на съобщението",
   "ShowMessageIDDesc": "Показва ID на всяко съобщение в чата",
   "ShowTimeSeconds": "Показване на секундите",

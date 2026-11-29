@@ -27,6 +27,7 @@ import com.magiii.televipnext.features.media.PreventMedia;
 import com.magiii.televipnext.features.other.RemovesContentSaving;
 import com.magiii.televipnext.features.messages.SaveEditsHistory;
 import com.magiii.televipnext.features.media.SecretMediaSave;
+import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.other.TelePremium;
 import com.magiii.televipnext.features.media.VoiceToMusicHook;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
@@ -93,6 +94,7 @@ public class ConfigManager {
     public static ConfigItem preventMedia;
     public static ConfigItem enableSavingStories;
     public static ConfigItem enableVoiceMessageSaving;
+    public static ConfigItem showMediaFileSize;
 
     //UI
     public static ConfigItem ui;
@@ -289,6 +291,9 @@ public class ConfigManager {
 
         enableVoiceMessageSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableVoiceMessageSaving, ConfigPreferences.getBoolean(Keys.EnableVoiceMessageSaving), VoiceToMusicHook::init));
         items.add(enableVoiceMessageSaving);
+
+        showMediaFileSize = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowMediaFileSize, ConfigPreferences.getBoolean(Keys.ShowMediaFileSize), ShowMediaFileSize::init));
+        items.add(showMediaFileSize);
 
         items.add(shadows);
 

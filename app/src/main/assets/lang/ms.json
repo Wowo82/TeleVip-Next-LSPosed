@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Menyimpan mesej yang dipadamkan oleh orang lain dan menandakannya sebagai dipadam",
   "ShowDeletedPrivate": "Sembang Peribadi",
   "ShowDeletedPrivateDesc": "Simpan mesej dipadam dalam sembang peribadi",
+  "ShowMediaFileSize": "Tunjukkan saiz fail media",
+  "ShowMediaFileSizeDesc": "Memaparkan saiz sebenar pada setiap foto, video dan lakaran kecil fail dalam sembang dan album",
   "ShowMessageID": "Papar ID Mesej",
   "ShowMessageIDDesc": "Memaparkan ID setiap mesej dalam sembang",
   "ShowTimeSeconds": "Papar Detik",

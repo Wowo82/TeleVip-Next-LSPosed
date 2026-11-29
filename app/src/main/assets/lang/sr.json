@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Чува поруке које други обришу и означава их као избрисане",
   "ShowDeletedPrivate": "Приватни разговори",
   "ShowDeletedPrivateDesc": "Чувај избрисане поруке у приватним разговорима",
+  "ShowMediaFileSize": "Прикажи величину медијског фајла",
+  "ShowMediaFileSizeDesc": "Приказује стварну величину на свакој фотографији, видеу и сличици фајла у ћаскањима и албумима",
   "ShowMessageID": "Прикажи ID поруке",
   "ShowMessageIDDesc": "Приказује ID сваке поруке у разговору",
   "ShowTimeSeconds": "Прикажи секунде",

@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Conserve les messages que d'autres suppriment et les marque comme supprimés",
   "ShowDeletedPrivate": "Discussions privées",
   "ShowDeletedPrivateDesc": "Conserve les messages supprimés dans les discussions privées",
+  "ShowMediaFileSize": "Afficher la taille des fichiers média",
+  "ShowMediaFileSizeDesc": "Affiche la taille réelle sur chaque photo, vidéo et miniature de fichier dans les discussions et albums",
   "ShowMessageID": "Afficher l'ID du message",
   "ShowMessageIDDesc": "Affiche l'ID de chaque message dans la discussion",
   "ShowTimeSeconds": "Afficher les secondes",

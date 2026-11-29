@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Huhifadhi jumbe ambazo wengine wanazifuta na kuweka alama kama zimefutwa",
   "ShowDeletedPrivate": "Mazungumzo ya Kibinafsi",
   "ShowDeletedPrivateDesc": "Hifadhi jumbe zilizofutwa katika mazungumzo ya kibinafsi",
+  "ShowMediaFileSize": "Onyesha ukubwa wa faili la midia",
+  "ShowMediaFileSizeDesc": "Huonyesha ukubwa halisi kwenye kila picha, video, na kijipicha cha faili kwenye soga na albamu",
   "ShowMessageID": "Onyesha ID ya Ujumbe",
   "ShowMessageIDDesc": "Huonyesha ID ya kila ujumbe ndani ya mazungumzo",
   "ShowTimeSeconds": "Onyesha Sekunde",

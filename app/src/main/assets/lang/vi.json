@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Giữ lại tin nhắn người khác đã xóa và đánh dấu trạng thái đã xóa",
   "ShowDeletedPrivate": "Trò chuyện riêng tư",
   "ShowDeletedPrivateDesc": "Giữ lại tin nhắn đã xóa trong đoạn chat riêng tư",
+  "ShowMediaFileSize": "Hiển thị dung lượng media",
+  "ShowMediaFileSizeDesc": "Hiển thị dung lượng thực tế trên mỗi ảnh, video và ảnh thu nhỏ tệp trong đoạn chat và album",
   "ShowMessageID": "Hiện ID tin nhắn",
   "ShowMessageIDDesc": "Hiển thị ID của từng tin nhắn ngay trong khung chat",
   "ShowTimeSeconds": "Hiển thị giây",

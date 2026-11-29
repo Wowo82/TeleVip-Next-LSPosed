@@ -72,6 +72,7 @@ public class Keys {
     public static final String DisableProfileSwipeBack = "DisableProfileSwipeBack";
     public static final String UiSettings = "UiSettings";
     public static final String SecretMediaSave = "SecretMediaSave";
+    public static final String ShowMediaFileSize = "ShowMediaFileSize";
     public static final String HideProxySponsor = "HideProxySponsor";
     public static final String HideSponsoredAds = "HideSponsoredAds";
     public static final String HijriMonthMuharram = "HijriMonthMuharram";

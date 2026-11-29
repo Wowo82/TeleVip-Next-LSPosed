@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "الاحتفاظ بالرسائل التي يحذفها الآخرون وتمييزها كمحذوفة",
   "ShowDeletedPrivate": "المحادثات الخاصة",
   "ShowDeletedPrivateDesc": "الاحتفاظ بالرسائل المحذوفة في المحادثات الخاصة",
+  "ShowMediaFileSize": "عرض حجم ملف الوسائط",
+  "ShowMediaFileSizeDesc": "يعرض الحجم الفعلي لكل صورة ومقطع فيديو وصورة مصغرة لملف في المحادثات والألبومات",
   "ShowMessageID": "عرض معرف الرسالة",
   "ShowMessageIDDesc": "إظهار معرّف كل رسالة داخل المحادثة",
   "ShowTimeSeconds": "عرض الثواني",

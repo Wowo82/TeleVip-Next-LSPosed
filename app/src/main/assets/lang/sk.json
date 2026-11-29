@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Uchováva správy zmazané ostatnými a označí ich ako zmazané",
   "ShowDeletedPrivate": "Súkromné chaty",
   "ShowDeletedPrivateDesc": "Uchovávať zmazané správy v súkromných chatoch",
+  "ShowMediaFileSize": "Zobraziť veľkosť súboru médií",
+  "ShowMediaFileSizeDesc": "Zobrazuje skutočnú veľkosť na každej fotografii, videu a miniatúre súboru v chatoch a albumoch",
   "ShowMessageID": "Zobraziť ID správy",
   "ShowMessageIDDesc": "Zobrazuje ID každej správy v chate",
   "ShowTimeSeconds": "Zobraziť sekundy",

@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Zachowuje wiadomości usunięte przez innych i oznacza je jako usunięte",
   "ShowDeletedPrivate": "Czaty prywatne",
   "ShowDeletedPrivateDesc": "Zachowuje usunięte wiadomości na czatach prywatnych",
+  "ShowMediaFileSize": "Pokaż rozmiar pliku multimediów",
+  "ShowMediaFileSizeDesc": "Wyświetla rzeczywisty rozmiar na każdym zdjęciu, filmie i miniaturze pliku w czatach i albumach",
   "ShowMessageID": "Pokaż ID wiadomości",
   "ShowMessageIDDesc": "Pokazuje ID każdej wiadomości na czacie",
   "ShowTimeSeconds": "Pokaż sekundy",

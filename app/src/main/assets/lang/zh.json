@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "保留他人删除的消息并标记为已删除",
   "ShowDeletedPrivate": "私聊",
   "ShowDeletedPrivateDesc": "在私聊中保留已删除的消息",
+  "ShowMediaFileSize": "显示媒体文件大小",
+  "ShowMediaFileSizeDesc": "在聊天和相册中的每张图片、视频和文件缩略图上显示实际大小",
   "ShowMessageID": "显示消息ID",
   "ShowMessageIDDesc": "在聊天中显示每条消息的 ID",
   "ShowTimeSeconds": "显示秒数",

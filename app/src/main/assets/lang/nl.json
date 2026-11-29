@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Bewaart berichten die anderen verwijderen en markeert ze als verwijderd",
   "ShowDeletedPrivate": "Privéchats",
   "ShowDeletedPrivateDesc": "Bewaart verwijderde berichten in privéchats",
+  "ShowMediaFileSize": "Bestandsgrootte van media tonen",
+  "ShowMediaFileSizeDesc": "Toont de werkelijke grootte op elke foto, video en bestandsminiatuur in chats en albums",
   "ShowMessageID": "Toon bericht-ID",
   "ShowMessageIDDesc": "Toont de ID van elk bericht in de chat",
   "ShowTimeSeconds": "Toon seconden",

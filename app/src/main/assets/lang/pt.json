@@ -246,6 +246,8 @@
   "ShowDeletedMessagesDesc": "Mantém as mensagens que outras pessoas excluem e as marca como excluídas",
   "ShowDeletedPrivate": "Conversas privadas",
   "ShowDeletedPrivateDesc": "Mantém mensagens excluídas em conversas privadas",
+  "ShowMediaFileSize": "Mostrar tamanho do arquivo de mídia",
+  "ShowMediaFileSizeDesc": "Exibe o tamanho real em cada foto, vídeo e miniatura de arquivo nos chats e álbuns",
   "ShowMessageID": "Mostrar ID da mensagem",
   "ShowMessageIDDesc": "Mostra o ID de cada mensagem na conversa",
   "ShowTimeSeconds": "Mostrar segundos",
