@@ -12,6 +12,9 @@ public class Keys {
     public static final String HideStoryView = "HideStoryView";
     public static final String HideTyping = "HideTyping";
     public static final String TelegramPremium = "TelegramPremium";
+    public static final String PremiumSettings = "PremiumSettings";
+    public static final String LocalPremiumStatus = "LocalPremiumStatus";
+    public static final String CustomDefaultFolder = "CustomDefaultFolder";
     public static final String RemovesContentSaving = "RemovesContentSaving";
     public static final String EnableSavingStories = "EnableSavingStories";
     public static final String GhostModeSettings = "GhostModeSettings";

@@ -130,4 +130,11 @@ public class ConfigItemNativeOverrideTest {
         assertTrue(Arrays.asList(markReadTarget.fallbackClassNames)
                 .contains("tw.nekomimi.nekogram.settings.NekoGhostModeActivity"));
     }
+
+    @Test
+    public void nagramXfMarksOnlyLocalPremiumAsNative() {
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.LocalPremiumStatus));
+        assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.CustomDefaultFolder));
+        assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.TelegramPremium));
+    }
 }

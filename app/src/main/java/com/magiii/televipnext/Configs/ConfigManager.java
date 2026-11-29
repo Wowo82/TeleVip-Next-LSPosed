@@ -20,6 +20,7 @@ import com.magiii.televipnext.features.ui.HideSponsoredAds;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.HideNewChatButton;
 import com.magiii.televipnext.features.other.HideUpdateApp;
+import com.magiii.televipnext.features.other.LocalFolderOrder;
 import com.magiii.televipnext.features.ui.HijriDate;
 import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.features.media.PreventMedia;
@@ -115,11 +116,15 @@ public class ConfigManager {
     public static ConfigItem liquidGlassSettings;
     public static ConfigItem liquidGlass;
 
+    // Telegram Premium
+    public static ConfigItem premiumSettings;
+    public static ConfigItem localPremiumStatus;
+    public static ConfigItem customDefaultFolder;
+
     // Other Features
     public static ConfigItem otherFeatures;
     public static ConfigItem removesContentSaving;
     public static ConfigItem sayWhereCopyCameFrom;
-    public static ConfigItem telegramPremium;
     public static ConfigItem disableNumberRounding;
     public static ConfigItem hideUpdateApp;
     public static ConfigItem fixTLError;
@@ -372,6 +377,27 @@ public class ConfigManager {
             items.add(shadows);
         }
 
+        // Telegram Premium
+        premiumSettings = new ConfigItem(ConfigItem.HEADER, Keys.PremiumSettings);
+        items.add(premiumSettings);
+
+        // One-time migration from legacy Keys.TelegramPremium preference
+        if (!isNativeKey(Keys.LocalPremiumStatus)
+                && !ConfigPreferences.contains(Keys.LocalPremiumStatus)
+                && ConfigPreferences.getBoolean(Keys.TelegramPremium)) {
+            ConfigPreferences.putBoolean(Keys.LocalPremiumStatus, true);
+        }
+
+        localPremiumStatus = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremiumStatus,
+                ConfigPreferences.getBoolean(Keys.LocalPremiumStatus), TelePremium::init));
+        items.add(localPremiumStatus);
+
+        customDefaultFolder = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
+                ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init));
+        items.add(customDefaultFolder);
+
+        items.add(shadows);
+
         // Other Features
         otherFeatures = new ConfigItem(ConfigItem.HEADER, Keys.OtherFeaturesSettings);
         items.add(otherFeatures);
@@ -381,9 +407,6 @@ public class ConfigManager {
 
         sayWhereCopyCameFrom = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SayWhereCopyCameFrom, ConfigPreferences.getBoolean(Keys.SayWhereCopyCameFrom), null));
         items.add(sayWhereCopyCameFrom);
-
-        telegramPremium = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.TelegramPremium, ConfigPreferences.getBoolean(Keys.TelegramPremium), TelePremium::init));
-        items.add(telegramPremium);
 
         hideUpdateApp = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideUpdateApp, true, ConfigPreferences.getBoolean(Keys.HideUpdateApp), HideUpdateApp::init));
         fixTLError = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.FixTLError, ConfigPreferences.getBoolean(Keys.FixTLError), FixTLError::init));

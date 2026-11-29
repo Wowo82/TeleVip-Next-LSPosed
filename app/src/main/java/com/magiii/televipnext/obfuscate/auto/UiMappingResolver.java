@@ -1008,6 +1008,26 @@ final class UiMappingResolver {
             ctx.addClass(ClassNames.PROXY_LIST_ACTIVITY, proxyListDesc);
         }
 
+        String filterTabsDesc = "Lorg/telegram/ui/Components/FilterTabsView;";
+        if (!MappingContext.hasClass(scanner, filterTabsDesc)) {
+            filterTabsDesc = scanner.findClassByPredicate("Lorg/telegram/ui/Components/", (desc, fields, methods) -> {
+                boolean hasSetEditing = false;
+                boolean hasDefaultTab = false;
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!m.isStatic && "setIsEditing".equals(m.name)
+                            && m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0])) {
+                        hasSetEditing = true;
+                    } else if (!m.isStatic && "getDefaultTabId".equals(m.name) && m.paramDescs.length == 0) {
+                        hasDefaultTab = true;
+                    }
+                }
+                return hasSetEditing && hasDefaultTab;
+            });
+        }
+        if (filterTabsDesc != null && MappingContext.hasClass(scanner, filterTabsDesc)) {
+            ctx.addClass(ClassNames.FILTER_TABS_VIEW, filterTabsDesc);
+        }
+
         String dialogsActDesc = scanner.findClassByStrings(
                 "Lorg/telegram/ui/", baseFragmentDesc, "dialogsType", "proxy_enabled");
         if (dialogsActDesc == null) {

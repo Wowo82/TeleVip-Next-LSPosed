@@ -1506,6 +1506,8 @@ public class SettingsActivity {
             return GlassDesign.GlassIcons.badgeDrawable(Color.rgb(42, 196, 155), r, GlassDesign.ICON_UI, Color.WHITE);
         } else if (Keys.StoriesSettings.equals(headerKey)) {
             return GlassDesign.GlassIcons.badgeDrawable(Color.rgb(175, 82, 222), r, GlassDesign.ICON_STORIES, Color.WHITE);
+        } else if (Keys.PremiumSettings.equals(headerKey)) {
+            return GlassDesign.GlassIcons.badgeDrawable(Color.rgb(120, 92, 246), r, GlassDesign.ICON_PREMIUM, Color.WHITE);
         }
         return GlassDesign.GlassIcons.badgeDrawable(Color.rgb(255, 138, 52), r, GlassDesign.ICON_SPARKLES, Color.WHITE);
     }

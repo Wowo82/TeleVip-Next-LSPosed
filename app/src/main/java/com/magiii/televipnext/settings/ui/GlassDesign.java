@@ -59,6 +59,7 @@ public final class GlassDesign {
     public static final int ICON_LANGUAGE = 12;
     public static final int ICON_GLASS = 13;
     public static final int ICON_EXPERIMENTAL = 14;
+    public static final int ICON_PREMIUM = 15;
 
     private GlassDesign() {}
 
@@ -1255,6 +1256,23 @@ public final class GlassDesign {
                             c.drawLine(7.6f, 15.0f, 16.4f, 15.0f, stroke);
                             c.drawCircle(10.2f, 17.3f, 0.9f, fill);
                             c.drawCircle(13.5f, 16.9f, 0.7f, fill);
+                            break;
+                        }
+                        case ICON_PREMIUM: {
+                            // 5-point star icon matching Telegram Premium violet badge
+                            Path star = new Path();
+                            star.moveTo(12.0f, 5.0f);
+                            star.lineTo(13.88f, 9.61f);
+                            star.lineTo(18.85f, 9.98f);
+                            star.lineTo(15.04f, 13.19f);
+                            star.lineTo(16.23f, 18.02f);
+                            star.lineTo(12.0f, 15.4f);
+                            star.lineTo(7.77f, 18.02f);
+                            star.lineTo(8.96f, 13.19f);
+                            star.lineTo(5.15f, 9.98f);
+                            star.lineTo(10.12f, 9.61f);
+                            star.close();
+                            c.drawPath(star, fill);
                             break;
                         }
                         case ICON_RESTART:

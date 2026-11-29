@@ -105,4 +105,11 @@ public class ClassNames {
     public static final String BLURRED_BACKGROUND_DRAWABLE = "org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable";
     public static final String BLURRED_BACKGROUND_DRAWABLE_IMPL = "org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable$ImplRenderNode";
     public static final String MESSAGE_DRAWABLE = "org.telegram.ui.ActionBar.MessageDrawable";
+    public static final String BASE_FRAGMENT = "org.telegram.ui.ActionBar.BaseFragment";
+    public static final String FILTERS_SETUP_ACTIVITY = "org.telegram.ui.FiltersSetupActivity";
+    public static final String FILTER_TABS_VIEW = "org.telegram.ui.Components.FilterTabsView";
+    public static final String TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER = "org.telegram.tgnet.TLRPC$TL_messages_updateDialogFiltersOrder";
+    public static final String TL_MESSAGES_GET_DIALOG_FILTERS = "org.telegram.tgnet.TLRPC$TL_messages_getDialogFilters";
+    public static final String TL_MESSAGES_DIALOG_FILTERS = "org.telegram.tgnet.TLRPC$TL_messages_dialogFilters";
+    public static final String TL_DIALOG_FILTER_DEFAULT = "org.telegram.tgnet.TLRPC$TL_dialogFilterDefault";
 }

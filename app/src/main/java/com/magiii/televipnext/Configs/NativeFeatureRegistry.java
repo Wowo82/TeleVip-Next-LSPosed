@@ -465,7 +465,7 @@ public final class NativeFeatureRegistry {
                 .hint("Nagram X Fork > Appearance")
                 .build());
 
-        put(c, Keys.TelegramPremium, NativeFeatureTarget.fragment(ayuMoments)
+        put(c, Keys.LocalPremiumStatus, NativeFeatureTarget.fragment(ayuMoments)
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "localPremium")
                 .resKeys("localPremium")
                 .texts("Local Premium")
