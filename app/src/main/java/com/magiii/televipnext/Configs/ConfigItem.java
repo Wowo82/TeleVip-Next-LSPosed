@@ -80,14 +80,7 @@ public class ConfigItem {
 
     public void syncEnableFromChildren() {
         if (children == null || type != EXPANDABLE_SWITCH) return;
-        boolean any = false;
-        for (ConfigItem child : children) {
-            if (child != null && child.getType() == SWITCH && !child.isNativeBuiltIn() && child.isEnable()) {
-                any = true;
-                break;
-            }
-        }
-        this.enable = any;
+        this.enable = getEnabledActiveSwitchChildCount() > 0;
     }
 
     public int getActiveSwitchChildCount() {

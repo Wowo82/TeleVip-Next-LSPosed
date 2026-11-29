@@ -133,6 +133,12 @@ final class ClientNativeSettingsResolver {
                 }
             }
             ctx.addClass("tw.nekomimi.nekogram.settings.GhostModeActivity", ghostAct);
+
+            String naConfigDesc = "Lxyz/nextalone/nagram/NaConfig;";
+            if (!MappingContext.hasClass(scanner, naConfigDesc)) {
+                naConfigDesc = scanner.findClassByStrings(null, null, "ShowHiddenFeature", "DisableStories");
+            }
+            ctx.addClass("xyz.nextalone.nagram.NaConfig", naConfigDesc);
         }
 
         // 3. Nekogram BaseNekoSettingsActivity#scrollToRow

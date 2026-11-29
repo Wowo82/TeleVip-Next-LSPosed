@@ -24,6 +24,8 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.Clients.ClientManager;
+import com.magiii.televipnext.Clients.Nagram;
 import com.magiii.televipnext.Configs.NativeFeatureTarget;
 import com.magiii.televipnext.Configs.NativeFeatureTarget.LaunchMode;
 import com.magiii.televipnext.Configs.NativeFeatureTarget.NativeScrollMode;
@@ -31,10 +33,12 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.settings.ui.GlassDialog;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.ActionBar.Theme;
 import com.magiii.televipnext.virtuals.ui.Components.UItem;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -88,6 +92,16 @@ public final class NativeFeatureNavigator {
 
     private static void navigateInternal(
             Activity activity, NativeFeatureTarget target, String clientName, int depth) {
+        navigateInternal(activity, target, clientName, depth, false, true);
+    }
+
+    private static void navigateInternal(
+            Activity activity,
+            NativeFeatureTarget target,
+            String clientName,
+            int depth,
+            boolean replaceCurrent,
+            boolean allowNagramHiddenPrompt) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         if (target == null || !target.isJumpable()) {
             showFailureToast(activity, target, clientName);
@@ -124,13 +138,13 @@ public final class NativeFeatureNavigator {
             }
 
             long navStartMs = SystemClock.uptimeMillis();
-            if (!presentFragment(activity, fragment)) {
+            if (!presentFragment(activity, fragment, replaceCurrent, replaceCurrent)) {
                 handleFailure(activity, target, clientName, depth);
                 return;
             }
 
             if (!preScrollApplied) {
-                schedulePostNavigation(activity, fragment, target, navStartMs);
+                schedulePostNavigation(activity, fragment, target, clientName, navStartMs, allowNagramHiddenPrompt);
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -253,7 +267,8 @@ public final class NativeFeatureNavigator {
     // Presenting on LaunchActivity
     // =========================================================================
 
-    private static boolean presentFragment(Activity activity, Object fragment) {
+    private static boolean presentFragment(
+            Activity activity, Object fragment, boolean removeLast, boolean forceWithoutAnimation) {
         Class<?> baseFragCls = resolveBaseFragmentClass();
         Class<?> actCls = activity.getClass();
 
@@ -264,7 +279,7 @@ public final class NativeFeatureNavigator {
                 Method m = ReflectHelper.findMethodInHierarchy(
                         actCls, mapped, false, baseFragCls, boolean.class, boolean.class);
                 if (m != null) {
-                    Object res = m.invoke(activity, fragment, false, false);
+                    Object res = m.invoke(activity, fragment, removeLast, forceWithoutAnimation);
                     return !(res instanceof Boolean) || (Boolean) res;
                 }
             }
@@ -294,7 +309,7 @@ public final class NativeFeatureNavigator {
                 }
                 if (hits == 1 && unique != null) {
                     unique.setAccessible(true);
-                    Object res = unique.invoke(activity, fragment, false, false);
+                    Object res = unique.invoke(activity, fragment, removeLast, forceWithoutAnimation);
                     return !(res instanceof Boolean) || (Boolean) res;
                 }
             } catch (Throwable t) {
@@ -302,13 +317,13 @@ public final class NativeFeatureNavigator {
             }
         }
 
-        // Fallback 2: method named "presentFragment" taking (BaseFragment) or (BaseFragment, boolean, boolean)
+        // Fallback 2: method named "presentFragment" taking (BaseFragment, boolean, boolean) or (BaseFragment)
         if (baseFragCls != null) {
             try {
                 Method m3 = ReflectHelper.findMethodInHierarchy(
                         actCls, "presentFragment", false, baseFragCls, boolean.class, boolean.class);
                 if (m3 != null) {
-                    Object res = m3.invoke(activity, fragment, false, false);
+                    Object res = m3.invoke(activity, fragment, removeLast, forceWithoutAnimation);
                     return !(res instanceof Boolean) || (Boolean) res;
                 }
                 Method m1 = ReflectHelper.findMethodInHierarchy(actCls, "presentFragment", false, baseFragCls);
@@ -334,6 +349,15 @@ public final class NativeFeatureNavigator {
                         f.setAccessible(true);
                         Object nav = f.get(activity);
                         if (nav == null) continue;
+                        if (removeLast) {
+                            Method pm3 = ReflectHelper.findMethodInHierarchy(
+                                    nav.getClass(), "presentFragment", false,
+                                    baseFragCls, boolean.class, boolean.class);
+                            if (pm3 != null) {
+                                Object res = pm3.invoke(nav, fragment, true, forceWithoutAnimation);
+                                return !(res instanceof Boolean) || (Boolean) res;
+                            }
+                        }
                         Method pm = ReflectHelper.findMethodInHierarchy(nav.getClass(), "presentFragment", false, baseFragCls);
                         if (pm != null) {
                             Object res = pm.invoke(nav, fragment);
@@ -354,7 +378,12 @@ public final class NativeFeatureNavigator {
     // =========================================================================
 
     private static void schedulePostNavigation(
-            Activity activity, Object fragment, NativeFeatureTarget target, long navStartMs) {
+            Activity activity,
+            Object fragment,
+            NativeFeatureTarget target,
+            String clientName,
+            long navStartMs,
+            boolean allowNagramHiddenPrompt) {
         boolean hasNativePostScroll = target.nativeScrollKey != null && !target.nativeScrollKey.isEmpty()
                 && (target.nativeScrollMode == NativeScrollMode.CHERRYGRAM_SLUG
                 || target.nativeScrollMode == NativeScrollMode.NEKO_SCROLL_TO_ROW
@@ -365,11 +394,17 @@ public final class NativeFeatureNavigator {
                 || target.uItemIds.length > 0;
         if (!hasNativePostScroll && !hasUniversalHints) return;
 
-        pollForLayout(activity, fragment, target, navStartMs, 0);
+        pollForLayout(activity, fragment, target, clientName, navStartMs, allowNagramHiddenPrompt, 0);
     }
 
     private static void pollForLayout(
-            Activity activity, Object fragment, NativeFeatureTarget target, long navStartMs, int attempt) {
+            Activity activity,
+            Object fragment,
+            NativeFeatureTarget target,
+            String clientName,
+            long navStartMs,
+            boolean allowNagramHiddenPrompt,
+            int attempt) {
         if (attempt >= POLL_DELAYS_MS.length) return;
         long delay = attempt == 0
                 ? POLL_DELAYS_MS[0]
@@ -381,7 +416,7 @@ public final class NativeFeatureNavigator {
 
                 View fragRoot = getFragmentView(fragment);
                 if (fragRoot == null || !fragRoot.isAttachedToWindow() || fragRoot.getHeight() <= 0) {
-                    pollForLayout(activity, fragment, target, navStartMs, attempt + 1);
+                    pollForLayout(activity, fragment, target, clientName, navStartMs, allowNagramHiddenPrompt, attempt + 1);
                     return;
                 }
 
@@ -393,15 +428,15 @@ public final class NativeFeatureNavigator {
 
                 if (!listReady) {
                     if (attempt + 1 < POLL_DELAYS_MS.length) {
-                        pollForLayout(activity, fragment, target, navStartMs, attempt + 1);
+                        pollForLayout(activity, fragment, target, clientName, navStartMs, allowNagramHiddenPrompt, attempt + 1);
                         return;
                     }
                     // Final attempt: still try native post-scroll if the fragment root is attached
-                    tryNativePostScroll(activity, fragment, scrollable, target, navStartMs);
+                    tryNativePostScroll(activity, fragment, scrollable, target, clientName, navStartMs, allowNagramHiddenPrompt);
                     return;
                 }
 
-                if (tryNativePostScroll(activity, fragment, scrollable, target, navStartMs)) {
+                if (tryNativePostScroll(activity, fragment, scrollable, target, clientName, navStartMs, allowNagramHiddenPrompt)) {
                     return;
                 }
 
@@ -417,10 +452,12 @@ public final class NativeFeatureNavigator {
             Object fragment,
             ViewGroup scrollable,
             NativeFeatureTarget target,
-            long navStartMs) {
+            String clientName,
+            long navStartMs,
+            boolean allowNagramHiddenPrompt) {
         if (target.nativeScrollKey == null || target.nativeScrollKey.isEmpty()) return false;
 
-        Runnable fallbackRunner = () -> MAIN_HANDLER.post(() -> {
+        Runnable universalFallback = () -> {
             try {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 View root = getFragmentView(fragment);
@@ -429,7 +466,8 @@ public final class NativeFeatureNavigator {
                     runUniversalRowLocator(activity, fragment, sc, target, navStartMs);
                 }
             } catch (Throwable ignored) {}
-        });
+        };
+        Runnable fallbackRunner = () -> MAIN_HANDLER.post(universalFallback);
 
         try {
             if (target.nativeScrollMode == NativeScrollMode.CHERRYGRAM_SLUG) {
@@ -437,12 +475,22 @@ public final class NativeFeatureNavigator {
                     return true;
                 }
             } else if (target.nativeScrollMode == NativeScrollMode.NEKO_SCROLL_TO_ROW) {
+                Runnable nekoNotFound = () -> MAIN_HANDLER.post(() -> {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    if (allowNagramHiddenPrompt
+                            && ClientManager.is(ClientManager.Client.Nagram)
+                            && !Nagram.isHiddenFeatureEnabled(activity)) {
+                        showNagramHiddenFeatureDialog(activity, target, clientName);
+                        return;
+                    }
+                    universalFallback.run();
+                });
                 String mapped = Obfuscate.getMethodName("BaseNekoXSettingsActivity", "scrollToRow");
-                if (invokeScrollToRowWithRunnable(fragment, mapped, target.nativeScrollKey, fallbackRunner)) {
+                if (invokeScrollToRowWithRunnable(fragment, mapped, target.nativeScrollKey, nekoNotFound)) {
                     return true;
                 }
                 if (!"scrollToRow".equals(mapped)
-                        && invokeScrollToRowWithRunnable(fragment, "scrollToRow", target.nativeScrollKey, fallbackRunner)) {
+                        && invokeScrollToRowWithRunnable(fragment, "scrollToRow", target.nativeScrollKey, nekoNotFound)) {
                     return true;
                 }
             } else if (target.nativeScrollMode == NativeScrollMode.NEKOGRAM_SCROLL_TO_ROW) {
@@ -460,6 +508,22 @@ public final class NativeFeatureNavigator {
             Logger.e(t);
         }
         return false;
+    }
+
+    private static void showNagramHiddenFeatureDialog(
+            Activity activity, NativeFeatureTarget target, String clientName) {
+        new GlassDialog.Builder(activity)
+                .setTitle(Translator.get(Keys.NagramHiddenFeatureTitle))
+                .setMessage(Translator.get(Keys.NagramHiddenFeatureMessage))
+                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .setPositiveButton(Translator.get(Keys.NagramHiddenFeatureEnableAndOpen), () -> {
+                    if (Nagram.enableHiddenFeatures()) {
+                        navigateInternal(activity, target, clientName, 0, true, false);
+                    } else {
+                        showFailureToast(activity, target, clientName);
+                    }
+                })
+                .show();
     }
 
     private static boolean invokeScrollToRowWithRunnable(
@@ -1255,8 +1319,9 @@ public final class NativeFeatureNavigator {
     }
 
     private static Object invokeBestConstructor(Class<?> cls, Object[] args) {
+        Object[] safeArgs = args != null ? args : new Object[0];
         try {
-            if (args == null || args.length == 0) {
+            if (safeArgs.length == 0) {
                 Constructor<?> zeroArg = cls.getDeclaredConstructor();
                 zeroArg.setAccessible(true);
                 return zeroArg.newInstance();
@@ -1264,11 +1329,33 @@ public final class NativeFeatureNavigator {
         } catch (Throwable ignored) {}
 
         try {
-            return ReflectHelper.newInstance(cls, args != null ? args : new Object[0]);
-        } catch (Throwable t) {
-            Logger.e(t);
+            return ReflectHelper.newInstance(cls, safeArgs);
+        } catch (Throwable directError) {
+            if (directError instanceof NoSuchMethodError || cls.getDeclaredConstructors().length == 0) {
+                Object viaSuper = instantiateViaSuperConstructor(cls, safeArgs);
+                if (viaSuper != null) {
+                    return viaSuper;
+                }
+            }
+            Logger.e(directError);
             return null;
         }
+    }
+
+    private static Object instantiateViaSuperConstructor(Class<?> cls, Object[] safeArgs) {
+        for (Class<?> sup = cls.getSuperclass(); sup != null && sup != Object.class; sup = sup.getSuperclass()) {
+            Constructor<?> superCtor = ReflectHelper.findConstructorBestMatchIfExists(sup, safeArgs);
+            if (superCtor == null) continue;
+            try {
+                Object instance = XposedCompat.newInstanceSpecial(superCtor, cls, safeArgs);
+                if (instance != null) {
+                    return instance;
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+        return null;
     }
 
     private static int dp(Context context, float value) {

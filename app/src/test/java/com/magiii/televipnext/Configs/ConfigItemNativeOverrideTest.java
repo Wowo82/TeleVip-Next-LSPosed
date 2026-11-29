@@ -1,5 +1,8 @@
 package com.magiii.televipnext.Configs;
 
+import com.magiii.televipnext.Clients.ClientManager;
+import com.magiii.televipnext.language.Keys;
+
 import org.junit.After;
 import org.junit.Test;
 
@@ -97,5 +100,34 @@ public class ConfigItemNativeOverrideTest {
         assertNotNull(parent.getUnifiedNativeChildrenTarget());
         assertEquals(0, parent.getActiveSwitchChildCount());
         assertFalse(parent.isEnable());
+    }
+
+    @Test
+    public void nagramTargetsHaveAccurateDestinationsAndFallbacks() {
+        String[] allNagramKeys = {
+                Keys.HideSeenPrivateChat, Keys.HideSeenChannel, Keys.MarkReadAfterSend,
+                Keys.HideTyping, Keys.HideStoryView, Keys.HideOnline,
+                Keys.HidePhone, Keys.HideStoriesChatList, Keys.HideStoriesRings,
+                Keys.HideStoriesProfile, Keys.DisableStoriesPosting, Keys.ShowMessageID,
+                Keys.DownloadSpeed, Keys.UploadSpeed, Keys.HideNewChatButton,
+                Keys.HideProxySponsor, Keys.ShowTimeSeconds, Keys.DisableNumberRounding,
+                Keys.AlwaysShowDownloads
+        };
+        for (String key : allNagramKeys) {
+            assertNotNull("Expected Nagram target for " + key,
+                    NativeFeatureRegistry.resolve(ClientManager.Client.Nagram, key));
+        }
+
+        NativeFeatureTarget sponsorTarget = NativeFeatureRegistry.resolve(
+                ClientManager.Client.Nagram, Keys.HideProxySponsor);
+        assertEquals("tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity", sponsorTarget.targetClassName);
+        assertEquals("Nagram > Experimental", sponsorTarget.sectionHint);
+
+        NativeFeatureTarget markReadTarget = NativeFeatureRegistry.resolve(
+                ClientManager.Client.Nagram, Keys.MarkReadAfterSend);
+        assertEquals("MarkReadAfterAction", markReadTarget.rowStringResKeys[0]);
+        assertEquals("Nagram > Experimental > Ghost Mode", markReadTarget.sectionHint);
+        assertTrue(Arrays.asList(markReadTarget.fallbackClassNames)
+                .contains("tw.nekomimi.nekogram.settings.NekoGhostModeActivity"));
     }
 }

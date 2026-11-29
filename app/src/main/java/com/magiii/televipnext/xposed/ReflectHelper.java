@@ -265,6 +265,16 @@ public final class ReflectHelper {
         }
     }
 
+    public static Constructor<?> findConstructorBestMatchIfExists(Class<?> clazz, Object... args) {
+        if (clazz == null) return null;
+        try {
+            Object[] safeArgs = args != null ? args : EMPTY_ARGS;
+            return findConstructorBestMatch(clazz, getParameterTypes(safeArgs));
+        } catch (NoSuchMethodError ignored) {
+            return null;
+        }
+    }
+
     private static Class<?>[] getParameterTypes(Object[] args) {
         Class<?>[] types = new Class<?>[args.length];
         for (int i = 0; i < args.length; i++) {

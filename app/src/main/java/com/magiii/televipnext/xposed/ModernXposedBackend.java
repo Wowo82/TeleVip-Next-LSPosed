@@ -29,6 +29,11 @@ public final class ModernXposedBackend implements XposedCompat.Backend {
         hookExecutable(constructor, callback);
     }
 
+    @Override
+    public Object newInstanceSpecial(Constructor<?> superCtor, Class<?> subClass, Object... args) throws Throwable {
+        return xposed.getInvoker(superCtor).newInstanceSpecial(subClass, args != null ? args : new Object[0]);
+    }
+
     private void hookExecutable(Executable target, BaseMethodHook callback) {
         xposed.hook(target).intercept(chain -> {
             Object[] args = chain.getArgs().toArray();

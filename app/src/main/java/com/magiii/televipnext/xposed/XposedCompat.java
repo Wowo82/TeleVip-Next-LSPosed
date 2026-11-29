@@ -19,6 +19,11 @@ public final class XposedCompat {
 
         default void hookConstructor(Constructor<?> constructor, BaseMethodHook callback) {}
 
+        default Object newInstanceSpecial(Constructor<?> superCtor, Class<?> subClass, Object... args)
+                throws Throwable {
+            return null;
+        }
+
         void log(int priority, String tag, String msg);
 
         void log(int priority, String tag, String msg, Throwable tr);
@@ -48,6 +53,13 @@ public final class XposedCompat {
         Backend b = backend;
         if (b == null || constructor == null || callback == null) return;
         b.hookConstructor(constructor, callback);
+    }
+
+    public static Object newInstanceSpecial(Constructor<?> superCtor, Class<?> subClass, Object... args)
+            throws Throwable {
+        Backend b = backend;
+        if (b == null || superCtor == null || subClass == null) return null;
+        return b.newInstanceSpecial(superCtor, subClass, args != null ? args : new Object[0]);
     }
 
     public static void hookAllMethods(Class<?> hookClass, String methodName, BaseMethodHook callback) {

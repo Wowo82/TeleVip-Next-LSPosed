@@ -190,6 +190,9 @@ public class Keys {
     public static final String NativeBuiltInHintNoJump = "NativeBuiltInHintNoJump";
     public static final String NativeTapAgainHint = "NativeTapAgainHint";
     public static final String NativeOpenFailed = "NativeOpenFailed";
+    public static final String NagramHiddenFeatureTitle = "NagramHiddenFeatureTitle";
+    public static final String NagramHiddenFeatureMessage = "NagramHiddenFeatureMessage";
+    public static final String NagramHiddenFeatureEnableAndOpen = "NagramHiddenFeatureEnableAndOpen";
     public static final String ExperimentalSettings = "ExperimentalSettings";
     public static final String AllowNativeClientFeatures = "AllowNativeClientFeatures";
     public static final String AllowNativeClientFeaturesDesc = "AllowNativeClientFeaturesDesc";

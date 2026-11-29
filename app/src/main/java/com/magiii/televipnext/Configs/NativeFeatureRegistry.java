@@ -184,48 +184,47 @@ public final class NativeFeatureRegistry {
     // =========================================================================
     // 3. Nagram (xyz.nextalone.nagram)
     // =========================================================================
+    private static NativeFeatureTarget nagramGhost(String scrollKey, String[] resKeys, String... texts) {
+        return NativeFeatureTarget.fragment("tw.nekomimi.nekogram.settings.GhostModeActivity")
+                .fallbackClasses("tw.nekomimi.nekogram.settings.NekoGhostModeActivity")
+                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, scrollKey)
+                .resKeys(resKeys)
+                .texts(texts)
+                .hint("Nagram > Experimental > Ghost Mode")
+                .build();
+    }
+
     private static void registerNagram() {
         final ClientManager.Client c = ClientManager.Client.Nagram;
-        final String ghost = "tw.nekomimi.nekogram.settings.GhostModeActivity";
         final String general = "tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity";
         final String chat = "tw.nekomimi.nekogram.settings.NekoChatSettingsActivity";
         final String experimental = "tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity";
 
-        NativeFeatureTarget nagramHideSeen = NativeFeatureTarget.fragment(ghost)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "sendReadMessagePackets")
-                .resKeys("DontReadMessages", "DontSendReadMessagePackets")
-                .texts("Don't Read Messages", "Do Not Mark Messages as Read", "Don't read messages")
-                .hint("Nagram > Ghost Mode")
-                .build();
-        putAll(c, nagramHideSeen, Keys.HideSeenPrivateChat, Keys.HideSeenChannel);
+        putAll(c, nagramGhost(
+                "sendReadMessagePackets",
+                new String[]{"DontReadMessages", "DontSendReadMessagePackets"},
+                "Don't Read Messages", "Do Not Mark Messages as Read", "Don't read messages"),
+                Keys.HideSeenPrivateChat, Keys.HideSeenChannel);
 
-        put(c, Keys.MarkReadAfterSend, NativeFeatureTarget.fragment(ghost)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "markReadAfterSend")
-                .resKeys("MarkReadAfterSend")
-                .texts("Mark as Read After Sending", "Read on Interact", "Mark Read After Send")
-                .hint("Nagram > Ghost Mode")
-                .build());
+        put(c, Keys.MarkReadAfterSend, nagramGhost(
+                "markReadAfterSend",
+                new String[]{"MarkReadAfterAction", "MarkReadAfterSend"},
+                "Mark as read after action", "Mark as Read After Sending", "Read on Interact", "Mark Read After Send"));
 
-        put(c, Keys.HideTyping, NativeFeatureTarget.fragment(ghost)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "sendUploadProgress")
-                .resKeys("DontSendUploadProgress")
-                .texts("Disable Typing Indicator", "Don't Send Typing")
-                .hint("Nagram > Ghost Mode")
-                .build());
+        put(c, Keys.HideTyping, nagramGhost(
+                "sendUploadProgress",
+                new String[]{"DontSendUploadProgress"},
+                "Disable Typing Indicator", "Don't Send Typing"));
 
-        put(c, Keys.HideStoryView, NativeFeatureTarget.fragment(ghost)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "sendReadStoryPackets")
-                .resKeys("DontReadStories", "DontReadStoriesPackets")
-                .texts("Do Not Mark Stories as Read", "Don't Read Stories")
-                .hint("Nagram > Ghost Mode")
-                .build());
+        put(c, Keys.HideStoryView, nagramGhost(
+                "sendReadStoryPackets",
+                new String[]{"DontReadStories", "DontReadStoriesPackets"},
+                "Do Not Mark Stories as Read", "Don't Read Stories"));
 
-        put(c, Keys.HideOnline, NativeFeatureTarget.fragment(ghost)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "sendOnlinePackets")
-                .resKeys("DontSendOnlinePackets")
-                .texts("Disable Online Status", "Don't Send Online")
-                .hint("Nagram > Ghost Mode")
-                .build());
+        put(c, Keys.HideOnline, nagramGhost(
+                "sendOnlinePackets",
+                new String[]{"DontSendOnlinePackets"},
+                "Disable Online Status", "Don't Send Online"));
 
         put(c, Keys.HidePhone, NativeFeatureTarget.fragment(general)
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "HidePhone")
@@ -268,11 +267,11 @@ public final class NativeFeatureRegistry {
                 .hint("Nagram > General")
                 .build());
 
-        put(c, Keys.HideProxySponsor, NativeFeatureTarget.fragment(general)
+        put(c, Keys.HideProxySponsor, NativeFeatureTarget.fragment(experimental)
                 .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "HideProxySponsorChannel")
                 .resKeys("HideProxySponsorChannel")
                 .texts("Hide proxy sponsor channel")
-                .hint("Nagram > General")
+                .hint("Nagram > Experimental")
                 .build());
 
         put(c, Keys.ShowTimeSeconds, NativeFeatureTarget.fragment(chat)

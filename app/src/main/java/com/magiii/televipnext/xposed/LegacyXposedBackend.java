@@ -3,6 +3,7 @@ package com.magiii.televipnext.xposed;
 import com.magiii.televipnext.base.BaseMethodHook;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 
@@ -24,6 +25,19 @@ public final class LegacyXposedBackend implements XposedCompat.Backend {
     @Override
     public void hookConstructor(Constructor<?> constructor, BaseMethodHook callback) {
         hookMember(constructor, callback);
+    }
+
+    @Override
+    public Object newInstanceSpecial(Constructor<?> superCtor, Class<?> subClass, Object... args) throws Throwable {
+        Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
+        Field theUnsafe = unsafeClass.getDeclaredField("theUnsafe");
+        theUnsafe.setAccessible(true);
+        Object unsafe = theUnsafe.get(null);
+        Object instance = unsafeClass.getMethod("allocateInstance", Class.class).invoke(unsafe, subClass);
+        if (instance == null) return null;
+        superCtor.setAccessible(true);
+        XposedBridge.invokeOriginalMethod(superCtor, instance, args != null ? args : new Object[0]);
+        return instance;
     }
 
     private void hookMember(Member member, BaseMethodHook callback) {

@@ -547,8 +547,7 @@ public class ConfigManager {
             if (alwaysShowDownloads != null && alwaysShowDownloads.hasNativeEquivalent()) {
                 AlwaysShowDownloads.refreshAll();
             }
-            if (hideBottomBarTabs != null && (hideBottomBarTabs.hasNativeEquivalent()
-                    || hideBottomBarTabs.isAllSwitchChildrenNative()) && HideBottomBarTabs.isSupported()) {
+            if (hideBottomBarTabs != null && HideBottomBarTabs.isSupported()) {
                 HideBottomBarTabs.refreshAll();
             }
             if (hideNewChatButton != null && hideNewChatButton.hasNativeEquivalent()) {
