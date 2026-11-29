@@ -38,10 +38,13 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk "app/build/outputs/release-assets/TeleVip-Next-${SAFE_TAG}-debug.apk"
           fi
 
+      - name: Generate Release Notes
+        run: python3 .github/scripts/changelog.py --output /tmp/release-notes.md
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          body_path: /tmp/release-notes.md
           files: app/build/outputs/release-assets/*.apk
 
       - name: Publish to Xposed Modules Repo

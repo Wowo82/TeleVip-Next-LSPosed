@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import changelog
+
 TARGET_REPO = "Xposed-Modules-Repo/com.magiii.televipnext"
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
@@ -25,21 +27,6 @@ def parse_gradle_version(gradle_path: Path = GRADLE_PATH) -> tuple[str, str, str
     vname = vn.group(1)
     xtag = f"{vcode}-{vname.replace(' ', '_')}"
     return vcode, vname, xtag
-
-
-def collect_changelog() -> str:
-    prev = subprocess.run(
-        ["git", "describe", "--tags", "--abbrev=0", "HEAD^"],
-        capture_output=True,
-        text=True,
-    )
-    prev_tag = prev.stdout.strip() if prev.returncode == 0 else ""
-    if prev_tag:
-        cmd = ["git", "log", "--pretty=format:- %s (%h)", f"{prev_tag}..HEAD"]
-    else:
-        cmd = ["git", "log", "-n", "10", "--pretty=format:- %s (%h)"]
-    res = subprocess.run(cmd, capture_output=True, text=True, check=True)
-    return res.stdout.strip()
 
 
 def run_git(
@@ -97,10 +84,17 @@ def main() -> int:
             print(f"Release {xtag} already exists on {TARGET_REPO}; skipping.")
             return 0
 
-        changelog = collect_changelog()
+        prev_tag, entries = changelog.collect_release_commits()
+        grouped = changelog.group_commits(entries)
+        changelog_md = changelog.render_markdown(
+            grouped,
+            repo=source_repo,
+            prev_tag=prev_tag,
+            current_tag=os.environ.get("GITHUB_REF_NAME", "").strip(),
+        )
         notes = (
             f"Release **{vname}** (versionCode {vcode})\n\n"
-            f"### Changes\n{changelog}\n\n"
+            f"{changelog_md}\n\n"
             f"Full repository & source: https://github.com/{source_repo}"
         )
 
