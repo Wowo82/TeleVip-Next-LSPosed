@@ -1,6 +1,7 @@
 package com.magiii.televipnext.settings.controller;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.os.Build;
 import android.view.View;
@@ -15,6 +16,7 @@ import com.magiii.televipnext.settings.ui.GlassDialog;
 import com.magiii.televipnext.settings.ui.SettingsActivity;
 import com.magiii.televipnext.settings.ui.UpdateBanner;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.browser.Browser;
@@ -27,6 +29,7 @@ public class SettingsController {
     public SettingsActivity settingsActivity;
     private Object backCallback;
     private java.lang.ref.WeakReference<Activity> backCallbackActivity;
+    private Dialog restartPromptDialog;
     private int openGeneration = 0;
 
     public SettingsController() {}
@@ -106,7 +109,7 @@ public class SettingsController {
                                 isDragging = false;
                                 float dx = ev.getX() - downX;
                                 if (wasDragging && dx > getWidth() * 0.25f) {
-                                    hide();
+                                    requestClose();
                                 } else if (wasDragging) {
                                     animate().translationX(0f).setDuration(150).start();
                                 }
@@ -213,7 +216,7 @@ public class SettingsController {
                     }
                     backCallback = null;
                 }
-                OnBackInvokedCallback cb = this::hide;
+                OnBackInvokedCallback cb = this::requestClose;
                 backCallback = cb;
                 backCallbackActivity = new java.lang.ref.WeakReference<>(act);
                 act.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -222,7 +225,50 @@ public class SettingsController {
         }
     }
 
+    public void requestClose() {
+        if (!SettingsActivity.isSettings) return;
+        if (restartPromptDialog != null && restartPromptDialog.isShowing()) return;
+        if (settingsActivity != null && settingsActivity.hasPendingRestartChanges()) {
+            if (settingsView != null && settingsView.getTranslationX() != 0f) {
+                settingsView.animate().translationX(0f).setDuration(150).start();
+            }
+            Dialog dlg = new GlassDialog.Builder(getContext())
+                    .setTitle(Translator.get(Keys.RestartRequired))
+                    .setMessage(Translator.get(Keys.RestartRequiredPromptMessage))
+                    .setPositiveButton(Translator.get(Keys.UpdateRestartAction), () -> {
+                        restartPromptDialog = null;
+                        RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
+                    })
+                    .setNegativeButton(Translator.get(Keys.RestartLater), () -> {
+                        restartPromptDialog = null;
+                        hide();
+                    })
+                    .show();
+            if (dlg != null) {
+                restartPromptDialog = dlg;
+                dlg.setOnDismissListener(d -> {
+                    if (restartPromptDialog == d) {
+                        restartPromptDialog = null;
+                    }
+                });
+                return;
+            }
+        }
+        hide();
+    }
+
+    private void dismissRestartPrompt() {
+        if (restartPromptDialog != null) {
+            Dialog d = restartPromptDialog;
+            restartPromptDialog = null;
+            try {
+                if (d.isShowing()) d.dismiss();
+            } catch (Throwable ignored) {}
+        }
+    }
+
     public void hide() {
+        dismissRestartPrompt();
         if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
             try {
                 Activity prevAct = backCallbackActivity != null ? backCallbackActivity.get() : Utils.getCurrentActivity();

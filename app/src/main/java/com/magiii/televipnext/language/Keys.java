@@ -46,6 +46,8 @@ public class Keys {
     public static final String DontShowAgain = "DontShowAgain";
     public static final String RestartApp = "RestartApp";
     public static final String RestartRequired = "RestartRequired";
+    public static final String RestartLater = "RestartLater";
+    public static final String RestartRequiredPromptMessage = "RestartRequiredPromptMessage";
     public static final String DisableNumberRounding = "DisableNumberRounding";
     public static final String EditsHistory = "EditsHistory";
     public static final String SaveEditsHistory = "SaveEditsHistory";

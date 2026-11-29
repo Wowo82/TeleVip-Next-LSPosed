@@ -96,6 +96,9 @@ public final class GlassDesign {
         public final int nativeChipText;
         public final int nativeChipArmedBg;
         public final int nativeMutedPillBg;
+        public final int restartBadgeBg;
+        public final int restartBadgeBorder;
+        public final int restartBadgeText;
         public final int divider;
         public final int ripple;
 
@@ -139,6 +142,9 @@ public final class GlassDesign {
                 nativeChipText = Color.rgb(40, 116, 200);
                 nativeChipArmedBg = Color.argb(44, 28, 128, 232);
                 nativeMutedPillBg = Color.argb(20, 120, 130, 145);
+                restartBadgeBg = Color.argb(34, 245, 158, 11);
+                restartBadgeBorder = Color.argb(95, 217, 119, 6);
+                restartBadgeText = Color.rgb(180, 83, 9);
                 divider = Color.argb(18, 15, 25, 45);
                 ripple = Color.argb(20, 0, 0, 0);
 
@@ -179,6 +185,9 @@ public final class GlassDesign {
                 nativeChipText = Color.rgb(122, 190, 252);
                 nativeChipArmedBg = Color.argb(66, 88, 178, 255);
                 nativeMutedPillBg = Color.argb(30, 160, 175, 195);
+                restartBadgeBg = Color.argb(46, 255, 179, 64);
+                restartBadgeBorder = Color.argb(105, 255, 179, 64);
+                restartBadgeText = Color.rgb(255, 200, 92);
                 divider = Color.argb(22, 255, 255, 255);
                 ripple = Color.argb(28, 255, 255, 255);
 

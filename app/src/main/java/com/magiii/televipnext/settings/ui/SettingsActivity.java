@@ -90,13 +90,20 @@ public class SettingsActivity {
     private Runnable disarmNativeRunnable;
     private TextView floatingToastView;
     private Runnable hideToastRunnable;
+    private final RestartChangeTracker restartTracker = new RestartChangeTracker();
+    private ImageView headerRestartBtn;
 
     public SettingsActivity(Context context) {
         this.context = context;
     }
 
+    public boolean hasPendingRestartChanges() {
+        return restartTracker.hasPendingChanges(ConfigManager.getItems());
+    }
+
     public View createView(SettingsController settingsController) {
         this.controller = settingsController;
+        restartTracker.captureBaseline(ConfigManager.getItems());
         rootView = new FrameLayout(context);
         rootView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
@@ -148,6 +155,7 @@ public class SettingsActivity {
         rootView.removeAllViews();
         tabBar = null;
         tabPager = null;
+        headerRestartBtn = null;
         floatingToastView = null;
         for (int i = 0; i < TAB_COUNT; i++) {
             tabScrollViews[i] = null;
@@ -236,7 +244,7 @@ public class SettingsActivity {
 
         ImageView backBtn = createCircleIconButton(p, GlassDesign.GlassIcons.backArrow(p.textPrimary));
         backBtn.setOnClickListener(v -> {
-            if (controller != null) controller.hide();
+            if (controller != null) controller.requestClose();
         });
         topBar.addView(backBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
@@ -314,7 +322,8 @@ public class SettingsActivity {
         actionPill.addView(themeBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
         ImageView restartBtn = new ImageView(context);
-        restartBtn.setImageDrawable(GlassDesign.GlassIcons.restartIcon(p.textPrimary));
+        headerRestartBtn = restartBtn;
+        updateHeaderRestartIndicator();
         restartBtn.setScaleType(ImageView.ScaleType.CENTER);
         restartBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
         restartBtn.setContentDescription(Translator.get(Keys.RestartApp));
@@ -526,6 +535,9 @@ public class SettingsActivity {
             subLp.topMargin = dp(2.5f);
             textCol.addView(subTv, subLp);
         }
+        if (item.isRestartRequired()) {
+            attachRestartRequiredBadge(textCol, p);
+        }
         if (item.hasNativeEquivalent()) {
             attachNativeHintChip(textCol, null, item.getKey(), item.getNativeTarget(), p);
         }
@@ -548,6 +560,7 @@ public class SettingsActivity {
             sw.setChecked(next, true);
             item.setEnable(next);
             item.run();
+            updateHeaderRestartIndicator();
         });
         row.setOnLongClickListener(v -> {
             playAudio(context);
@@ -620,6 +633,9 @@ public class SettingsActivity {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             subLp.topMargin = dp(2.5f);
             textCol.addView(subTv, subLp);
+        }
+        if (parentItem.isRestartRequired()) {
+            attachRestartRequiredBadge(textCol, p);
         }
         if (parentItem.hasNativeEquivalent() || parentItem.hasAllSwitchChildrenNativeEquivalent()) {
             attachNativeHintChip(textCol, null, parentItem.getKey(), parentItem.getUnifiedNativeEquivalentChildrenTarget(), p);
@@ -709,6 +725,9 @@ public class SettingsActivity {
                 childTitle.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
                 childTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 cTextCol.addView(childTitle);
+                if (child.isRestartRequired()) {
+                    attachRestartRequiredBadge(cTextCol, p);
+                }
                 if (child.hasNativeEquivalent()) {
                     attachNativeHintChip(cTextCol, null, child.getKey(), child.getNativeTarget(), p);
                 }
@@ -741,6 +760,7 @@ public class SettingsActivity {
                     titleTv.setText(formatExpandableTitle(parentItem, count, totalSwitchChildren));
 
                     child.run();
+                    updateHeaderRestartIndicator();
                 });
 
                 childrenContainer.addView(childRow);
@@ -761,6 +781,7 @@ public class SettingsActivity {
                 }
                 titleTv.setText(formatExpandableTitle(parentItem, next ? totalSwitchChildren : 0, totalSwitchChildren));
             }
+            updateHeaderRestartIndicator();
         });
 
         parentRow.setOnClickListener(v -> {
@@ -801,7 +822,7 @@ public class SettingsActivity {
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         textCol.addView(titleTv);
 
-        String subtitle = buildSubtitleText(parentItem, true);
+        String subtitle = buildSubtitleText(parentItem);
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView subTv = new TextView(context);
             subTv.setText(subtitle);
@@ -1004,6 +1025,9 @@ public class SettingsActivity {
             subLp.topMargin = dp(2f);
             textCol.addView(subTv, subLp);
         }
+        if (item.isRestartRequired()) {
+            attachRestartRequiredBadge(textCol, p);
+        }
         if (item.hasNativeEquivalent()) {
             attachNativeHintChip(textCol, null, item.getKey(), item.getNativeTarget(), p);
         }
@@ -1126,11 +1150,20 @@ public class SettingsActivity {
             item.setIntValue(which);
             item.run();
             valTv.setText(options[which]);
+            updateHeaderRestartIndicator();
         });
     }
 
     private void restartHostApp(View anchor) {
         RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
+    }
+
+    private void updateHeaderRestartIndicator() {
+        if (headerRestartBtn == null || currentPalette == null) return;
+        int iconColor = hasPendingRestartChanges()
+                ? currentPalette.restartBadgeText
+                : currentPalette.textPrimary;
+        headerRestartBtn.setImageDrawable(GlassDesign.GlassIcons.restartIcon(iconColor));
     }
 
     private void updateBrandDot(View updateDot, UpdateManager.State state) {
@@ -1178,7 +1211,7 @@ public class SettingsActivity {
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         textCol.addView(titleTv);
 
-        String subtitle = buildSubtitleText(item, true);
+        String subtitle = buildSubtitleText(item);
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView subTv = new TextView(context);
             subTv.setText(subtitle);
@@ -1464,21 +1497,51 @@ public class SettingsActivity {
         return cachedClientName;
     }
 
-    private String buildSubtitleText(ConfigItem item) {
-        return buildSubtitleText(item, false);
+    private void attachRestartRequiredBadge(LinearLayout textCol, GlassDesign.Palette p) {
+        LinearLayout badgeBox = new LinearLayout(context);
+        badgeBox.setOrientation(LinearLayout.HORIZONTAL);
+        badgeBox.setGravity(Gravity.CENTER_VERTICAL);
+        badgeBox.setPadding(dp(8), dp(3.5f), dp(8), dp(3.5f));
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setCornerRadius(dp(9));
+        badgeBg.setColor(p.restartBadgeBg);
+        badgeBg.setStroke(Math.max(1, dp(0.75f)), p.restartBadgeBorder);
+        badgeBox.setBackground(badgeBg);
+
+        ImageView iconIv = new ImageView(context);
+        iconIv.setImageDrawable(GlassDesign.GlassIcons.restartIcon(p.restartBadgeText));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(12), dp(12));
+
+        TextView labelTv = new TextView(context);
+        labelTv.setText(Translator.get(Keys.RestartRequired));
+        labelTv.setTextColor(p.restartBadgeText);
+        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        labelTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        labelTv.setSingleLine(true);
+        labelTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        labelTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+
+        if (isRtl) {
+            iconLp.leftMargin = dp(5);
+            badgeBox.addView(labelTv);
+            badgeBox.addView(iconIv, iconLp);
+        } else {
+            iconLp.rightMargin = dp(5);
+            badgeBox.addView(iconIv, iconLp);
+            badgeBox.addView(labelTv);
+        }
+
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        badgeLp.topMargin = dp(6f);
+        badgeLp.gravity = isRtl ? Gravity.RIGHT : Gravity.LEFT;
+        textCol.addView(badgeBox, badgeLp);
     }
 
-    private String buildSubtitleText(ConfigItem item, boolean omitRestartNote) {
+    private String buildSubtitleText(ConfigItem item) {
         String desc = Translator.getOrDefault(item.getKey() + "Desc", null);
         if (desc == null || desc.isEmpty()) {
             desc = item.getValue();
-        }
-        if (!omitRestartNote && item.isRestartRequired()) {
-            String restartNote = Translator.get(Keys.RestartRequired);
-            if (desc != null && !desc.isEmpty()) {
-                return desc + "\n" + restartNote;
-            }
-            return restartNote;
         }
         return desc;
     }
@@ -1827,7 +1890,7 @@ public class SettingsActivity {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     if (isSettings && param.thisObject == Utils.getCurrentActivity()) {
-                        settingsController.hide();
+                        settingsController.requestClose();
                         param.setResult(null);
                     }
                 }
@@ -1840,7 +1903,7 @@ public class SettingsActivity {
                         android.view.KeyEvent ev = (android.view.KeyEvent) param.args[0];
                         if (ev != null && ev.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
                             if (ev.getAction() == android.view.KeyEvent.ACTION_UP && !ev.isCanceled()) {
-                                settingsController.hide();
+                                settingsController.requestClose();
                             }
                             param.setResult(true);
                         }
