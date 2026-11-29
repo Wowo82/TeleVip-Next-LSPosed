@@ -999,11 +999,12 @@ final class UiMappingResolver {
     }
 
     static void resolveDialogsActivityProxy(MappingContext ctx, DexScanner scanner, String baseFragmentDesc, String actionBarDesc, String chatActDesc) {
-        String proxyListDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/ui/", baseFragmentDesc, "UseProxySettings");
-        if (proxyListDesc == null) {
-            proxyListDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/ui/", baseFragmentDesc, "proxy_ip");
+        String proxyListDesc = "Lorg/telegram/ui/ProxyListActivity;";
+        if (!MappingContext.hasClass(scanner, proxyListDesc)) {
+            proxyListDesc = MappingContext.findClassByStringsWithFallback(
+                    scanner, "Lorg/telegram/ui/", baseFragmentDesc, "UseProxySettings");
         }
-        if (proxyListDesc != null) {
+        if (proxyListDesc != null && MappingContext.hasClass(scanner, proxyListDesc)) {
             ctx.addClass(ClassNames.PROXY_LIST_ACTIVITY, proxyListDesc);
         }
 
