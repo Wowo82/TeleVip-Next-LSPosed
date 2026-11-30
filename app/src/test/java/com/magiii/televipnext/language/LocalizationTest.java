@@ -38,6 +38,14 @@ public class LocalizationTest {
         throw new AssertionError("Could not locate assets/lang directory");
     }
 
+    private static File resolveCreditsFile() {
+        File direct = new File("src/main/assets/credits.json");
+        if (direct.isFile()) return direct;
+        File fromRoot = new File("app/src/main/assets/credits.json");
+        if (fromRoot.isFile()) return fromRoot;
+        throw new AssertionError("Could not locate assets/credits.json file");
+    }
+
     private static JsonObject readJson(File file) throws Exception {
         try (InputStreamReader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
             return JsonParser.parseReader(reader).getAsJsonObject();
@@ -176,5 +184,61 @@ public class LocalizationTest {
         assertFalse(Translator.isRtlLang("id"));
         assertFalse(Translator.isRtlLang("ru"));
         assertFalse(Translator.isRtlLang("vi"));
+    }
+
+    @Test
+    public void creditsJsonHasValidMetadataNonClickableSpecialThanksAndValidKeys() throws Exception {
+        JsonObject enJson = readJson(new File(resolveLangDir(), "en.json"));
+        JsonObject credits = readJson(resolveCreditsFile());
+
+        assertTrue(credits.has("sections") && credits.get("sections").isJsonArray());
+        com.google.gson.JsonArray sections = credits.getAsJsonArray("sections");
+        for (JsonElement secEl : sections) {
+            JsonObject sec = secEl.getAsJsonObject();
+            assertFalse("Team & Authors section must be removed",
+                    "CreditsAuthors".equals(sec.get("titleKey").getAsString()));
+        }
+
+        assertTrue(credits.has("contributorMeta") && credits.get("contributorMeta").isJsonObject());
+        JsonObject contributorMeta = credits.getAsJsonObject("contributorMeta");
+        assertTrue(contributorMeta.has("mustafa1dev"));
+        assertTrue(contributorMeta.has("doandat943"));
+        assertTrue(contributorMeta.has("ronaldiputra09"));
+        assertEquals("id", contributorMeta.getAsJsonObject("ronaldiputra09").get("lang").getAsString());
+
+        assertTrue(credits.has("specialThanks") && credits.get("specialThanks").isJsonArray());
+        com.google.gson.JsonArray specialThanks = credits.getAsJsonArray("specialThanks");
+        assertEquals(2, specialThanks.size());
+        assertEquals("Soheyl | \u0633\u0647\u06cc\u0644", specialThanks.get(0).getAsJsonObject().get("name").getAsString());
+        assertEquals("CreditsHelper", specialThanks.get(0).getAsJsonObject().get("roleKey").getAsString());
+        assertEquals("Crowdboy Web", specialThanks.get(1).getAsJsonObject().get("name").getAsString());
+        assertEquals("CreditsHelper", specialThanks.get(1).getAsJsonObject().get("roleKey").getAsString());
+        for (JsonElement el : specialThanks) {
+            JsonObject obj = el.getAsJsonObject();
+            assertFalse("specialThanks entry must not define url", obj.has("url"));
+            assertFalse("specialThanks entry must not define handle", obj.has("handle"));
+        }
+
+        assertReferencedKeysExist(credits, enJson);
+    }
+
+    private static void assertReferencedKeysExist(JsonElement el, JsonObject enJson) {
+        if (el == null) return;
+        if (el.isJsonObject()) {
+            for (Map.Entry<String, JsonElement> entry : el.getAsJsonObject().entrySet()) {
+                String k = entry.getKey();
+                if (("taglineKey".equals(k) || "titleKey".equals(k) || "nameKey".equals(k) || "roleKey".equals(k))
+                        && entry.getValue().isJsonPrimitive()) {
+                    String refKey = entry.getValue().getAsString();
+                    assertTrue("credits.json references missing key in en.json: " + refKey, enJson.has(refKey));
+                } else {
+                    assertReferencedKeysExist(entry.getValue(), enJson);
+                }
+            }
+        } else if (el.isJsonArray()) {
+            for (JsonElement child : el.getAsJsonArray()) {
+                assertReferencedKeysExist(child, enJson);
+            }
+        }
     }
 }

@@ -26,6 +26,8 @@ import com.magiii.televipnext.settings.controller.SettingsController;
 import org.json.JSONObject;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Liquid Glass sub-sheet displaying live GitHub contributors in a 2-column Bento grid
@@ -40,6 +42,7 @@ final class ContributorsSheet {
             GlassDesign.Palette p,
             Typeface mediumTf,
             Typeface boldTf,
+            Map<String, JSONObject> contributorMeta,
             List<JSONObject> specialThanks,
             Dialog parentDialog,
             SettingsController controller) {
@@ -63,7 +66,7 @@ final class ContributorsSheet {
             final int[] activeFilter = {-1};
             renderBody(
                     activity, p, mediumTf, boldTf, bodyContainer,
-                    ContributorsRepository.getCached(), specialThanks,
+                    ContributorsRepository.getCached(), contributorMeta, specialThanks,
                     ContributorsRepository.isLoading(), activeFilter,
                     scaffold.dialog, parentDialog, controller);
 
@@ -71,7 +74,7 @@ final class ContributorsSheet {
                 if (scaffold.dialog.isShowing()) {
                     renderBody(
                             activity, p, mediumTf, boldTf, bodyContainer,
-                            contributors, specialThanks, loading, activeFilter,
+                            contributors, contributorMeta, specialThanks, loading, activeFilter,
                             scaffold.dialog, parentDialog, controller);
                 }
             };
@@ -91,6 +94,7 @@ final class ContributorsSheet {
             Typeface boldTf,
             LinearLayout bodyContainer,
             List<ContributorsRepository.Contributor> ghContributors,
+            Map<String, JSONObject> contributorMeta,
             List<JSONObject> specialThanks,
             boolean loading,
             int[] activeFilter,
@@ -134,7 +138,7 @@ final class ContributorsSheet {
                     activeFilter[0] = target;
                     renderBody(
                             activity, p, mediumTf, boldTf, bodyContainer,
-                            ghContributors, specialThanks, loading, activeFilter,
+                            ghContributors, contributorMeta, specialThanks, loading, activeFilter,
                             subDialog, parentDialog, controller);
                 });
                 LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
@@ -190,7 +194,7 @@ final class ContributorsSheet {
                 ghCard.addView(buildContributionShareBar(activity, p, ghContributors, rtl));
                 ghCard.addView(CreditsSheet.createDivider(activity, p));
                 ghCard.addView(buildContributorsBentoGrid(
-                        activity, p, mediumTf, boldTf, ghContributors, subDialog, parentDialog, controller));
+                        activity, p, mediumTf, boldTf, ghContributors, contributorMeta, subDialog, parentDialog, controller));
             } else {
                 ghCard.addView(headerRow);
                 if (loading) {
@@ -238,7 +242,7 @@ final class ContributorsSheet {
             for (JSONObject item : specialThanks) {
                 specialCard.addView(CreditsSheet.createDivider(activity, p));
                 specialCard.addView(CreditsSheet.buildItemRow(
-                        activity, p, mediumTf, boldTf, item, subDialog, parentDialog, controller));
+                        activity, p, mediumTf, boldTf, item, subDialog, parentDialog, controller, false));
             }
             LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -306,6 +310,7 @@ final class ContributorsSheet {
             Typeface mediumTf,
             Typeface boldTf,
             List<ContributorsRepository.Contributor> contributors,
+            Map<String, JSONObject> contributorMeta,
             Dialog dialog,
             Dialog parentDialog,
             SettingsController controller) {
@@ -327,18 +332,18 @@ final class ContributorsSheet {
             row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
             View firstTile = buildBentoContributorCard(
-                    activity, p, mediumTf, boldTf, contributors.get(i), i, totalCommits, dialog, parentDialog, controller);
+                    activity, p, mediumTf, boldTf, contributors.get(i), contributorMeta, i, totalCommits, dialog, parentDialog, controller);
             View secondTile;
             if (i + 1 < contributors.size()) {
                 secondTile = buildBentoContributorCard(
-                        activity, p, mediumTf, boldTf, contributors.get(i + 1), i + 1, totalCommits, dialog, parentDialog, controller);
+                        activity, p, mediumTf, boldTf, contributors.get(i + 1), contributorMeta, i + 1, totalCommits, dialog, parentDialog, controller);
             } else {
                 secondTile = new View(activity);
                 secondTile.setVisibility(View.INVISIBLE);
             }
 
-            LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
             rightLp.leftMargin = gapPx;
 
             if (rtl) {
@@ -365,6 +370,7 @@ final class ContributorsSheet {
             Typeface mediumTf,
             Typeface boldTf,
             ContributorsRepository.Contributor contributor,
+            Map<String, JSONObject> contributorMeta,
             int index,
             int totalCommits,
             Dialog dialog,
@@ -440,7 +446,7 @@ final class ContributorsSheet {
         tile.addView(topRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // Middle: GitHub login
+        // Middle: GitHub login + optional role/language metadata
         TextView nameTv = new TextView(activity);
         nameTv.setText(contributor.login);
         nameTv.setTextColor(p.textPrimary);
@@ -454,6 +460,29 @@ final class ContributorsSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nameLp.topMargin = CreditsSheet.dp(activity, 10);
         tile.addView(nameTv, nameLp);
+
+        JSONObject meta = contributorMeta != null
+                ? contributorMeta.get(contributor.login.toLowerCase(Locale.ROOT))
+                : null;
+        String roleLabel = meta != null ? CreditsSheet.resolveItemRole(meta) : "";
+        if (!TextUtils.isEmpty(roleLabel)) {
+            TextView roleTv = new TextView(activity);
+            roleTv.setText(roleLabel);
+            roleTv.setTextColor(p.accentBlue);
+            roleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            roleTv.setTypeface(mediumTf);
+            roleTv.setSingleLine(true);
+            roleTv.setEllipsize(TextUtils.TruncateAt.END);
+            roleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            roleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams roleLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            roleLp.topMargin = CreditsSheet.dp(activity, 2);
+            tile.addView(roleTv, roleLp);
+        }
+
+        tile.addView(new View(activity), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // Bottom: colored dot + "<contributions> · <sharePct>%"
         int sharePct = ContributorsRepository.computeSharePercent(contributor.contributions, totalCommits);
@@ -493,7 +522,7 @@ final class ContributorsSheet {
         }
         LinearLayout.LayoutParams botLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        botLp.topMargin = CreditsSheet.dp(activity, 4);
+        botLp.topMargin = CreditsSheet.dp(activity, 6);
         tile.addView(bottomRow, botLp);
 
         tile.setOnClickListener(v -> CreditsSheet.openUrl(activity, contributor.url, dialog, parentDialog, controller));

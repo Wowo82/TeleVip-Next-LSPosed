@@ -160,7 +160,6 @@ public class Keys {
     public static final String EditHistoryFooterNote = "EditHistoryFooterNote";
     public static final String CreditsTitle = "CreditsTitle";
     public static final String CreditsTagline = "CreditsTagline";
-    public static final String CreditsAuthors = "CreditsAuthors";
     public static final String CreditsMaintainerRole = "CreditsMaintainerRole";
     public static final String CreditsOriginalAuthorRole = "CreditsOriginalAuthorRole";
     public static final String CreditsLinks = "CreditsLinks";
@@ -169,7 +168,7 @@ public class Keys {
     public static final String CreditsSourceCodeRole = "CreditsSourceCodeRole";
     public static final String CreditsCopiedInfo = "CreditsCopiedInfo";
     public static final String CreditsContributors = "CreditsContributors";
-    public static final String CreditsMember = "CreditsMember";
+    public static final String CreditsHelper = "CreditsHelper";
     public static final String CreditsSpecialThanks = "CreditsSpecialThanks";
     public static final String ShowTimeSeconds = "ShowTimeSeconds";
     public static final String AlwaysShowProxy = "AlwaysShowProxy";

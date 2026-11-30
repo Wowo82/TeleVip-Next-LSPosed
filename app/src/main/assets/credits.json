@@ -3,27 +3,6 @@
   "taglineKey": "CreditsTagline",
   "sections": [
     {
-      "titleKey": "CreditsAuthors",
-      "icon": "sparkles",
-      "badgeColor": "#8B6BFF",
-      "items": [
-        {
-          "name": "doandat943",
-          "handle": "@doandat943",
-          "roleKey": "CreditsMaintainerRole",
-          "avatarBg": "#2A85FF",
-          "url": "https://github.com/doandat943"
-        },
-        {
-          "name": "Mustafa",
-          "handle": "@mustafa1dev",
-          "roleKey": "CreditsOriginalAuthorRole",
-          "avatarBg": "#FF7A45",
-          "url": "https://github.com/mustafa1dev"
-        }
-      ]
-    },
-    {
       "titleKey": "CreditsLinks",
       "icon": "telegram",
       "badgeColor": "#28A8EA",
@@ -47,13 +26,27 @@
       ]
     }
   ],
+  "contributorMeta": {
+    "mustafa1dev": {
+      "roleKey": "CreditsOriginalAuthorRole"
+    },
+    "doandat943": {
+      "roleKey": "CreditsMaintainerRole"
+    },
+    "ronaldiputra09": {
+      "lang": "id"
+    }
+  },
   "specialThanks": [
     {
       "name": "Soheyl | سهیل",
-      "handle": "@qlHlb",
-      "roleKey": "CreditsMember",
-      "avatarBg": "#AF52DE",
-      "url": "https://t.me/qlHlb"
+      "roleKey": "CreditsHelper",
+      "avatarBg": "#AF52DE"
+    },
+    {
+      "name": "Crowdboy Web",
+      "roleKey": "CreditsHelper",
+      "avatarBg": "#0EA5E9"
     }
   ]
 }

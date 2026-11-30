@@ -47,8 +47,12 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Liquid Glass Credits & About bottom sheet with module/client versions,
@@ -257,29 +261,30 @@ public final class CreditsSheet {
             updatesLp.topMargin = dp(activity, 12);
             content.addView(updatesCard, updatesLp);
 
-            // 3c. Language Card (second options section)
-            View languageCard = buildLanguageCard(activity, p, mediumTf, dialog, controller, onSettingsChanged);
-            LinearLayout.LayoutParams langLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            langLp.topMargin = dp(activity, 12);
-            content.addView(languageCard, langLp);
-
-            // 3d. Experimental Card (unlock built-in client features)
+            // 3c. Experimental Card (unlock built-in client features)
             View experimentalCard = buildExperimentalCard(activity, p, mediumTf, onSettingsChanged);
             LinearLayout.LayoutParams expLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             expLp.topMargin = dp(activity, 12);
             content.addView(experimentalCard, expLp);
 
+            // 3d. Language Card
+            View languageCard = buildLanguageCard(activity, p, mediumTf, dialog, controller, onSettingsChanged);
+            LinearLayout.LayoutParams langLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            langLp.topMargin = dp(activity, 12);
+            content.addView(languageCard, langLp);
+
             // 3d. Data-driven Credits & Links sections + compact Contributors entry row
             List<JSONObject> specialThanks = collectSpecialThanks(json.optJSONArray("specialThanks"));
-            JSONArray sections = json.optJSONArray("sections");
+            Map<String, JSONObject> contributorMeta = collectContributorMeta(json.optJSONObject("contributorMeta"));
             final FrameLayout contribSlot = new FrameLayout(activity);
             LinearLayout.LayoutParams contribSlotLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             contribSlotLp.topMargin = dp(activity, 12);
-            boolean insertedContributors = false;
+            content.addView(contribSlot, contribSlotLp);
 
+            JSONArray sections = json.optJSONArray("sections");
             if (sections != null) {
                 for (int i = 0; i < sections.length(); i++) {
                     JSONObject sec = sections.optJSONObject(i);
@@ -289,26 +294,18 @@ public final class CreditsSheet {
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     lp.topMargin = dp(activity, 12);
                     content.addView(card, lp);
-
-                    if (i == 0) {
-                        content.addView(contribSlot, contribSlotLp);
-                        insertedContributors = true;
-                    }
                 }
-            }
-            if (!insertedContributors) {
-                content.addView(contribSlot, contribSlotLp);
             }
 
             populateContributorsEntrySlot(
                     contribSlot, activity, p, mediumTf, boldTf,
-                    ContributorsRepository.getCached(), specialThanks,
+                    ContributorsRepository.getCached(), contributorMeta, specialThanks,
                     ContributorsRepository.isLoading(), dialog, controller);
             contribListenerHolder[0] = (contributors, loading) -> {
                 if (dialog.isShowing()) {
                     populateContributorsEntrySlot(
                             contribSlot, activity, p, mediumTf, boldTf,
-                            contributors, specialThanks, loading, dialog, controller);
+                            contributors, contributorMeta, specialThanks, loading, dialog, controller);
                 }
             };
             ContributorsRepository.addListener(contribListenerHolder[0]);
@@ -817,6 +814,21 @@ public final class CreditsSheet {
         }
     }
 
+    static Map<String, JSONObject> collectContributorMeta(JSONObject obj) {
+        if (obj == null) return Collections.emptyMap();
+        Map<String, JSONObject> out = new LinkedHashMap<>();
+        Iterator<String> keys = obj.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            if (key == null) continue;
+            JSONObject meta = obj.optJSONObject(key);
+            if (meta != null) {
+                out.put(key.trim().toLowerCase(Locale.ROOT), meta);
+            }
+        }
+        return out.isEmpty() ? Collections.emptyMap() : Collections.unmodifiableMap(out);
+    }
+
     private static List<JSONObject> collectSpecialThanks(JSONArray arr) {
         List<JSONObject> out = new ArrayList<>();
         if (arr == null) return out;
@@ -836,13 +848,14 @@ public final class CreditsSheet {
             Typeface mediumTf,
             Typeface boldTf,
             List<ContributorsRepository.Contributor> ghContributors,
+            Map<String, JSONObject> contributorMeta,
             List<JSONObject> specialThanks,
             boolean loading,
             Dialog parentDialog,
             SettingsController controller) {
         slot.removeAllViews();
         slot.addView(buildContributorsEntryCard(
-                activity, p, mediumTf, boldTf, ghContributors, specialThanks, loading, parentDialog, controller));
+                activity, p, mediumTf, boldTf, ghContributors, contributorMeta, specialThanks, loading, parentDialog, controller));
     }
 
     private static View buildContributorsEntryCard(
@@ -851,6 +864,7 @@ public final class CreditsSheet {
             Typeface mediumTf,
             Typeface boldTf,
             List<ContributorsRepository.Contributor> ghContributors,
+            Map<String, JSONObject> contributorMeta,
             List<JSONObject> specialThanks,
             boolean loading,
             Dialog parentDialog,
@@ -1000,7 +1014,7 @@ public final class CreditsSheet {
         }
 
         card.setOnClickListener(v -> ContributorsSheet.show(
-                activity, p, mediumTf, boldTf, specialThanks, parentDialog, controller));
+                activity, p, mediumTf, boldTf, contributorMeta, specialThanks, parentDialog, controller));
         GlassDesign.attachPressScale(card);
         return card;
     }
@@ -1083,20 +1097,39 @@ public final class CreditsSheet {
             Dialog dialog,
             Dialog parentDialog,
             SettingsController controller) {
+        return buildItemRow(activity, p, mediumTf, boldTf, item, dialog, parentDialog, controller, true);
+    }
+
+    static View buildItemRow(
+            Activity activity,
+            GlassDesign.Palette p,
+            Typeface mediumTf,
+            Typeface boldTf,
+            JSONObject item,
+            Dialog dialog,
+            Dialog parentDialog,
+            SettingsController controller,
+            boolean interactive) {
 
         String name = resolveLocalized(item, "nameKey", "name", "");
-        String handle = item.optString("handle", "");
-        String role = resolveLocalized(item, "roleKey", "role", "");
-        String url = item.optString("url", "");
+        String handle = interactive ? item.optString("handle", "") : "";
+        String role = resolveItemRole(item);
+        String url = interactive ? item.optString("url", "") : "";
         String iconName = item.optString("icon", "");
         int avatarBg = resolveAvatarColor(item, name, p.accentBlue);
+        boolean clickable = interactive && !url.isEmpty();
 
         final boolean rtl = Translator.isRtl();
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(activity, rtl ? 14 : 16), dp(activity, 11), dp(activity, rtl ? 16 : 14), dp(activity, 11));
-        row.setBackground(GlassDesign.createRowRipple(p.ripple));
+        if (clickable) {
+            row.setBackground(GlassDesign.createRowRipple(p.ripple));
+        } else {
+            row.setClickable(false);
+            row.setFocusable(false);
+        }
 
         // Left avatar / icon badge (Right in RTL)
         View avatarView;
@@ -1188,7 +1221,7 @@ public final class CreditsSheet {
 
         LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         ImageView chev = null;
-        if (!url.isEmpty()) {
+        if (clickable) {
             chev = new ImageView(activity);
             chev.setImageDrawable(GlassDesign.GlassIcons.chevronRight(p.textMuted, rtl));
             row.setOnClickListener(v -> openUrl(activity, url, dialog, parentDialog, controller));
@@ -1206,7 +1239,9 @@ public final class CreditsSheet {
         } else {
             avLp.rightMargin = dp(activity, 12);
             row.addView(avatarView, avLp);
-            colLp.rightMargin = dp(activity, 8);
+            if (chev != null) {
+                colLp.rightMargin = dp(activity, 8);
+            }
             row.addView(textCol, colLp);
             if (chev != null) {
                 row.addView(chev, new LinearLayout.LayoutParams(dp(activity, 18), dp(activity, 18)));
@@ -1253,10 +1288,33 @@ public final class CreditsSheet {
         if (obj != null) return obj;
         try {
             return new JSONObject(
-                    "{\"name\":\"TeleVip Next\",\"taglineKey\":\"CreditsTagline\",\"sections\":[{\"titleKey\":\"CreditsAuthors\",\"icon\":\"sparkles\",\"badgeColor\":\"#8B6BFF\",\"items\":[{\"name\":\"doandat943\",\"handle\":\"@doandat943\",\"roleKey\":\"CreditsMaintainerRole\",\"avatarBg\":\"#2A85FF\",\"url\":\"https://github.com/doandat943\"},{\"name\":\"Mustafa\",\"handle\":\"@mustafa1dev\",\"roleKey\":\"CreditsOriginalAuthorRole\",\"avatarBg\":\"#FF7A45\",\"url\":\"https://github.com/mustafa1dev\"}]},{\"titleKey\":\"CreditsLinks\",\"icon\":\"telegram\",\"badgeColor\":\"#28A8EA\",\"items\":[{\"nameKey\":\"DeveloperChannel\",\"handle\":\"@televipnext\",\"roleKey\":\"CreditsChannelRole\",\"icon\":\"telegram\",\"avatarBg\":\"#28A8EA\",\"url\":\"https://t.me/televipnext\"},{\"nameKey\":\"CreditsSourceCode\",\"handle\":\"GitHub\",\"roleKey\":\"CreditsSourceCodeRole\",\"icon\":\"code\",\"avatarBg\":\"#34C759\",\"url\":\"https://github.com/doandat943/TeleVip-Next-LSPosed\"}]}],\"specialThanks\":[{\"name\":\"Soheyl | \u0633\u0647\u06cc\u0644\",\"handle\":\"@qlHlb\",\"roleKey\":\"CreditsMember\",\"avatarBg\":\"#AF52DE\",\"url\":\"https://t.me/qlHlb\"}]}");
+                    "{\"name\":\"TeleVip Next\",\"taglineKey\":\"CreditsTagline\",\"sections\":[{\"titleKey\":\"CreditsLinks\",\"icon\":\"telegram\",\"badgeColor\":\"#28A8EA\",\"items\":[{\"nameKey\":\"DeveloperChannel\",\"handle\":\"@televipnext\",\"roleKey\":\"CreditsChannelRole\",\"icon\":\"telegram\",\"avatarBg\":\"#28A8EA\",\"url\":\"https://t.me/televipnext\"},{\"nameKey\":\"CreditsSourceCode\",\"handle\":\"GitHub\",\"roleKey\":\"CreditsSourceCodeRole\",\"icon\":\"code\",\"avatarBg\":\"#34C759\",\"url\":\"https://github.com/doandat943/TeleVip-Next-LSPosed\"}]}],\"contributorMeta\":{\"mustafa1dev\":{\"roleKey\":\"CreditsOriginalAuthorRole\"},\"doandat943\":{\"roleKey\":\"CreditsMaintainerRole\"},\"ronaldiputra09\":{\"lang\":\"id\"}},\"specialThanks\":[{\"name\":\"Soheyl | \\u0633\\u0647\\u06cc\\u0644\",\"roleKey\":\"CreditsHelper\",\"avatarBg\":\"#AF52DE\"},{\"name\":\"Crowdboy Web\",\"roleKey\":\"CreditsHelper\",\"avatarBg\":\"#0EA5E9\"}]}");
         } catch (Throwable ignored) {
             return new JSONObject();
         }
+    }
+
+    static String resolveItemRole(JSONObject item) {
+        if (item == null) return "";
+        String baseRole = resolveLocalized(item, "roleKey", "role", "");
+        StringBuilder langSb = new StringBuilder();
+        String singleLang = item.optString("lang", "");
+        if (!TextUtils.isEmpty(singleLang)) {
+            langSb.append(Translator.getLanguageDisplayName(singleLang));
+        }
+        JSONArray langs = item.optJSONArray("langs");
+        if (langs != null) {
+            for (int i = 0; i < langs.length(); i++) {
+                String code = langs.optString(i, "");
+                if (TextUtils.isEmpty(code)) continue;
+                if (langSb.length() > 0) langSb.append(" \u00b7 ");
+                langSb.append(Translator.getLanguageDisplayName(code));
+            }
+        }
+        if (!TextUtils.isEmpty(baseRole) && langSb.length() > 0) {
+            return baseRole + " \u00b7 " + langSb;
+        }
+        return !TextUtils.isEmpty(baseRole) ? baseRole : langSb.toString();
     }
 
     static int resolveAutoAvatarColor(String name, int fallback) {
