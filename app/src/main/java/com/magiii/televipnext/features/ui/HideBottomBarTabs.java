@@ -64,6 +64,8 @@ public class HideBottomBarTabs {
     private static String tabsViewField;
     private static String tabsViewWrapperField;
     private static String fadeViewField;
+    private static String mainTabsShowFeedTabField;
+    private static String mainTabsShowCallsTabField;
     private static String checkUiCallTabVisibleMethod;
     private static String selectTabMethod;
     private static String checkUiTabsPositionMethod;
@@ -192,7 +194,7 @@ public class HideBottomBarTabs {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         registerInstance(param.thisObject);
-                        applyToInstance(param.thisObject, false);
+                        if (isAnyTabHidden()) applyToInstance(param.thisObject, false);
                     }
                 });
             }
@@ -211,7 +213,7 @@ public class HideBottomBarTabs {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         registerInstance(param.thisObject);
-                        applyToInstance(param.thisObject, false);
+                        if (isAnyTabHidden()) applyToInstance(param.thisObject, false);
                     }
                 });
             }
@@ -222,7 +224,19 @@ public class HideBottomBarTabs {
                     protected void afterMethod(MethodHookParam param) {
                         if (Boolean.TRUE.equals(IN_APPLY.get())) return;
                         registerInstance(param.thisObject);
+                        if (!isAnyTabHidden()) return;
                         boolean animated = param.args.length > 1 && Boolean.TRUE.equals(param.args[1]);
+                        applyToInstance(param.thisObject, animated);
+                    }
+                });
+            } else if (ReflectHelper.findMethodExactIfExists(mainTabsCls, checkUiCallTabVisibleMethod, boolean.class) != null) {
+                HMethod.hookMethod(mainTabsCls, checkUiCallTabVisibleMethod, boolean.class, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        if (Boolean.TRUE.equals(IN_APPLY.get())) return;
+                        registerInstance(param.thisObject);
+                        if (!isAnyTabHidden()) return;
+                        boolean animated = param.args.length > 0 && Boolean.TRUE.equals(param.args[0]);
                         applyToInstance(param.thisObject, animated);
                     }
                 });
@@ -234,6 +248,7 @@ public class HideBottomBarTabs {
                     protected void afterMethod(MethodHookParam param) {
                         if (Boolean.TRUE.equals(IN_APPLY.get())) return;
                         registerInstance(param.thisObject);
+                        if (!isAnyTabHidden()) return;
                         boolean animated = param.args.length > 0 && Boolean.TRUE.equals(param.args[0]);
                         applyToInstance(param.thisObject, animated);
                     }
@@ -454,6 +469,8 @@ public class HideBottomBarTabs {
         tabsViewField = Obfuscate.getFieldName("MainTabsActivity", "tabsView");
         tabsViewWrapperField = Obfuscate.getFieldName("MainTabsActivity", "tabsViewWrapper");
         fadeViewField = Obfuscate.getFieldName("MainTabsActivity", "fadeView");
+        mainTabsShowFeedTabField = Obfuscate.getFieldName("MainTabsActivity", "showFeedTab");
+        mainTabsShowCallsTabField = Obfuscate.getFieldName("MainTabsActivity", "showCallsTab");
 
         checkUiCallTabVisibleMethod = Obfuscate.getMethodName("MainTabsActivity", "checkUi_callTabVisible");
         selectTabMethod = Obfuscate.getMethodName("MainTabsActivity", "selectTab");
@@ -600,7 +617,18 @@ public class HideBottomBarTabs {
             }
             View tabsView = (View) tabsViewObj;
             Object[] tabs = (Object[]) tabsArrObj;
-            if (tabs.length <= INDEX_PROFILE) {
+
+            boolean hasFeedFlagField = mainTabsShowFeedTabField != null
+                    && ReflectHelper.findFieldIfExists(mainTabs.getClass(), mainTabsShowFeedTabField) != null;
+            boolean feedFirstLayout = tabs.length >= 6 && hasFeedFlagField;
+
+            int idxChats = INDEX_CHATS;
+            int idxFeed = feedFirstLayout ? 1 : INDEX_FEED;
+            int idxContacts = feedFirstLayout ? 2 : INDEX_CONTACTS;
+            int idxSettings = feedFirstLayout ? 3 : INDEX_SETTINGS;
+            int idxCalls = feedFirstLayout ? 4 : INDEX_CALLS;
+            int idxProfile = feedFirstLayout ? 5 : INDEX_PROFILE;
+            if (tabs.length <= idxProfile) {
                 return;
             }
 
@@ -616,16 +644,34 @@ public class HideBottomBarTabs {
             }
 
             boolean showCallsTab = false;
-            Object uc = resolveUserConfig(mainTabs);
-            if (uc != null && showCallsTabField != null) {
+            if (feedFirstLayout && mainTabsShowCallsTabField != null
+                    && ReflectHelper.findFieldIfExists(mainTabs.getClass(), mainTabsShowCallsTabField) != null) {
                 try {
-                    showCallsTab = ReflectHelper.getBooleanField(uc, showCallsTabField);
+                    showCallsTab = ReflectHelper.getBooleanField(mainTabs, mainTabsShowCallsTabField);
                 } catch (Throwable ignored) {
+                }
+            } else {
+                Object uc = resolveUserConfig(mainTabs);
+                if (uc != null && showCallsTabField != null) {
+                    try {
+                        showCallsTab = ReflectHelper.getBooleanField(uc, showCallsTabField);
+                    } catch (Throwable ignored) {
+                    }
                 }
             }
 
             boolean hasContactsOrFeed = hasContactsOrFeedTab(mainTabs);
-            boolean feedTabEnabled = tabs.length > INDEX_FEED && isFeedTabEnabled(mainTabs);
+            boolean feedTabEnabled;
+            if (feedFirstLayout) {
+                boolean enabled = false;
+                try {
+                    enabled = ReflectHelper.getBooleanField(mainTabs, mainTabsShowFeedTabField);
+                } catch (Throwable ignored) {
+                }
+                feedTabEnabled = enabled;
+            } else {
+                feedTabEnabled = tabs.length > idxFeed && isFeedTabEnabled(mainTabs);
+            }
             boolean visContacts = hasContactsOrFeed && !feedTabEnabled && !isHideContacts();
             boolean visFeed = hasContactsOrFeed && feedTabEnabled && !isHideContacts();
             boolean visSettings = !showCallsTab && !isHideSettingsOrCalls();
@@ -633,21 +679,21 @@ public class HideBottomBarTabs {
             boolean visProfile = !isHideProfile();
 
             if (setViewVisibleMethodObj != null) {
-                setTabVisible(tabsView, tabs[INDEX_CHATS], true, animated);
-                setTabVisible(tabsView, tabs[INDEX_CONTACTS], visContacts, animated);
-                setTabVisible(tabsView, tabs[INDEX_SETTINGS], visSettings, animated);
-                setTabVisible(tabsView, tabs[INDEX_CALLS], visCalls, animated);
-                setTabVisible(tabsView, tabs[INDEX_PROFILE], visProfile, animated);
-                if (tabs.length > INDEX_FEED) {
-                    setTabVisible(tabsView, tabs[INDEX_FEED], visFeed, animated);
+                setTabVisible(tabsView, tabs[idxChats], true, animated);
+                setTabVisible(tabsView, tabs[idxContacts], visContacts, animated);
+                setTabVisible(tabsView, tabs[idxSettings], visSettings, animated);
+                setTabVisible(tabsView, tabs[idxCalls], visCalls, animated);
+                setTabVisible(tabsView, tabs[idxProfile], visProfile, animated);
+                if (tabs.length > idxFeed) {
+                    setTabVisible(tabsView, tabs[idxFeed], visFeed, animated);
                 }
             } else {
-                setViewVisibility(tabs[INDEX_CONTACTS], visContacts);
-                setViewVisibility(tabs[INDEX_SETTINGS], visSettings);
-                setViewVisibility(tabs[INDEX_CALLS], visCalls);
-                setViewVisibility(tabs[INDEX_PROFILE], visProfile);
-                if (tabs.length > INDEX_FEED) {
-                    setViewVisibility(tabs[INDEX_FEED], visFeed);
+                setViewVisibility(tabs[idxContacts], visContacts);
+                setViewVisibility(tabs[idxSettings], visSettings);
+                setViewVisibility(tabs[idxCalls], visCalls);
+                setViewVisibility(tabs[idxProfile], visProfile);
+                if (tabs.length > idxFeed) {
+                    setViewVisibility(tabs[idxFeed], visFeed);
                 }
             }
 

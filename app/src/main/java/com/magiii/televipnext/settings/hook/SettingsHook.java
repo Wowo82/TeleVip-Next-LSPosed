@@ -180,7 +180,7 @@ public class SettingsHook {
                     onClickName, new BaseMethodHook() {
                         @Override
                         protected void afterMethod(final MethodHookParam param) {
-                            if (param.args == null || param.args.length < 2 || param.args.length > 5) return;
+                            if (param.args == null || param.args.length < 1 || param.args.length > 5) return;
                             Object rawItem = null;
                             for (Object arg : param.args) {
                                 if (arg != null && UItemClass != null && UItemClass.isInstance(arg)) {

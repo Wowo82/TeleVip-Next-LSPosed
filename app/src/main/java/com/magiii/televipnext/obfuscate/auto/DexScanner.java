@@ -535,7 +535,7 @@ public class DexScanner {
             int k = 0;
             while (k < insnsSize) {
                 int op = part.buf.getShort(insnsOff + k * 2) & 0xFF;
-                if ((op == 0x59 || op == 0x5b || op == 0x5c) && k + 1 < insnsSize) {
+                if ((op >= 0x59 && op <= 0x5f) && k + 1 < insnsSize) {
                     int fIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
                     if (fIdx < part.fieldSz) {
                         int cIdx = part.buf.getShort(part.fieldOff + fIdx * 8) & 0xFFFF;
@@ -891,6 +891,24 @@ public class DexScanner {
     public FieldInfo findStaticFieldWrittenAfterString(
             String classDesc, String methodName, String[] paramDescs,
             String targetString, String targetOwnerDesc, String fieldTypeDesc, int maxInsns) {
+        return findFieldWrittenAfterString(
+                classDesc, methodName, paramDescs, targetString, targetOwnerDesc, fieldTypeDesc, maxInsns, true);
+    }
+
+    /**
+     * Scans a method for the first instance field written on targetOwnerDesc (optionally matching
+     * fieldTypeDesc) within maxInsns instructions after loading targetString.
+     */
+    public FieldInfo findInstanceFieldWrittenAfterString(
+            String classDesc, String methodName, String[] paramDescs,
+            String targetString, String targetOwnerDesc, String fieldTypeDesc, int maxInsns) {
+        return findFieldWrittenAfterString(
+                classDesc, methodName, paramDescs, targetString, targetOwnerDesc, fieldTypeDesc, maxInsns, false);
+    }
+
+    private FieldInfo findFieldWrittenAfterString(
+            String classDesc, String methodName, String[] paramDescs,
+            String targetString, String targetOwnerDesc, String fieldTypeDesc, int maxInsns, boolean isStatic) {
         MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
         if (m == null || targetString == null || maxInsns <= 0) return null;
         DexPart part = m.dex;
@@ -898,6 +916,8 @@ public class DexScanner {
         if (strIdx < 0) return null;
         int insnsSize = validInsnsSize(part, m.codeOff);
         int insnsOff = m.codeOff + 16;
+        int minOp = isStatic ? 0x67 : 0x59;
+        int maxOp = isStatic ? 0x6d : 0x5f;
         int remaining = 0;
         int k = 0;
         while (k < insnsSize) {
@@ -907,7 +927,7 @@ public class DexScanner {
                 remaining = (sIdx == strIdx) ? maxInsns : 0;
             } else if (remaining > 0) {
                 remaining--;
-                if ((op >= 0x67 && op <= 0x6d) && k + 1 < insnsSize) {
+                if ((op >= minOp && op <= maxOp) && k + 1 < insnsSize) {
                     int fIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
                     if (fIdx < part.fieldSz) {
                         int cIdx = part.buf.getShort(part.fieldOff + fIdx * 8) & 0xFFFF;
@@ -917,7 +937,7 @@ public class DexScanner {
                         String type = part.getType(tIdx);
                         if ((targetOwnerDesc == null || targetOwnerDesc.equals(owner))
                                 && (fieldTypeDesc == null || fieldTypeDesc.equals(type))) {
-                            return new FieldInfo(true, part.getString(nIdx), type);
+                            return new FieldInfo(isStatic, part.getString(nIdx), type);
                         }
                     }
                 }

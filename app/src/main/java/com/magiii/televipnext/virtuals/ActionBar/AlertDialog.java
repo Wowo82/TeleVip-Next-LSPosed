@@ -85,7 +85,11 @@ public class AlertDialog {
     }
 
     public Dialog create() {
-        return (Dialog) ReflectHelper.callMethod(alertDialog, Obfuscate.getMethodName("AlertDialog$Builder", "create"));
+        String createName = Obfuscate.getMethodName("AlertDialog$Builder", "create");
+        if (alertDialog != null && ReflectHelper.findMethodExactIfExists(alertDialog.getClass(), createName) != null) {
+            return (Dialog) ReflectHelper.callMethod(alertDialog, createName);
+        }
+        return getAlertDialog();
     }
 
     public Runnable getDismissRunnable() {

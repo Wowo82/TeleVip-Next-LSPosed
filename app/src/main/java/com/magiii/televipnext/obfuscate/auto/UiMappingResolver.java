@@ -91,9 +91,10 @@ final class UiMappingResolver {
                     afterAnsIdx = k + w;
                     break;
                 }
-            } else if (op == 0x59 && k + 1 < insnsSize) {
+            } else if ((op == 0x59 || op == 0x5d || op == 0x5f) && k + 1 < insnsSize) {
                 String[] f = readDexField(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
-                if (f != null && chatActDesc.equals(f[0]) && "I".equals(f[1])) {
+                if (f != null && chatActDesc.equals(f[0])
+                        && ("I".equals(f[1]) || "B".equals(f[1]) || "S".equals(f[1]))) {
                     fieldPanelShownFld = f[2];
                 }
             }
@@ -132,10 +133,11 @@ final class UiMappingResolver {
                 if (waitingFld == null && setForceSendM != null && f != null && chatActDesc.equals(f[0])) {
                     waitingFld = f[2];
                 }
-            } else if (op == 0x59 && k + 1 < insnsSize) {
+            } else if ((op == 0x59 || op == 0x5d || op == 0x5f) && k + 1 < insnsSize) {
                 String[] f = readDexField(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
                 if (topViewWasVisibleFld == null && hideTopViewM != null && f != null
-                        && chatActDesc.equals(f[0]) && "I".equals(f[1])) {
+                        && chatActDesc.equals(f[0])
+                        && ("I".equals(f[1]) || "B".equals(f[1]) || "S".equals(f[1]))) {
                     topViewWasVisibleFld = f[2];
                 }
             } else if ((op == 0x6e || op == 0x70 || op == 0x74 || op == 0x76) && k + 1 < insnsSize) {
@@ -471,53 +473,16 @@ final class UiMappingResolver {
         final String[] bestUniversalAdapter = new String[1];
         final int[] bestCallScore = new int[]{0};
 
-        scanner.findClassByPredicate("Lorg/telegram/ui/", (desc, fields, methods) -> {
-            if (desc.equals(resolvedFactoryDesc) || desc.contains("$") || desc.contains("/Components/") || desc.contains("/Cells/")) {
-                return false;
-            }
-            int totalCalls = 0;
-            String localBestFill = null;
-            int localBestFillCalls = 0;
-            String localAdapter = null;
-            for (DexScanner.MethodInfo m : methods) {
-                if (m.codeOff == 0) continue;
-                boolean hasArrayList = false;
-                for (String p : m.paramDescs) {
-                    if ("Ljava/util/ArrayList;".equals(p)) {
-                        hasArrayList = true;
-                        break;
-                    }
-                }
-                if (!hasArrayList) continue;
-                int callCount = 0;
-                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(desc, m.name, m.paramDescs, resolvedFactoryDesc)) {
-                    if (uItemDesc.equals(mr.returnDesc)) {
-                        callCount++;
-                    }
-                }
-                if (callCount > 0) {
-                    totalCalls += callCount;
-                    if (callCount > localBestFillCalls) {
-                        localBestFillCalls = callCount;
-                        localBestFill = m.name;
-                        localAdapter = null;
-                        for (String p : m.paramDescs) {
-                            if (p.startsWith("Lorg/telegram/ui/Components/") && !uItemDesc.equals(p)) {
-                                localAdapter = p;
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            if (totalCalls > bestCallScore[0]) {
-                bestCallScore[0] = totalCalls;
-                bestSettingsDesc[0] = desc;
-                bestFillName[0] = localBestFill;
-                bestUniversalAdapter[0] = localAdapter;
-            }
-            return false;
-        });
+        scanSettingsActivityCandidates(
+                scanner, "Lorg/telegram/ui/", resolvedFactoryDesc, uItemDesc, false,
+                bestSettingsDesc, bestFillName, bestUniversalAdapter, bestCallScore);
+
+        if ((bestSettingsDesc[0] == null || bestCallScore[0] < 15)
+                && !MappingContext.hasClass(scanner, "Lorg/telegram/ui/SettingsActivity;")) {
+            scanSettingsActivityCandidates(
+                    scanner, null, resolvedFactoryDesc, uItemDesc, true,
+                    bestSettingsDesc, bestFillName, bestUniversalAdapter, bestCallScore);
+        }
 
         if (bestSettingsDesc[0] != null && bestCallScore[0] >= 15) {
             String settingsDesc = bestSettingsDesc[0];
@@ -532,7 +497,7 @@ final class UiMappingResolver {
             DexScanner.MethodInfo bestClick = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(settingsDesc)) {
                 if (!"V".equals(m.returnDesc) || m.codeOff == 0) continue;
-                if (m.paramDescs.length < 2 || m.paramDescs.length > 5) continue;
+                if (m.paramDescs.length < 1 || m.paramDescs.length > 5) continue;
                 boolean takesUItem = false;
                 for (String p : m.paramDescs) {
                     if (uItemDesc.equals(p)) {
@@ -647,6 +612,67 @@ final class UiMappingResolver {
                 if (click != null) ctx.addMethod("SettingsActivity", "onClick", click);
             }
         }
+    }
+
+    private static void scanSettingsActivityCandidates(
+            DexScanner scanner, String pkgPrefix, String resolvedFactoryDesc, String uItemDesc,
+            boolean requireSuperNotObject, String[] bestSettingsDesc, String[] bestFillName,
+            String[] bestUniversalAdapter, int[] bestCallScore) {
+        scanner.findClassByPredicate(pkgPrefix, (desc, fields, methods) -> {
+            if (desc.equals(resolvedFactoryDesc) || desc.contains("$")
+                    || desc.contains("/Components/") || desc.contains("/Cells/")
+                    || desc.startsWith("Ljava/") || desc.startsWith("Landroid/") || desc.startsWith("Landroidx/")) {
+                return false;
+            }
+            if (requireSuperNotObject && "Ljava/lang/Object;".equals(scanner.getSuperClass(desc))) {
+                return false;
+            }
+            int totalCalls = 0;
+            String localBestFill = null;
+            int localBestFillCalls = 0;
+            String localAdapter = null;
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.codeOff == 0) continue;
+                boolean hasArrayList = false;
+                for (String p : m.paramDescs) {
+                    if ("Ljava/util/ArrayList;".equals(p)) {
+                        hasArrayList = true;
+                        break;
+                    }
+                }
+                if (!hasArrayList) continue;
+                int callCount = 0;
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(desc, m.name, m.paramDescs, resolvedFactoryDesc)) {
+                    if (uItemDesc.equals(mr.returnDesc)) {
+                        callCount++;
+                    }
+                }
+                if (callCount > 0) {
+                    totalCalls += callCount;
+                    if (callCount > localBestFillCalls) {
+                        localBestFillCalls = callCount;
+                        localBestFill = m.name;
+                        localAdapter = null;
+                        for (String p : m.paramDescs) {
+                            boolean adapterPkgOk = pkgPrefix != null
+                                    ? p.startsWith("Lorg/telegram/ui/Components/")
+                                    : (p.startsWith("L") && !p.startsWith("Ljava/") && !p.startsWith("Landroid/"));
+                            if (adapterPkgOk && !uItemDesc.equals(p)) {
+                                localAdapter = p;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if (totalCalls > bestCallScore[0]) {
+                bestCallScore[0] = totalCalls;
+                bestSettingsDesc[0] = desc;
+                bestFillName[0] = localBestFill;
+                bestUniversalAdapter[0] = localAdapter;
+            }
+            return false;
+        });
     }
 
     static void resolveDrawerClasses(MappingContext ctx, DexScanner scanner, String launchActDesc) {
@@ -777,10 +803,16 @@ final class UiMappingResolver {
     static String findTheme(DexScanner scanner) {
         DexScanner.ClassPredicate pred = (desc, fields, methods) -> {
             int staticInts = 0;
+            int staticTextPaints = 0;
+            int staticPaints = 0;
             for (DexScanner.FieldInfo f : fields) {
-                if (f.isStatic && "I".equals(f.typeDesc)) staticInts++;
+                if (f.isStatic) {
+                    if ("I".equals(f.typeDesc)) staticInts++;
+                    else if ("Landroid/text/TextPaint;".equals(f.typeDesc)) staticTextPaints++;
+                    else if ("Landroid/graphics/Paint;".equals(f.typeDesc)) staticPaints++;
+                }
             }
-            return staticInts > 200;
+            return staticInts > 200 && (staticTextPaints >= 5 || staticPaints >= 10);
         };
         String found = scanner.findClassByPredicate("Lorg/telegram/ui/ActionBar/", pred);
         return found != null ? found : scanner.findClassByPredicate(null, pred);
@@ -1048,7 +1080,16 @@ final class UiMappingResolver {
                 ctx.addMethod("AlertDialog$Builder", "create", dlgMeths.get(0).name);
                 ctx.addMethod("AlertDialog$Builder", "show", dlgMeths.get(dlgMeths.size() - 1).name);
             } else if (dlgMeths.size() == 1) {
-                ctx.addMethod("AlertDialog$Builder", "create", dlgMeths.get(0).name);
+                DexScanner.MethodInfo only = dlgMeths.get(0);
+                boolean callsShow = false;
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        builderDesc, only.name, new String[0], dialogDesc)) {
+                    if ("show".equals(mr.name) && mr.paramDescs.length == 0) {
+                        callsShow = true;
+                        break;
+                    }
+                }
+                ctx.addMethod("AlertDialog$Builder", callsShow ? "show" : "create", only.name);
             }
         }
     }
@@ -1188,29 +1229,37 @@ final class UiMappingResolver {
 
         String filterTabsDesc = "Lorg/telegram/ui/Components/FilterTabsView;";
         if (!MappingContext.hasClass(scanner, filterTabsDesc)) {
-            filterTabsDesc = scanner.findClassByPredicate("Lorg/telegram/ui/Components/", (desc, fields, methods) -> {
+            DexScanner.ClassPredicate ftPred = (desc, fields, methods) -> {
+                if (!scanner.isSubclassOf(desc, "Landroid/widget/FrameLayout;")) return false;
                 boolean hasSetEditing = false;
-                boolean hasDefaultTab = false;
+                boolean hasTabId = false;
                 for (DexScanner.MethodInfo m : methods) {
                     if (!m.isStatic && "setIsEditing".equals(m.name)
                             && m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0])) {
                         hasSetEditing = true;
-                    } else if (!m.isStatic && "getDefaultTabId".equals(m.name) && m.paramDescs.length == 0) {
-                        hasDefaultTab = true;
+                    } else if (!m.isStatic && m.paramDescs.length == 0
+                            && ("getDefaultTabId".equals(m.name)
+                                || "getFirstTabId".equals(m.name)
+                                || "getCurrentTabId".equals(m.name))) {
+                        hasTabId = true;
                     }
                 }
-                return hasSetEditing && hasDefaultTab;
-            });
+                return hasSetEditing && hasTabId;
+            };
+            filterTabsDesc = scanner.findClassByPredicate("Lorg/telegram/ui/Components/", ftPred);
+            if (filterTabsDesc == null) {
+                filterTabsDesc = scanner.findClassByPredicate(null, ftPred);
+            }
         }
         if (filterTabsDesc != null && MappingContext.hasClass(scanner, filterTabsDesc)) {
             ctx.addClass(ClassNames.FILTER_TABS_VIEW, filterTabsDesc);
         }
 
-        String dialogsActDesc = scanner.findClassByStrings(
-                "Lorg/telegram/ui/", baseFragmentDesc, "dialogsType", "proxy_enabled");
+        String dialogsActDesc = MappingContext.findClassByStringsWithFallback(
+                scanner, "Lorg/telegram/ui/", baseFragmentDesc, "dialogsType", "proxy_enabled");
         if (dialogsActDesc == null) {
-            dialogsActDesc = scanner.findClassByStrings(
-                    "Lorg/telegram/ui/", null, "dialogsType", "proxy_enabled");
+            dialogsActDesc = MappingContext.findClassByStringsWithFallback(
+                    scanner, "Lorg/telegram/ui/", null, "dialogsType", "proxy_enabled");
         }
         if (dialogsActDesc == null && !scanner.getMethods("Lorg/telegram/ui/DialogsActivity;").isEmpty()) {
             dialogsActDesc = "Lorg/telegram/ui/DialogsActivity;";
@@ -1316,39 +1365,43 @@ final class UiMappingResolver {
 
         String menuItemDesc = null;
         if (actionBarDesc != null) {
-            boolean flatActionBar = !actionBarDesc.startsWith("Lorg/telegram/ui/ActionBar/");
             String createViewTarget = dialogsCreateView != null ? dialogsCreateView : "createView";
-            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                    dialogsActDesc, createViewTarget, new String[]{"Landroid/content/Context;"}, actionBarDesc)) {
-                if (ref.paramDescs.length != 0 || ref.returnDesc == null) {
-                    continue;
-                }
-                boolean menuPkgOk = ref.returnDesc.startsWith("Lorg/telegram/ui/ActionBar/")
-                        || (flatActionBar && ref.returnDesc.startsWith("L")
-                        && !ref.returnDesc.startsWith("Landroid/") && !ref.returnDesc.startsWith("Ljava/"));
-                if (!menuPkgOk || !scanner.isSubclassOf(ref.returnDesc, "Landroid/widget/LinearLayout;")) {
-                    continue;
-                }
-                for (DexScanner.MethodInfo m : scanner.getMethods(ref.returnDesc)) {
-                    if (!m.isStatic && m.paramDescs.length == 2
-                            && "I".equals(m.paramDescs[0])
-                            && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[1])
-                            && m.returnDesc != null) {
-                        boolean itemPkgOk = m.returnDesc.startsWith("Lorg/telegram/ui/ActionBar/")
-                                || (flatActionBar && m.returnDesc.startsWith("L")
-                                && !m.returnDesc.startsWith("Landroid/") && !m.returnDesc.startsWith("Ljava/")
-                                && (scanner.isSubclassOf(m.returnDesc, "Landroid/widget/FrameLayout;")
-                                || scanner.isSubclassOf(m.returnDesc, "Landroid/view/View;")));
-                        if (itemPkgOk) {
-                            ctx.addMethod("ActionBar", "createMenu", ref.name);
-                            ctx.addClass(ClassNames.ACTION_BAR_MENU, ref.returnDesc);
-                            ctx.addMethod("ActionBarMenu", "addItemDrawable", m.name);
-                            menuItemDesc = m.returnDesc;
-                            break;
+            for (int pass = 0; pass < 2 && menuItemDesc == null; pass++) {
+                boolean requireActionBarPkg = (pass == 0);
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        dialogsActDesc, createViewTarget, new String[]{"Landroid/content/Context;"}, actionBarDesc)) {
+                    if (ref.paramDescs.length != 0 || ref.returnDesc == null) {
+                        continue;
+                    }
+                    boolean menuPkgOk = requireActionBarPkg
+                            ? ref.returnDesc.startsWith("Lorg/telegram/ui/ActionBar/")
+                            : (ref.returnDesc.startsWith("L")
+                                && !ref.returnDesc.startsWith("Landroid/") && !ref.returnDesc.startsWith("Ljava/"));
+                    if (!menuPkgOk || !scanner.isSubclassOf(ref.returnDesc, "Landroid/widget/LinearLayout;")) {
+                        continue;
+                    }
+                    for (DexScanner.MethodInfo m : scanner.getMethods(ref.returnDesc)) {
+                        if (!m.isStatic && m.paramDescs.length == 2
+                                && "I".equals(m.paramDescs[0])
+                                && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[1])
+                                && m.returnDesc != null) {
+                            boolean itemPkgOk = requireActionBarPkg
+                                    ? m.returnDesc.startsWith("Lorg/telegram/ui/ActionBar/")
+                                    : (m.returnDesc.startsWith("L")
+                                        && !m.returnDesc.startsWith("Landroid/") && !m.returnDesc.startsWith("Ljava/")
+                                        && (scanner.isSubclassOf(m.returnDesc, "Landroid/widget/FrameLayout;")
+                                            || scanner.isSubclassOf(m.returnDesc, "Landroid/view/View;")));
+                            if (itemPkgOk) {
+                                ctx.addMethod("ActionBar", "createMenu", ref.name);
+                                ctx.addClass(ClassNames.ACTION_BAR_MENU, ref.returnDesc);
+                                ctx.addMethod("ActionBarMenu", "addItemDrawable", m.name);
+                                menuItemDesc = m.returnDesc;
+                                break;
+                            }
                         }
                     }
+                    if (menuItemDesc != null) break;
                 }
-                if (menuItemDesc != null) break;
             }
         }
         if (menuItemDesc != null) {
@@ -1514,6 +1567,22 @@ final class UiMappingResolver {
                             && isItemOptionsIconAddParams(ref.paramDescs)) {
                         itemOptionsDesc = ref.ownerDesc;
                         ctx.addClass(ClassNames.ITEM_OPTIONS, itemOptionsDesc);
+                        break;
+                    }
+                }
+            }
+            if (itemOptionsDesc != null && addViewName == null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        dialogsActDesc, showMenuName, noParams, itemOptionsDesc)) {
+                    if (("V".equals(ref.returnDesc) || itemOptionsDesc.equals(ref.returnDesc))
+                            && ref.paramDescs.length == 1
+                            && ref.paramDescs[0].startsWith("L")
+                            && !ref.paramDescs[0].startsWith("Ljava/")
+                            && !ref.paramDescs[0].startsWith("Landroid/")
+                            && scanner.isSubclassOf(ref.paramDescs[0], "Landroid/widget/FrameLayout;")) {
+                        addViewName = ref.name;
+                        subItemDesc = ref.paramDescs[0];
+                        ctx.addMethod("ItemOptions", "addViewSubItem", addViewName);
                         break;
                     }
                 }
@@ -1795,6 +1864,7 @@ final class UiMappingResolver {
         if (setViewVisibleMethod != null) ctx.addMethod("AnimatedLinearLayout", "setViewVisible", setViewVisibleMethod);
 
         String checkCallTabMethod = null;
+        String[] checkCallTabParams = null;
         String selectTabMethod = null;
         String tabsPosMethod = null;
         String fadeViewMethod = null;
@@ -1808,6 +1878,7 @@ final class UiMappingResolver {
                     if (setViewVisibleMethod.equals(ref.name) && ref.paramDescs.length == 3
                             && (animLinearDesc.equals(ref.ownerDesc) || "Lorg/telegram/ui/Components/AnimatedLinearLayout;".equals(ref.ownerDesc))) {
                         checkCallTabMethod = m.name;
+                        checkCallTabParams = m.paramDescs;
                         break;
                     }
                 }
@@ -1839,6 +1910,45 @@ final class UiMappingResolver {
                         && "Landroid/view/View;".equals(scanner.getSuperClass(rf.typeDesc)))) {
                     fadeViewField = rf.name;
                     break;
+                }
+            }
+        }
+        if (checkCallTabMethod == null && setViewVisibleMethod != null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(mainTabsDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                        || !"Z".equals(m.paramDescs[0])) {
+                    continue;
+                }
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(mainTabsDesc, m.name, m.paramDescs, null)) {
+                    if (setViewVisibleMethod.equals(ref.name) && ref.paramDescs.length == 3
+                            && (animLinearDesc.equals(ref.ownerDesc) || "Lorg/telegram/ui/Components/AnimatedLinearLayout;".equals(ref.ownerDesc))) {
+                        checkCallTabMethod = m.name;
+                        checkCallTabParams = m.paramDescs;
+                        break;
+                    }
+                }
+                if (checkCallTabMethod != null) break;
+            }
+        }
+        if (checkCallTabMethod != null && checkCallTabParams != null && setViewVisibleMethod != null) {
+            int setVisCalls = 0;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(mainTabsDesc, checkCallTabMethod, checkCallTabParams, null)) {
+                if (setViewVisibleMethod.equals(ref.name) && ref.paramDescs.length == 3
+                        && (animLinearDesc.equals(ref.ownerDesc) || "Lorg/telegram/ui/Components/AnimatedLinearLayout;".equals(ref.ownerDesc))) {
+                    setVisCalls++;
+                }
+            }
+            if (setVisCalls >= 4) {
+                List<String> uniqZFields = new ArrayList<>();
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        mainTabsDesc, checkCallTabMethod, checkCallTabParams, mainTabsDesc)) {
+                    if ("Z".equals(rf.typeDesc) && !uniqZFields.contains(rf.name)) {
+                        uniqZFields.add(rf.name);
+                    }
+                }
+                if (uniqZFields.size() >= 2) {
+                    ctx.addField("MainTabsActivity", "showFeedTab", uniqZFields.get(0));
+                    ctx.addField("MainTabsActivity", "showCallsTab", uniqZFields.get(1));
                 }
             }
         }
@@ -1928,6 +2038,17 @@ final class UiMappingResolver {
             String showCallsTabField = null;
             if (MappingContext.hasFieldNamed(scanner, userConfigDesc, "showCallsTab")) {
                 showCallsTabField = "showCallsTab";
+            }
+            if (showCallsTabField == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(userConfigDesc)) {
+                    if (m.codeOff == 0 || !m.usesString("showCallsTab")) continue;
+                    DexScanner.FieldInfo fi = scanner.findInstanceFieldWrittenAfterString(
+                            userConfigDesc, m.name, m.paramDescs, "showCallsTab", userConfigDesc, "Z", 12);
+                    if (fi != null) {
+                        showCallsTabField = fi.name;
+                        break;
+                    }
+                }
             }
             if (showCallsTabField == null) {
                 String mainCreateView = ctx.methodMap.getOrDefault("MainTabsActivity#createView",
@@ -2150,6 +2271,32 @@ final class UiMappingResolver {
                     }
                     adapterDesc = ft;
                     break;
+                }
+            }
+        }
+        if (adapterDesc != null && getItemCountMethod == null) {
+            Set<String> zeroArgInts = new HashSet<>();
+            for (DexScanner.MethodInfo am : scanner.getMethods(adapterDesc)) {
+                if (!am.isStatic && "I".equals(am.returnDesc) && am.paramDescs.length == 0) {
+                    zeroArgInts.add(am.name);
+                }
+            }
+            if (!zeroArgInts.isEmpty()) {
+                Map<String, Integer> rvCalls = new HashMap<>();
+                for (DexScanner.MethodInfo rm : scanner.getMethods(rvDesc)) {
+                    if (rm.codeOff == 0) continue;
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(rvDesc, rm.name, rm.paramDescs, adapterDesc)) {
+                        if ("I".equals(mr.returnDesc) && mr.paramDescs.length == 0 && zeroArgInts.contains(mr.name)) {
+                            rvCalls.put(mr.name, rvCalls.getOrDefault(mr.name, 0) + 1);
+                        }
+                    }
+                }
+                int bestItemCountCalls = 0;
+                for (Map.Entry<String, Integer> e : rvCalls.entrySet()) {
+                    if (e.getValue() > bestItemCountCalls) {
+                        bestItemCountCalls = e.getValue();
+                        getItemCountMethod = e.getKey();
+                    }
                 }
             }
         }

@@ -727,7 +727,7 @@ final class TgnetMappingResolver {
             }
         }
 
-        String userDesc = DexScanner.javaToDesc(ClassNames.TLRPC_USER);
+        String userDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
         String storyEntitiesUser = null;
         String entitiesStrField = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
@@ -747,20 +747,76 @@ final class TgnetMappingResolver {
                 }
             }
         }
+        List<DexScanner.MethodInfo> zeroArgStoryMethods = new ArrayList<>();
         for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
             if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0
                     && m.usesString("disabled") && m.usesString("premium") && m.usesString("enabled")) {
-                boolean isEntities = false;
-                if (entitiesStrField != null) {
-                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, new String[0], msgCtrlDesc)) {
-                        if (entitiesStrField.equals(rf.name)) {
-                            isEntities = true;
-                            break;
-                        }
+                zeroArgStoryMethods.add(m);
+            }
+        }
+        String entitiesZeroMethod = null;
+        if (entitiesStrField != null) {
+            for (DexScanner.MethodInfo m : zeroArgStoryMethods) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, new String[0], msgCtrlDesc)) {
+                    if (entitiesStrField.equals(rf.name)) {
+                        entitiesZeroMethod = m.name;
+                        break;
                     }
                 }
-                ctx.addMethod("MessagesController", isEntities ? "storyEntitiesAllowed" : "storiesEnabled", m.name);
+                if (entitiesZeroMethod != null) break;
             }
+        } else if (storyEntitiesUser != null && !zeroArgStoryMethods.isEmpty()) {
+            // In R8-inlined builds (e.g. Telegram 13.4.0), match the unique config-entry field read by both storyEntitiesAllowed(User) and storyEntitiesAllowed()
+            Set<String> userFields = new HashSet<>();
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, storyEntitiesUser, new String[]{userDesc}, null)) {
+                if (rf.typeDesc != null && rf.typeDesc.startsWith("L")
+                        && !rf.typeDesc.startsWith("Ljava/") && !rf.typeDesc.equals(userDesc)) {
+                    userFields.add(rf.name + ":" + rf.typeDesc);
+                }
+            }
+            Map<String, List<String>> fieldToZeroMethods = new HashMap<>();
+            for (DexScanner.MethodInfo m : zeroArgStoryMethods) {
+                Set<String> seen = new HashSet<>();
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, new String[0], null)) {
+                    String key = rf.name + ":" + rf.typeDesc;
+                    if (userFields.contains(key) && seen.add(key)) {
+                        fieldToZeroMethods.computeIfAbsent(key, k -> new ArrayList<>()).add(m.name);
+                    }
+                }
+            }
+            int bestShareCount = Integer.MAX_VALUE;
+            for (Map.Entry<String, List<String>> e : fieldToZeroMethods.entrySet()) {
+                int cnt = e.getValue().size();
+                if (cnt > 0 && cnt < bestShareCount) {
+                    bestShareCount = cnt;
+                    entitiesZeroMethod = e.getValue().get(0);
+                }
+            }
+        }
+        if (entitiesZeroMethod != null) {
+            ctx.addMethod("MessagesController", "storyEntitiesAllowed", entitiesZeroMethod);
+        }
+        String storiesEnabledMethod = null;
+        for (DexScanner.MethodInfo m : zeroArgStoryMethods) {
+            if (m.name.equals(entitiesZeroMethod)) continue;
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, new String[0], msgCtrlDesc)) {
+                if ("Ljava/lang/String;".equals(rf.typeDesc)) {
+                    storiesEnabledMethod = m.name;
+                    break;
+                }
+            }
+            if (storiesEnabledMethod != null) break;
+        }
+        if (storiesEnabledMethod == null) {
+            for (DexScanner.MethodInfo m : zeroArgStoryMethods) {
+                if (!m.name.equals(entitiesZeroMethod)) {
+                    storiesEnabledMethod = m.name;
+                    break;
+                }
+            }
+        }
+        if (storiesEnabledMethod != null) {
+            ctx.addMethod("MessagesController", "storiesEnabled", storiesEnabledMethod);
         }
     }
 

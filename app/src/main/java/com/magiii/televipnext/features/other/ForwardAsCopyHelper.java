@@ -213,12 +213,12 @@ public class ForwardAsCopyHelper {
 
                         Field topVisFld = ReflectHelper.findFieldIfExists(param.thisObject.getClass(), topVisFieldName);
                         boolean hasTopVis = topVisFld != null;
-                        int topVis = hasTopVis ? topVisFld.getInt(param.thisObject) : 0;
+                        int topVis = hasTopVis ? readIntLikeField(topVisFld, param.thisObject) : 0;
 
                         Field panelShownFld = ReflectHelper.findFieldIfExists(
                                 param.thisObject.getClass(), fieldPanelShownName);
                         boolean hasPanelShown = panelShownFld != null;
-                        int panelShown = hasPanelShown ? panelShownFld.getInt(param.thisObject) : 0;
+                        int panelShown = hasPanelShown ? readIntLikeField(panelShownFld, param.thisObject) : 0;
 
                         ACTIVE_CHAT_PANEL.set(new ChatForwardPanelSnapshot(
                                 param.thisObject, previewParams, topVis, hasTopVis, panelShown, hasPanelShown));
@@ -233,6 +233,17 @@ public class ForwardAsCopyHelper {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static int readIntLikeField(Field field, Object target) throws IllegalAccessException {
+        field.setAccessible(true);
+        Class<?> type = field.getType();
+        if (type == byte.class) {
+            return field.getByte(target);
+        } else if (type == short.class) {
+            return field.getShort(target);
+        }
+        return field.getInt(target);
     }
 
     private static final class ChatForwardPanelSnapshot {
@@ -289,7 +300,15 @@ public class ForwardAsCopyHelper {
             String fieldName = Obfuscate.getFieldName("ChatActivity", logicalFieldName);
             Field f = ReflectHelper.findFieldIfExists(chatActivity.getClass(), fieldName);
             if (f != null) {
-                f.setInt(chatActivity, value);
+                f.setAccessible(true);
+                Class<?> type = f.getType();
+                if (type == byte.class) {
+                    f.setByte(chatActivity, (byte) value);
+                } else if (type == short.class) {
+                    f.setShort(chatActivity, (short) value);
+                } else {
+                    f.setInt(chatActivity, value);
+                }
             }
         }
 

@@ -268,7 +268,11 @@ final class CoreMappingResolver {
                         && (pass == 0
                                 ? m.paramDescs[0].startsWith("Lorg/telegram/messenger/")
                                 : (m.paramDescs[0].startsWith("L") && !m.paramDescs[0].startsWith("Ljava/") && !m.paramDescs[0].startsWith("Landroid/")))
-                        && m.paramDescs[1].startsWith("Lorg/telegram/ui/")
+                        && (pass == 0
+                                ? m.paramDescs[1].startsWith("Lorg/telegram/ui/")
+                                : (baseFragmentDesc != null
+                                        ? scanner.isSubclassOf(m.paramDescs[1], baseFragmentDesc)
+                                        : (m.paramDescs[1].startsWith("L") && !m.paramDescs[1].startsWith("Ljava/") && !m.paramDescs[1].startsWith("Landroid/"))))
                         && m.paramDescs[5].startsWith("L")
                         && !m.paramDescs[5].startsWith("Ljava/")
                         && !m.paramDescs[5].startsWith("Landroid/")) {
@@ -323,13 +327,16 @@ final class CoreMappingResolver {
             }
         }
 
-        // PhotoViewer#setIsAboutToSwitchToIndex: larger (I, Z, Z, Z) -> V
+        // PhotoViewer#setIsAboutToSwitchToIndex: larger (I, Z, Z, Z) -> V or R8-reordered (Z, Z, Z, I) -> V
         DexScanner.MethodInfo bestSwitchIdx = null;
         DexScanner.MethodInfo smallSwitchIdx = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(photoViewerDesc)) {
-            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 4
-                    && "I".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])
-                    && "Z".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3])) {
+            boolean matchesSig = !m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 4
+                    && (("I".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])
+                            && "Z".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3]))
+                        || ("Z".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])
+                            && "Z".equals(m.paramDescs[2]) && "I".equals(m.paramDescs[3])));
+            if (matchesSig) {
                 if (bestSwitchIdx == null || m.getInsnsSize() > bestSwitchIdx.getInsnsSize()) {
                     bestSwitchIdx = m;
                 }
@@ -342,7 +349,7 @@ final class CoreMappingResolver {
             ctx.addMethod("PhotoViewer", "setIsAboutToSwitchToIndex", bestSwitchIdx.name);
             if (smallSwitchIdx != null && !smallSwitchIdx.name.equals(bestSwitchIdx.name)) {
                 Set<String> smallSubItems = new HashSet<>();
-                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(photoViewerDesc, smallSwitchIdx.name, new String[]{"I", "Z", "Z", "Z"}, photoViewerDesc)) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(photoViewerDesc, smallSwitchIdx.name, smallSwitchIdx.paramDescs, photoViewerDesc)) {
                     if (rf.typeDesc.startsWith("Lorg/telegram/ui/ActionBar/")
                             || (rf.typeDesc.startsWith("L") && !rf.typeDesc.startsWith("Ljava/")
                             && !rf.typeDesc.startsWith("Landroid/") && !rf.typeDesc.startsWith("["))) {
@@ -353,7 +360,7 @@ final class CoreMappingResolver {
                     }
                 }
                 String galleryField = null;
-                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(photoViewerDesc, bestSwitchIdx.name, new String[]{"I", "Z", "Z", "Z"}, photoViewerDesc)) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(photoViewerDesc, bestSwitchIdx.name, bestSwitchIdx.paramDescs, photoViewerDesc)) {
                     if (smallSubItems.contains(rf.name)) {
                         galleryField = rf.name;
                         break;
@@ -512,6 +519,9 @@ final class CoreMappingResolver {
             if (chatSwipeBack != null) ctx.addMethod("ChatActivity", "isSwipeBackEnabled", chatSwipeBack);
 
             String scrollToMsg = scanner.findSingleMethod(chatActDesc, false, "V", "I", "I", "Z", "I", "Z", "I");
+            if (scrollToMsg == null) {
+                scrollToMsg = scanner.findSingleMethod(chatActDesc, false, "V", "I", "I", "I", "I", "Z", "Z");
+            }
             if (scrollToMsg != null) {
                 ctx.addMethod("ChatActivity", "scrollToMessageId", scrollToMsg);
             }
@@ -1306,6 +1316,25 @@ final class CoreMappingResolver {
             if (curLocaleField == null) {
                 curLocaleField = scanner.findSingleField(localeCtrlDesc, false, "Ljava/util/Locale;");
             }
+            if (curLocaleField == null) {
+                Map<String, Integer> localeReads = new HashMap<>();
+                for (DexScanner.MethodInfo m : scanner.getMethods(localeCtrlDesc)) {
+                    if (m.isStatic || m.codeOff == 0) continue;
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            localeCtrlDesc, m.name, m.paramDescs, localeCtrlDesc)) {
+                        if ("Ljava/util/Locale;".equals(rf.typeDesc)) {
+                            localeReads.put(rf.name, localeReads.getOrDefault(rf.name, 0) + 1);
+                        }
+                    }
+                }
+                int bestReads = 0;
+                for (Map.Entry<String, Integer> e : localeReads.entrySet()) {
+                    if (e.getValue() > bestReads) {
+                        bestReads = e.getValue();
+                        curLocaleField = e.getKey();
+                    }
+                }
+            }
             ctx.addField("LocaleController", "currentLocale", curLocaleField);
             String fmtShort = scanner.findSingleMethod(localeCtrlDesc, true, "Ljava/lang/String;", "I", "[I");
             if (fmtShort == null) {
@@ -1613,13 +1642,14 @@ final class CoreMappingResolver {
                     List<DexScanner.FieldInfo> writes = scanner.getWrittenFieldsInMethod(fileLoadOpDesc, m.name, new String[0], fileLoadOpDesc);
                     int intWrites = 0;
                     for (DexScanner.FieldInfo wf : writes) {
-                        if ("I".equals(wf.typeDesc)) intWrites++;
+                        if ("I".equals(wf.typeDesc) || "B".equals(wf.typeDesc) || "S".equals(wf.typeDesc)) intWrites++;
                     }
                     if (intWrites >= 4) {
                         ctx.addMethod("FileLoadOperation", "updateParams", m.name);
                         List<String> uniqInts = new ArrayList<>();
                         for (DexScanner.FieldInfo wf : writes) {
-                            if ("I".equals(wf.typeDesc) && !uniqInts.contains(wf.name)) {
+                            if (("I".equals(wf.typeDesc) || "B".equals(wf.typeDesc) || "S".equals(wf.typeDesc))
+                                    && !uniqInts.contains(wf.name)) {
                                 uniqInts.add(wf.name);
                             }
                         }

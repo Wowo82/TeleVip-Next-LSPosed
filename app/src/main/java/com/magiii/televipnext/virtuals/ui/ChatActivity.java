@@ -8,6 +8,8 @@ import com.magiii.televipnext.virtuals.messenger.MessageObject;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.reflect.Method;
+
 public class ChatActivity {
 
     final Object chatActivity;
@@ -28,7 +30,21 @@ public class ChatActivity {
     }
 
     public void scrollToMessageId(int id, int fromMessageId, boolean select, int loadIndex, boolean forceScroll, int forcePinnedMessageId){
-        ReflectHelper.callMethod(chatActivity, Obfuscate.getMethodName("ChatActivity", "scrollToMessageId"), id, fromMessageId, select, loadIndex, forceScroll, forcePinnedMessageId);
+        String mName = Obfuscate.getMethodName("ChatActivity", "scrollToMessageId");
+        Class<?> cls = chatActivity.getClass();
+        Method m = ReflectHelper.findMethodExactIfExists(
+                cls, mName, int.class, int.class, boolean.class, int.class, boolean.class, int.class);
+        if (m != null) {
+            ReflectHelper.callMethod(chatActivity, mName, id, fromMessageId, select, loadIndex, forceScroll, forcePinnedMessageId);
+            return;
+        }
+        m = ReflectHelper.findMethodExactIfExists(
+                cls, mName, int.class, int.class, int.class, int.class, boolean.class, boolean.class);
+        if (m != null) {
+            ReflectHelper.callMethod(chatActivity, mName, id, fromMessageId, loadIndex, forcePinnedMessageId, select, forceScroll);
+            return;
+        }
+        ReflectHelper.callMethod(chatActivity, mName, id, fromMessageId, select, loadIndex, forceScroll, forcePinnedMessageId);
     }
 
 }
