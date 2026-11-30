@@ -18,7 +18,7 @@ A dual-API Xposed module (native **libxposed API 101–102** with **Legacy API 9
 - **Mark Read After Send**
 - **Hide "Typing..." Indicator**
 - **Hide Story View Status**
-- **Hide Phone Number** in drawer & profile UI
+- **Hide Phone Number** (`Off` / `Hide` / `Spoiler`) in Settings & Profile UI
 - **Hide Online Status** (offline visibility)
 
 ### 💬 Messages

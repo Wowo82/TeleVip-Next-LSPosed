@@ -32,6 +32,7 @@ import com.magiii.televipnext.Configs.ConfigItem;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.NativeFeatureTarget;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.hooks.HMethod;
@@ -981,6 +982,7 @@ public class SettingsActivity {
         boolean isCalendar = Keys.Calendar.equals(key);
         boolean isDownloadSpeed = Keys.DownloadSpeed.equals(key);
         boolean isAlwaysShowProxy = Keys.AlwaysShowProxy.equals(key);
+        boolean isHidePhone = Keys.HidePhone.equals(key);
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
@@ -1032,7 +1034,7 @@ public class SettingsActivity {
             attachNativeHintChip(textCol, null, item.getKey(), item.getNativeTarget(), p);
         }
 
-        boolean hasRightPill = isCalendar || isDownloadSpeed || isAlwaysShowProxy;
+        boolean hasRightPill = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (hasRightPill) {
@@ -1050,6 +1052,8 @@ public class SettingsActivity {
                 valTv.setText(getCalendarLabel(item.getIntValue()));
             } else if (isDownloadSpeed) {
                 valTv.setText(getDownloadSpeedLabel(item.getIntValue()));
+            } else if (isHidePhone) {
+                valTv.setText(getHidePhoneLabel(item.getIntValue()));
             } else {
                 valTv.setText(getProxyDisplayLabel(item.getIntValue()));
             }
@@ -1078,6 +1082,12 @@ public class SettingsActivity {
                             Translator.get(Keys.SpeedOff),
                             Translator.get(Keys.SpeedFast),
                             Translator.get(Keys.SpeedUltra)
+                    }, item, valTv);
+                } else if (isHidePhone) {
+                    showOptionPicker(Translator.get(Keys.HidePhone), new String[]{
+                            Translator.get(Keys.HidePhoneOff),
+                            Translator.get(Keys.HidePhoneHide),
+                            Translator.get(Keys.HidePhoneSpoiler)
                     }, item, valTv);
                 } else {
                     showOptionPicker(Translator.get(Keys.AlwaysShowProxy), new String[]{
@@ -1146,7 +1156,9 @@ public class SettingsActivity {
     private void showOptionPicker(String title, String[] options, ConfigItem item, TextView valTv) {
         int current = item.getIntValue();
         if (current < 0 || current >= options.length) current = 0;
+        final int initialSelection = current;
         GlassDialog.showSingleChoice(context, title, options, current, which -> {
+            if (which == initialSelection) return;
             item.setIntValue(which);
             item.run();
             valTv.setText(options[which]);
@@ -1608,6 +1620,12 @@ public class SettingsActivity {
         if (mode == 1) return Translator.get(Keys.SpeedFast);
         if (mode == 2) return Translator.get(Keys.SpeedUltra);
         return Translator.get(Keys.SpeedOff);
+    }
+
+    private String getHidePhoneLabel(int mode) {
+        if (mode == HidePhone.MODE_HIDE) return Translator.get(Keys.HidePhoneHide);
+        if (mode == HidePhone.MODE_SPOILER) return Translator.get(Keys.HidePhoneSpoiler);
+        return Translator.get(Keys.HidePhoneOff);
     }
 
     private String getProxyDisplayLabel(int mode) {

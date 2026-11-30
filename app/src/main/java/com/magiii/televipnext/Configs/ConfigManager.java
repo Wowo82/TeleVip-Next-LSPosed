@@ -169,7 +169,12 @@ public class ConfigManager {
         hideStoryView = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideStoryView, ConfigPreferences.getBoolean(Keys.HideStoryView), GhostMode::init));
         items.add(hideStoryView);
 
-        hidePhone = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePhone, true, ConfigPreferences.getBoolean(Keys.HidePhone), HidePhone::init));
+        if (!isNativeKey(Keys.HidePhone)
+                && !ConfigPreferences.contains(Keys.HidePhone + "Int")
+                && ConfigPreferences.getBoolean(Keys.HidePhone)) {
+            ConfigPreferences.putInt(Keys.HidePhone + "Int", HidePhone.MODE_HIDE);
+        }
+        hidePhone = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.HidePhone, false, HidePhone::init));
         items.add(hidePhone);
 
         hideOnline = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideOnline, true, ConfigPreferences.getBoolean(Keys.HideOnline), GhostMode::init));
@@ -517,6 +522,7 @@ public class ConfigManager {
 
     private static void syncToggleableFeatures() {
         try {
+            boolean hidePhoneInited = false;
             for (ConfigItem item : items) {
                 if (item == null || item.isNativeBuiltIn()) continue;
                 if (item.getType() == ConfigItem.EXPANDABLE_SWITCH) {
@@ -533,6 +539,9 @@ public class ConfigManager {
                 if (item.getType() != ConfigItem.SWITCH && item.getIntValue() == 0) continue;
                 if (item.isEnable() || (item.getType() == ConfigItem.TEXT && item.getIntValue() > 0)) {
                     item.run();
+                    if (item == hidePhone) {
+                        hidePhoneInited = true;
+                    }
                 }
             }
 
@@ -541,6 +550,10 @@ public class ConfigManager {
             }
             if (alwaysShowDownloads != null && !alwaysShowDownloads.isNativeBuiltIn()) {
                 AlwaysShowDownloads.init();
+            }
+            // Register HidePhone hooks unconditionally (no-op in MODE_OFF) so Experimental mode toggles work without restart.
+            if (hidePhone != null && !hidePhoneInited) {
+                HidePhone.init();
             }
             if (liquidGlass != null && !liquidGlass.isNativeBuiltIn() && LiquidGlass.isSupported()) {
                 LiquidGlass.init();
@@ -567,6 +580,17 @@ public class ConfigManager {
         }
     }
 
+    public static void refreshLiveUiForKey(String key) {
+        if (key == null) return;
+        try {
+            if (Keys.HidePhone.equals(key)) {
+                HidePhone.refreshAll();
+            }
+        } catch (Throwable e) {
+            Logger.e(e);
+        }
+    }
+
     private static void refreshLiveUiFeatures() {
         try {
             if (alwaysShowProxy != null && alwaysShowProxy.hasNativeEquivalent()) {
@@ -583,6 +607,9 @@ public class ConfigManager {
             }
             if (liquidGlass != null && liquidGlass.hasNativeEquivalent() && LiquidGlass.isSupported()) {
                 LiquidGlass.refreshAll();
+            }
+            if (hidePhone != null && hidePhone.hasNativeEquivalent()) {
+                HidePhone.refreshAll();
             }
         } catch (Throwable e) {
             Logger.e(e);

@@ -455,6 +455,30 @@ final class ProfileMappingResolver {
         if (mIsEnabled != null) ctx.addMethod("ProfileActivity$ListAdapter", "isEnabled", mIsEnabled);
         if (bindCandidate != null) ctx.addMethod("ProfileActivity$ListAdapter", "onBindViewHolder", bindCandidate.name);
 
+        String phoneRowField = null;
+        if (rowFieldSet.contains("phoneRow")) {
+            phoneRowField = "phoneRow";
+        } else if (bindCandidate != null) {
+            Map<String, String> syntheticRowGetters = new HashMap<>();
+            for (DexScanner.MethodInfo pm : scanner.getMethods(profileDesc)) {
+                if (pm.isStatic && "I".equals(pm.returnDesc) && pm.paramDescs.length == 1
+                        && profileDesc.equals(pm.paramDescs[0]) && pm.getInsnsSize() <= 6) {
+                    List<DexScanner.FieldInfo> rf = scanner.getReadInstanceFieldsInMethod(
+                            profileDesc, pm.name, pm.paramDescs, profileDesc);
+                    if (rf.size() == 1 && "I".equals(rf.get(0).typeDesc)
+                            && rowFieldSet.contains(rf.get(0).name)) {
+                        syntheticRowGetters.put(pm.name, rf.get(0).name);
+                    }
+                }
+            }
+            phoneRowField = scanner.findReadRowFieldBeforeString(
+                    laDesc, bindCandidate.name, bindCandidate.paramDescs,
+                    profileDesc, rowFieldSet, syntheticRowGetters, "888\\d{8}");
+        }
+        if (phoneRowField != null) {
+            ctx.addField("ProfileActivity", "phoneRow", phoneRowField);
+        }
+
         if (tdcDesc != null && tdcSetTV != null) {
             ctx.addClass(ClassNames.TEXT_DETAIL_CELL, tdcDesc);
             ctx.addMethod("TextDetailCell", "setTextAndValue", tdcSetTV);

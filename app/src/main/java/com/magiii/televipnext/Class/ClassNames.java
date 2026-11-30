@@ -53,6 +53,10 @@ public class ClassNames {
     public static final String ACTION_BAR_MENU_ON_ITEM_CLICK = "org.telegram.ui.ActionBar.ActionBar$ActionBarMenuOnItemClick";
     public static final String UITEM = "org.telegram.ui.Components.UItem";
     public static final String SETTINGS_ACTIVITY_SETTING_CELL = "org.telegram.ui.SettingsActivity$SettingCell";
+    public static final String SETTINGS_ACTIVITY = "org.telegram.ui.SettingsActivity";
+    public static final String SPOILERS_TEXT_VIEW = "org.telegram.ui.Components.spoilers.SpoilersTextView";
+    public static final String TEXT_STYLE_SPAN = "org.telegram.ui.Components.TextStyleSpan";
+    public static final String TEXT_STYLE_RUN = "org.telegram.ui.Components.TextStyleSpan$TextStyleRun";
     public static final String UNIVERSAL_ADAPTER = "org.telegram.ui.Components.UniversalAdapter";
     public static final String NATIVE_BYTE_BUFFER = "org.telegram.tgnet.NativeByteBuffer";
     public static final String TL_MESSAGES_READ_ENCRYPTED_HISTORY = "org.telegram.tgnet.TLRPC$TL_messages_readEncryptedHistory";

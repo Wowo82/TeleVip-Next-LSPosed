@@ -9,6 +9,7 @@ import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -58,13 +59,13 @@ public class DexScanner {
         }
 
         public int getInsnsSize() {
-            if (codeOff == 0) return 0;
-            return dex.buf.getInt(codeOff + 12);
+            return validInsnsSize(dex, codeOff);
         }
 
         public boolean readsFieldNamed(String fieldName) {
-            if (codeOff == 0 || fieldName == null) return false;
-            int insnsSize = dex.buf.getInt(codeOff + 12);
+            if (fieldName == null) return false;
+            int insnsSize = validInsnsSize(dex, codeOff);
+            if (insnsSize == 0) return false;
             int insnsOff = codeOff + 16;
             int k = 0;
             while (k < insnsSize) {
@@ -82,8 +83,9 @@ public class DexScanner {
         }
 
         public boolean checksInstanceOf(String typeDesc) {
-            if (codeOff == 0 || typeDesc == null) return false;
-            int insnsSize = dex.buf.getInt(codeOff + 12);
+            if (typeDesc == null) return false;
+            int insnsSize = validInsnsSize(dex, codeOff);
+            if (insnsSize == 0) return false;
             int insnsOff = codeOff + 16;
             int k = 0;
             while (k < insnsSize) {
@@ -98,8 +100,8 @@ public class DexScanner {
         }
 
         public boolean containsConstInt(int target) {
-            if (codeOff == 0) return false;
-            int insnsSize = dex.buf.getInt(codeOff + 12);
+            int insnsSize = validInsnsSize(dex, codeOff);
+            if (insnsSize == 0) return false;
             int insnsOff = codeOff + 16;
             int k = 0;
             while (k < insnsSize) {
@@ -122,8 +124,8 @@ public class DexScanner {
         }
 
         public Integer getFirstConstInt() {
-            if (codeOff == 0) return null;
-            int insnsSize = dex.buf.getInt(codeOff + 12);
+            int insnsSize = validInsnsSize(dex, codeOff);
+            if (insnsSize == 0) return null;
             int insnsOff = codeOff + 16;
             int k = 0;
             while (k < insnsSize) {
@@ -251,18 +253,15 @@ public class DexScanner {
         }
 
         boolean methodUsesString(int codeOff, int strIdx) {
-            if (codeOff == 0 || strIdx < 0) return false;
-            int insnsSize = buf.getInt(codeOff + 12);
+            if (strIdx < 0) return false;
+            int insnsSize = validInsnsSize(this, codeOff);
+            if (insnsSize == 0) return false;
             int insnsOff = codeOff + 16;
             int i = 0;
             while (i < insnsSize) {
                 int op = buf.getShort(insnsOff + i * 2) & 0xFF;
-                if (op == 0x1a && i + 1 < insnsSize) {
-                    int idx = buf.getShort(insnsOff + (i + 1) * 2) & 0xFFFF;
-                    if (idx == strIdx) return true;
-                } else if (op == 0x1b && i + 2 < insnsSize) {
-                    int idx = buf.getInt(insnsOff + (i + 1) * 2);
-                    if (idx == strIdx) return true;
+                if (readConstStringIdx(this, insnsOff, i, insnsSize, op) == strIdx) {
+                    return true;
                 }
                 i += insnWidth(buf, insnsOff, i, insnsSize);
             }
@@ -287,22 +286,14 @@ public class DexScanner {
                 readUleb128(data, pos);
                 readUleb128(data, pos);
                 int codeOff = readUleb128(data, pos);
-                if (codeOff != 0) {
-                    int insnsSize = buf.getInt(codeOff + 12);
+                int insnsSize = validInsnsSize(this, codeOff);
+                if (insnsSize > 0) {
                     int insnsOff = codeOff + 16;
                     int k = 0;
                     while (k < insnsSize) {
                         int op = buf.getShort(insnsOff + k * 2) & 0xFF;
-                        if (op == 0x1a && k + 1 < insnsSize) {
-                            int idx = buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
-                            for (int s = 0; s < strIndices.length; s++) {
-                                if (!found[s] && idx == strIndices[s]) {
-                                    found[s] = true;
-                                    if (--remaining == 0) return true;
-                                }
-                            }
-                        } else if (op == 0x1b && k + 2 < insnsSize) {
-                            int idx = buf.getInt(insnsOff + (k + 1) * 2);
+                        int idx = readConstStringIdx(this, insnsOff, k, insnsSize, op);
+                        if (idx >= 0) {
                             for (int s = 0; s < strIndices.length; s++) {
                                 if (!found[s] && idx == strIndices[s]) {
                                     found[s] = true;
@@ -539,7 +530,7 @@ public class DexScanner {
             if (!m.name.equals(methodName) || m.codeOff == 0) continue;
             if (paramDescs != null && !java.util.Arrays.equals(m.paramDescs, paramDescs)) continue;
             DexPart part = m.dex;
-            int insnsSize = part.buf.getInt(m.codeOff + 12);
+            int insnsSize = validInsnsSize(part, m.codeOff);
             int insnsOff = m.codeOff + 16;
             int k = 0;
             while (k < insnsSize) {
@@ -568,7 +559,7 @@ public class DexScanner {
         MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
         if (m == null) return out;
         DexPart part = m.dex;
-        int insnsSize = part.buf.getInt(m.codeOff + 12);
+        int insnsSize = validInsnsSize(part, m.codeOff);
         int insnsOff = m.codeOff + 16;
         int k = 0;
         while (k < insnsSize) {
@@ -595,7 +586,7 @@ public class DexScanner {
         MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
         if (m == null) return out;
         DexPart part = m.dex;
-        int insnsSize = part.buf.getInt(m.codeOff + 12);
+        int insnsSize = validInsnsSize(part, m.codeOff);
         int insnsOff = m.codeOff + 16;
         int k = 0;
         while (k < insnsSize) {
@@ -626,7 +617,7 @@ public class DexScanner {
             if (!m.name.equals(methodName) || m.codeOff == 0) continue;
             if (paramDescs != null && !java.util.Arrays.equals(m.paramDescs, paramDescs)) continue;
             DexPart part = m.dex;
-            int insnsSize = part.buf.getInt(m.codeOff + 12);
+            int insnsSize = validInsnsSize(part, m.codeOff);
             int insnsOff = m.codeOff + 16;
             int k = 0;
             while (k < insnsSize) {
@@ -656,7 +647,7 @@ public class DexScanner {
             if (!m.name.equals(methodName) || m.codeOff == 0) continue;
             if (paramDescs != null && !java.util.Arrays.equals(m.paramDescs, paramDescs)) continue;
             DexPart part = m.dex;
-            int insnsSize = part.buf.getInt(m.codeOff + 12);
+            int insnsSize = validInsnsSize(part, m.codeOff);
             int insnsOff = m.codeOff + 16;
             int k = 0;
             while (k < insnsSize) {
@@ -714,7 +705,7 @@ public class DexScanner {
         MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
         if (m == null) return out;
         DexPart part = m.dex;
-        int insnsSize = part.buf.getInt(m.codeOff + 12);
+        int insnsSize = validInsnsSize(part, m.codeOff);
         int insnsOff = m.codeOff + 16;
         int k = 0;
         while (k < insnsSize) {
@@ -741,7 +732,7 @@ public class DexScanner {
         MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
         if (m == null) return false;
         DexPart part = m.dex;
-        int insnsSize = part.buf.getInt(m.codeOff + 12);
+        int insnsSize = validInsnsSize(part, m.codeOff);
         int insnsOff = m.codeOff + 16;
         int k = 0;
         while (k < insnsSize) {
@@ -761,7 +752,7 @@ public class DexScanner {
         MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
         if (m == null) return null;
         DexPart part = m.dex;
-        int insnsSize = part.buf.getInt(m.codeOff + 12);
+        int insnsSize = validInsnsSize(part, m.codeOff);
         int insnsOff = m.codeOff + 16;
         String lastField = null;
         int k = 0;
@@ -804,7 +795,7 @@ public class DexScanner {
         DexPart part = m.dex;
         int strIdx = part.findStringIndex(targetString);
         if (strIdx < 0) return null;
-        int insnsSize = part.buf.getInt(m.codeOff + 12);
+        int insnsSize = validInsnsSize(part, m.codeOff);
         int insnsOff = m.codeOff + 16;
         String lastField = null;
         int k = 0;
@@ -821,18 +812,95 @@ public class DexScanner {
                         lastField = part.getString(nIdx);
                     }
                 }
-            } else if (op == 0x1a && k + 1 < insnsSize) {
-                if ((part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF) == strIdx) {
-                    return lastField;
+            } else if (readConstStringIdx(part, insnsOff, k, insnsSize, op) == strIdx) {
+                return lastField;
+            }
+            k += insnWidth(part.buf, insnsOff, k, insnsSize);
+        }
+        return null;
+    }
+
+    /**
+     * Scans a method for the last read int field (or synthetic static int getter) on ownerDesc
+     * present in allowedFieldNames immediately preceding a load of targetString.
+     */
+    public String findReadRowFieldBeforeString(
+            String classDesc, String methodName, String[] paramDescs,
+            String ownerDesc, Set<String> allowedFieldNames,
+            Map<String, String> syntheticGetters, String targetString) {
+        MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
+        if (m == null || ownerDesc == null || allowedFieldNames == null || targetString == null) {
+            return null;
+        }
+        DexPart part = m.dex;
+        int strIdx = part.findStringIndex(targetString);
+        if (strIdx < 0) return null;
+        int insnsSize = validInsnsSize(part, m.codeOff);
+        int insnsOff = m.codeOff + 16;
+        String lastField = null;
+        int k = 0;
+        while (k < insnsSize) {
+            int op = part.buf.getShort(insnsOff + k * 2) & 0xFF;
+            if ((op >= 0x52 && op <= 0x58) && k + 1 < insnsSize) {
+                int fIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                if (fIdx < part.fieldSz) {
+                    int cIdx = part.buf.getShort(part.fieldOff + fIdx * 8) & 0xFFFF;
+                    int tIdx = part.buf.getShort(part.fieldOff + fIdx * 8 + 2) & 0xFFFF;
+                    int nIdx = part.buf.getInt(part.fieldOff + fIdx * 8 + 4);
+                    if (ownerDesc.equals(part.getType(cIdx)) && "I".equals(part.getType(tIdx))) {
+                        String fn = part.getString(nIdx);
+                        if (allowedFieldNames.contains(fn)) {
+                            lastField = fn;
+                        }
+                    }
                 }
-            } else if (op == 0x1b && k + 2 < insnsSize) {
-                if (part.buf.getInt(insnsOff + (k + 1) * 2) == strIdx) {
+            } else if ((op == 0x71 || op == 0x77) && k + 1 < insnsSize
+                    && syntheticGetters != null && !syntheticGetters.isEmpty()) {
+                int mIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                if (mIdx < part.methSz) {
+                    int cIdx = part.buf.getShort(part.methOff + mIdx * 8) & 0xFFFF;
+                    int pIdx = part.buf.getShort(part.methOff + mIdx * 8 + 2) & 0xFFFF;
+                    int nIdx = part.buf.getInt(part.methOff + mIdx * 8 + 4);
+                    if (ownerDesc.equals(part.getType(cIdx))
+                            && pIdx < part.protoSz
+                            && "I".equals(part.getProtoReturn(pIdx))) {
+                        String[] params = part.getProtoParams(pIdx);
+                        if (params.length == 1 && ownerDesc.equals(params[0])) {
+                            String mapped = syntheticGetters.get(part.getString(nIdx));
+                            if (mapped != null) {
+                                lastField = mapped;
+                            }
+                        }
+                    }
+                }
+            } else {
+                int sIdx = readConstStringIdx(part, insnsOff, k, insnsSize, op);
+                if (sIdx == strIdx) {
                     return lastField;
                 }
             }
             k += insnWidth(part.buf, insnsOff, k, insnsSize);
         }
         return null;
+    }
+
+    private static int validInsnsSize(DexPart part, int codeOff) {
+        if (part == null || codeOff <= 0 || codeOff + 16 > part.data.length) return 0;
+        int insnsSize = part.buf.getInt(codeOff + 12);
+        if (insnsSize <= 0) return 0;
+        long endByte = (long) codeOff + 16L + (long) insnsSize * 2L;
+        if (endByte > part.data.length) return 0;
+        return insnsSize;
+    }
+
+    private static int readConstStringIdx(
+            DexPart part, int insnsOff, int k, int insnsSize, int op) {
+        if ((op == 0x1a || op == 0x1b) && k + 1 < insnsSize) {
+            return (op == 0x1a)
+                    ? (part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF)
+                    : (k + 2 < insnsSize ? part.buf.getInt(insnsOff + (k + 1) * 2) : -1);
+        }
+        return -1;
     }
 
     private static final int[] OPCODE_WIDTH = new int[]{
@@ -879,9 +947,10 @@ public class DexScanner {
             int size = buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
             return Math.max(1, 2 + size * 4);
         } else if (unit == 0x0300 && k + 3 < insnsSize) {
-            int elemWidth = buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
-            int size = buf.getInt(insnsOff + (k + 2) * 2);
-            return Math.max(1, 4 + (size * elemWidth + 1) / 2);
+            long elemWidth = buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFFL;
+            long size = buf.getInt(insnsOff + (k + 2) * 2) & 0xFFFFFFFFL;
+            long units = 4L + (size * elemWidth + 1L) / 2L;
+            return (units <= 0 || units > insnsSize - k) ? (insnsSize - k) : (int) units;
         }
         return OPCODE_WIDTH[unit & 0xFF];
     }

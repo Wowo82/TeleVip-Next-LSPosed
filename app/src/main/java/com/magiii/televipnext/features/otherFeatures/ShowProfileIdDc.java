@@ -1199,6 +1199,20 @@ public class ShowProfileIdDc {
     }
 
     /**
+     * Adjusts the injected ID/DC row position when another feature (such as HidePhone)
+     * removes a row before it in ProfileActivity#updateRowsIds.
+     */
+    public static void onRowRemoved(Object profileObj, int removedPos) {
+        if (profileObj == null || removedPos < 0) return;
+        synchronized (ID_DC_ROWS) {
+            Integer idRow = ID_DC_ROWS.get(profileObj);
+            if (idRow != null && idRow > removedPos) {
+                ID_DC_ROWS.put(profileObj, idRow - 1);
+            }
+        }
+    }
+
+    /**
      * Self-contained 24dp vector-style calendar drawable (no R$drawable dependency on R8 builds).
      */
     private static final class CalendarIconDrawable extends Drawable {

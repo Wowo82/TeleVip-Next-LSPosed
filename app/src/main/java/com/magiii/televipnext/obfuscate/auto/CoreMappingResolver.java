@@ -1844,8 +1844,9 @@ final class CoreMappingResolver {
         }
         TgnetMappingResolver.resolveSponsoredMessagesMethod(ctx, scanner, msgCtrlDesc, sponsoredReqDescHint);
 
-        // 10. RecyclerView / LinearLayoutManager & R8-obfuscated client native settings
+        // 10. RecyclerView / LinearLayoutManager, HidePhone targets & R8-obfuscated client native settings
         UiMappingResolver.resolveRecyclerView(ctx, scanner);
+        UiMappingResolver.resolveHidePhoneTargets(ctx, scanner);
         ClientNativeSettingsResolver.resolveClientNativeSettings(ctx, scanner, baseFragmentDesc);
 
     }
