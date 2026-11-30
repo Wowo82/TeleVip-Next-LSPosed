@@ -23,7 +23,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.magiii.televipnext.Audio;
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Clients.ClientManager;
@@ -46,7 +45,6 @@ import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.controller.SettingsController;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.updater.UpdateManager;
-import com.magiii.televipnext.utils.DialogUtils;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.ActionBar.Theme;
 import com.magiii.televipnext.virtuals.messenger.browser.Browser;
@@ -606,10 +604,6 @@ public class SettingsActivity {
             } else {
                 applyChange.run();
             }
-        });
-        row.setOnLongClickListener(v -> {
-            playAudio(context);
-            return true;
         });
 
         wrapper.addView(row);
@@ -1498,15 +1492,6 @@ public class SettingsActivity {
         return desc;
     }
 
-    private static void playAudio(Context context) {
-        if (Audio.playing) {
-            Audio.stop();
-        } else {
-            Audio.start();
-            DialogUtils.showQuranAlert(context);
-        }
-    }
-
     private Drawable createSectionBadge(String headerKey) {
         int r = dp(8);
         if (Keys.GhostModeSettings.equals(headerKey)) {
@@ -1853,7 +1838,6 @@ public class SettingsActivity {
     }
 
     public static void init(SettingsController settingsController) {
-        Audio.init();
         try {
             HMethod.hookMethod(android.app.Activity.class, "onBackPressed", new BaseMethodHook() {
                 @Override
