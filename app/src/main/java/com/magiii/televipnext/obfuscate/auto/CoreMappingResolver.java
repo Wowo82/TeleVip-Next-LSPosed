@@ -564,6 +564,43 @@ final class CoreMappingResolver {
                     }
                 }
                 ctx.addMethod("ChatActivity", "fillMessageMenu", fillMenuName);
+                String getMsgTypeName = scanner.findMethodByString(chatActDesc, "attheme", false, "I", msgObjDesc);
+                if (getMsgTypeName == null) {
+                    getMsgTypeName = scanner.findMethodByString(chatActDesc, "/xml", false, "I", msgObjDesc);
+                }
+                if (getMsgTypeName == null && fillMenuName != null && fillMenuParams != null) {
+                    String resolvedIsVoice = ctx.methodMap.get("MessageObject#isVoice");
+                    String firstIntCandidate = null;
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                            chatActDesc, fillMenuName, fillMenuParams, chatActDesc)) {
+                        if ("I".equals(mr.returnDesc) && mr.paramDescs.length == 1
+                                && msgObjDesc.equals(mr.paramDescs[0])) {
+                            if (firstIntCandidate == null) {
+                                firstIntCandidate = mr.name;
+                            }
+                            if (resolvedIsVoice != null) {
+                                boolean callsIsVoice = false;
+                                for (DexScanner.MethodRef inner : scanner.getCalledMethodsInMethod(
+                                        chatActDesc, mr.name, new String[]{msgObjDesc}, msgObjDesc)) {
+                                    if (resolvedIsVoice.equals(inner.name)) {
+                                        callsIsVoice = true;
+                                        break;
+                                    }
+                                }
+                                if (callsIsVoice) {
+                                    getMsgTypeName = mr.name;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (getMsgTypeName == null) {
+                        getMsgTypeName = firstIntCandidate;
+                    }
+                }
+                if (getMsgTypeName != null) {
+                    ctx.addMethod("ChatActivity", "getMessageType", getMsgTypeName);
+                }
                 boolean ttlObf = !MappingContext.hasFieldNamed(scanner, DexScanner.javaToDesc(ClassNames.MESSAGE), "ttl");
                 for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
                     if (!m.isStatic && !"V".equals(m.returnDesc)) {
@@ -1890,17 +1927,44 @@ final class CoreMappingResolver {
 
         DexScanner.MethodInfo musicDoc = null;
         DexScanner.MethodInfo voiceDoc = null;
+        // Pass 1: match "audio/flac" (specific to isMusicDocument; avoid 16-insn isVoiceWebDocument using "audio/ogg")
         for (DexScanner.MethodInfo m : methods) {
             if (!m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 1) {
                 continue;
             }
-            if (!docDesc.equals(m.paramDescs[0])
-                    && (m.paramDescs[0].length() <= 2 || msgDesc.equals(m.paramDescs[0]) || scanner.getFields(m.paramDescs[0]).size() < 8)) {
+            String param = m.paramDescs[0];
+            if (!docDesc.equals(param)
+                    && (param.length() <= 2 || !param.startsWith("L")
+                    || param.startsWith("Ljava/") || param.startsWith("Landroid/")
+                    || msgDesc.equals(param) || scanner.getFields(param).size() < 8)) {
                 continue;
             }
-            if (m.usesString("audio/flac") || m.usesString("audio/ogg")) {
-                if (musicDoc == null || m.getInsnsSize() < musicDoc.getInsnsSize()) {
+            if (m.usesString("audio/flac")) {
+                if (musicDoc == null
+                        || (docDesc.equals(param) && !docDesc.equals(musicDoc.paramDescs[0]))
+                        || (docDesc.equals(param) == docDesc.equals(musicDoc.paramDescs[0])
+                        && m.getInsnsSize() < musicDoc.getInsnsSize())) {
                     musicDoc = m;
+                }
+            }
+        }
+        // Pass 2: fallback to "audio/ogg" with size >= 40 to skip small WebFile helpers
+        if (musicDoc == null) {
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 1) {
+                    continue;
+                }
+                String param = m.paramDescs[0];
+                if (!docDesc.equals(param)
+                        && (param.length() <= 2 || !param.startsWith("L")
+                        || param.startsWith("Ljava/") || param.startsWith("Landroid/")
+                        || msgDesc.equals(param) || scanner.getFields(param).size() < 8)) {
+                    continue;
+                }
+                if (m.getInsnsSize() >= 40 && m.usesString("audio/ogg")) {
+                    if (musicDoc == null || m.getInsnsSize() < musicDoc.getInsnsSize()) {
+                        musicDoc = m;
+                    }
                 }
             }
         }
@@ -1947,6 +2011,32 @@ final class CoreMappingResolver {
 
         String musicMsg = findSmallestBoolCaller(ctx, scanner, msgObjDesc, methods, true, msgDesc,
                 musicDoc != null ? musicDoc.name : null);
+        if (musicMsg == null && musicDoc != null) {
+            DexScanner.MethodInfo bestMusicMsg = null;
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 1) {
+                    continue;
+                }
+                String param = m.paramDescs[0];
+                if (!param.startsWith("L") || param.startsWith("Ljava/") || param.startsWith("Landroid/")
+                        || docDesc.equals(param)) {
+                    continue;
+                }
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        msgObjDesc, m.name, m.paramDescs, msgObjDesc)) {
+                    if (musicDoc.name.equals(mr.name)) {
+                        if (bestMusicMsg == null || m.getInsnsSize() < bestMusicMsg.getInsnsSize()) {
+                            bestMusicMsg = m;
+                        }
+                        break;
+                    }
+                }
+            }
+            if (bestMusicMsg != null) {
+                musicMsg = bestMusicMsg.name;
+                msgDesc = bestMusicMsg.paramDescs[0];
+            }
+        }
         String voiceMsg = findSmallestBoolCaller(ctx, scanner, msgObjDesc, methods, true, msgDesc,
                 voiceDoc != null ? voiceDoc.name : null);
 
@@ -1957,6 +2047,30 @@ final class CoreMappingResolver {
         String isVoiceName = findSmallestBoolCaller(ctx, scanner, msgObjDesc, methods, false, null, voiceMsg);
         if (isVoiceName != null) {
             ctx.addMethod("MessageObject", "isVoice", isVoiceName);
+        }
+        String resolvedIsVoice = ctx.methodMap.get("MessageObject#isVoice");
+        if (resolvedIsVoice != null || voiceMsg != null) {
+            DexScanner.MethodInfo bestVoiceOnce = null;
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0
+                        || m.getInsnsSize() > 80 || !m.containsConstInt(0x7FFFFFFF)) {
+                    continue;
+                }
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        msgObjDesc, m.name, m.paramDescs, msgObjDesc)) {
+                    boolean matchesVoice = (resolvedIsVoice != null && resolvedIsVoice.equals(mr.name))
+                            || (voiceMsg != null && voiceMsg.equals(mr.name));
+                    if (matchesVoice) {
+                        if (bestVoiceOnce == null || m.getInsnsSize() < bestVoiceOnce.getInsnsSize()) {
+                            bestVoiceOnce = m;
+                        }
+                        break;
+                    }
+                }
+            }
+            if (bestVoiceOnce != null) {
+                ctx.addMethod("MessageObject", "isVoiceOnce", bestVoiceOnce.name);
+            }
         }
     }
 
