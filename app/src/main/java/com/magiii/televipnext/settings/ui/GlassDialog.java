@@ -213,6 +213,7 @@ public final class GlassDialog {
         private CharSequence title;
         private CharSequence message;
         private View customView;
+        private boolean customViewScrollable = false;
         private CharSequence positiveText;
         private Runnable positiveAction;
         private CharSequence negativeText;
@@ -242,6 +243,13 @@ public final class GlassDialog {
 
         public Builder setView(View customView) {
             this.customView = customView;
+            this.customViewScrollable = false;
+            return this;
+        }
+
+        public Builder setScrollableView(View scrollableView) {
+            this.customView = scrollableView;
+            this.customViewScrollable = true;
             return this;
         }
 
@@ -278,7 +286,7 @@ public final class GlassDialog {
                 GlassDesign.Palette p = GlassDesign.Palette.of(light);
                 Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
-                boolean hasInput = customView != null;
+                boolean hasInput = customView != null && !customViewScrollable;
                 Dialog dialog = createBaseDialog(activity, hasInput);
                 dialog.setCancelable(cancelable);
                 dialog.setCanceledOnTouchOutside(cancelable);
@@ -340,8 +348,9 @@ public final class GlassDialog {
                     FrameLayout customHolder = new FrameLayout(activity);
                     customHolder.addView(customView, new FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                    LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    LinearLayout.LayoutParams cLp = customViewScrollable
+                            ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+                            : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     cLp.bottomMargin = dp(activity, 16);
                     card.addView(customHolder, cLp);
                 }

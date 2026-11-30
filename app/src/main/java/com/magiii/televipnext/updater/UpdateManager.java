@@ -1,6 +1,7 @@
 package com.magiii.televipnext.updater;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
@@ -23,8 +24,8 @@ import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.settings.ui.GlassDialog;
 import com.magiii.televipnext.settings.ui.UpdateBanner;
+import com.magiii.televipnext.settings.ui.UpdateReleaseDialog;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.ui.UpdateInstallerActivity;
 import com.magiii.televipnext.utils.Utils;
@@ -145,6 +146,7 @@ public final class UpdateManager {
     private static volatile String dismissedBannerTag = null;
     private static volatile String launchedInstallTag = null;
     private static volatile String installedNewVersionLabel = null;
+    private static WeakReference<Dialog> activeReleaseDialog = null;
     private static volatile long lastAutoCheckMs = 0L;
     private static volatile boolean checkRunning = false;
 
@@ -388,8 +390,9 @@ public final class UpdateManager {
                     }
                     if (manual) {
                         dismissedBannerTag = null;
-                        showReadyBanner(fg, release);
-                        showReleaseDialog(fg, release);
+                        if (!showReleaseDialog(fg, release)) {
+                            showReadyBanner(fg, release);
+                        }
                     } else if (!release.tag.equals(dismissedBannerTag)) {
                         showReadyBanner(fg, release);
                     }
@@ -543,6 +546,11 @@ public final class UpdateManager {
             int queryIdx = tag.indexOf('?');
             if (queryIdx >= 0) tag = tag.substring(0, queryIdx);
             if (tag.isEmpty()) return null;
+
+            ReleaseInfo cached = parseReleaseJson(ConfigPreferences.getString(PREF_CACHED_JSON));
+            if (cached != null && tag.equals(cached.tag)) {
+                return cached;
+            }
 
             String version = UpdateVersion.normalize(tag);
             String apkName = "TeleVip-Next-" + tag + ".apk";
@@ -726,7 +734,7 @@ public final class UpdateManager {
                 title,
                 subtitle,
                 action,
-                () -> launchInstall(activity),
+                () -> showReleaseDialog(activity, info),
                 () -> dismissedBannerTag = info.tag
         );
     }
@@ -750,17 +758,29 @@ public final class UpdateManager {
         );
     }
 
-    private static void showReleaseDialog(Activity activity, ReleaseInfo info) {
-        String body = !TextUtils.isEmpty(info.changelog)
-                ? info.changelog
-                : Translator.get(Keys.UpdateReadySubtitle);
-        new GlassDialog.Builder(activity)
-                .setShowBrandEmblem(true)
-                .setTitle("TeleVip Next " + info.tag)
-                .setMessage(body)
-                .setPositiveButton(Translator.get(Keys.UpdateInstallAction), () -> launchInstall(activity))
-                .setNegativeButton(Translator.get(Keys.Cancel), null)
-                .show();
+    private static boolean showReleaseDialog(Activity activity, ReleaseInfo info) {
+        Activity fg = resolveForegroundActivity(activity);
+        if (fg == null || info == null) return false;
+
+        Dialog existing = activeReleaseDialog != null ? activeReleaseDialog.get() : null;
+        if (existing != null && existing.isShowing()) return true;
+
+        Dialog dialog = UpdateReleaseDialog.show(
+                fg,
+                info.tag,
+                info.changelog,
+                info.apkSize,
+                () -> {
+                    activeReleaseDialog = null;
+                    launchInstall(fg);
+                },
+                () -> {
+                    activeReleaseDialog = null;
+                    dismissedBannerTag = info.tag;
+                });
+        if (dialog == null) return false;
+        activeReleaseDialog = new WeakReference<>(dialog);
+        return true;
     }
 
     private static void updateState(State newState, ReleaseInfo info) {
