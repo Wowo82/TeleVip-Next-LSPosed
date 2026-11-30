@@ -32,6 +32,8 @@ import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.NativeFeatureTarget;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
+import com.magiii.televipnext.features.media.MediaFileSizeConfig;
+import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
@@ -1046,6 +1048,7 @@ public class SettingsActivity {
         boolean isAlwaysShowProxy = Keys.AlwaysShowProxy.equals(key);
         boolean isHidePhone = Keys.HidePhone.equals(key);
         boolean isCopyAttribution = Keys.SayWhereCopyCameFrom.equals(key);
+        boolean isShowMediaFileSize = Keys.ShowMediaFileSize.equals(key);
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
@@ -1097,7 +1100,7 @@ public class SettingsActivity {
             nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
         }
 
-        boolean hasRightPill = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone || isCopyAttribution;
+        boolean hasRightPill = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone || isCopyAttribution || isShowMediaFileSize;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (hasRightPill) {
@@ -1119,6 +1122,8 @@ public class SettingsActivity {
                 valTv.setText(getHidePhoneLabel(item.getIntValue()));
             } else if (isCopyAttribution) {
                 valTv.setText(getCopyAttributionLabel(CopyAttributionConfig.isEnabled()));
+            } else if (isShowMediaFileSize) {
+                valTv.setText(getMediaFileSizeLabel());
             } else {
                 valTv.setText(getProxyDisplayLabel(item.getIntValue()));
             }
@@ -1161,6 +1166,15 @@ public class SettingsActivity {
                         valTv.setText(getCopyAttributionLabel(enabled));
                         ForwardAsCopyHelper.init();
                         updateHeaderRestartIndicator();
+                    });
+                } else if (isShowMediaFileSize) {
+                    MediaFileSizeSheet.show(context, p, () -> {
+                        boolean enabled = MediaFileSizeConfig.isEnabled();
+                        item.setEnable(enabled);
+                        valTv.setText(getMediaFileSizeLabel());
+                        if (enabled) {
+                            ShowMediaFileSize.init();
+                        }
                     });
                 } else {
                     showOptionPicker(Translator.get(Keys.AlwaysShowProxy), new String[]{
@@ -1556,6 +1570,13 @@ public class SettingsActivity {
 
     private String getCopyAttributionLabel(boolean enabled) {
         return Translator.get(enabled ? Keys.CopyAttrOn : Keys.CopyAttrOff);
+    }
+
+    private String getMediaFileSizeLabel() {
+        return MediaFileSizeConfig.formatSummaryLabel(
+                MediaFileSizeConfig.load(),
+                Translator.get(Keys.MediaFileSizeOn),
+                Translator.get(Keys.MediaFileSizeOff));
     }
 
     private String getProxyDisplayLabel(int mode) {

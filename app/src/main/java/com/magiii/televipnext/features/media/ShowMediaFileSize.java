@@ -5,13 +5,15 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.os.Build;
+import android.text.Layout;
+import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.View;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
@@ -19,25 +21,26 @@ import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
-import java.util.Locale;
 import java.util.WeakHashMap;
 
 /**
- * Draws a compact file size pill on the bottom-left corner of photos, videos, GIFs,
- * and document thumbnails inside chat messages and grouped albums.
+ * Displays media file sizes in chat messages and albums:
+ * compact corner badges for photos, videos, GIFs, and document thumbnails,
+ * and inline duration labels for round video messages, voice messages, and music.
  */
 public class ShowMediaFileSize {
 
     public static boolean loaded;
 
-    private static final int KIND_PHOTO = 1;
-    private static final int KIND_VIDEO = 2;
-    private static final int KIND_GIF = 3;
-    private static final int KIND_DOCUMENT = 4;
+    private static final int KIND_PHOTO = MediaFileSizeConfig.KIND_PHOTO;
+    private static final int KIND_VIDEO = MediaFileSizeConfig.KIND_VIDEO;
+    private static final int KIND_GIF = MediaFileSizeConfig.KIND_GIF;
+    private static final int KIND_DOCUMENT = MediaFileSizeConfig.KIND_DOCUMENT;
 
     private static final float MIN_MEDIA_SIDE_DP = 48f;
     private static final float COMPACT_WIDTH_DP = 96f;
@@ -49,6 +52,7 @@ public class ShowMediaFileSize {
 
     private static final CachedMediaInfo NONE = new CachedMediaInfo(null, 0, false);
     private static final WeakHashMap<Object, CachedMediaInfo> SIZE_CACHE = new WeakHashMap<>();
+    private static final WeakHashMap<Object, DurationPatch> PATCHED_DURATIONS = new WeakHashMap<>();
 
     private static final Paint BG_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final TextPaint TEXT_PAINT = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -74,6 +78,18 @@ public class ShowMediaFileSize {
     private static Field forceNotDrawTimeField;
     private static Field currentPositionField;
     private static Field positionLastField;
+    private static Field durationLayoutField;
+    private static Field timeWidthAudioField;
+
+    private static final class DurationPatch {
+        final String baseText;
+        final WeakReference<StaticLayout> originalRef;
+
+        DurationPatch(String baseText, StaticLayout originalLayout) {
+            this.baseText = baseText;
+            this.originalRef = originalLayout != null ? new WeakReference<>(originalLayout) : null;
+        }
+    }
 
     private static Field imgXField;
     private static Field imgYField;
@@ -88,6 +104,8 @@ public class ShowMediaFileSize {
 
     private static Field messageOwnerField;
     private static Method msgGetSizeMethod;
+    private static Method msgIsVoiceMethod;
+    private static Method msgIsMusicMethod;
 
     private static Field ownerMediaField;
     private static Field ownerTtlField;
@@ -112,36 +130,59 @@ public class ShowMediaFileSize {
             Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL);
             if (cellCls == null) return;
 
-            String drawOverlaysName = Obfuscate.getMethodName("ChatMessageCell", "drawOverlays");
-            boolean hasDrawOverlays = drawOverlaysName != null
-                    && ReflectHelper.findMethodExactIfExists(cellCls, drawOverlaysName, Canvas.class) != null;
-
-            String hookMethodName = hasDrawOverlays ? drawOverlaysName : "onDraw";
-            if (ReflectHelper.findMethodExactIfExists(cellCls, hookMethodName, Canvas.class) == null) {
-                return;
-            }
-
-            HMethod.hookMethod(cellCls, hookMethodName, Canvas.class, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    if (ConfigManager.showMediaFileSize == null
-                            || !ConfigManager.showMediaFileSize.isEnable()) {
-                        return;
-                    }
-                    Object cell = param.thisObject;
-                    if (!(cell instanceof View) || param.args == null || param.args.length == 0
-                            || !(param.args[0] instanceof Canvas)) {
-                        return;
-                    }
-                    try {
-                        drawBadge(cell, (Canvas) param.args[0]);
-                    } catch (Throwable ignored) {
-                    }
-                }
-            });
+            initOverlayHook(cellCls);
+            initDurationHook(cellCls);
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static void initOverlayHook(Class<?> cellCls) {
+        String drawOverlaysName = Obfuscate.getMethodName("ChatMessageCell", "drawOverlays");
+        boolean hasDrawOverlays = drawOverlaysName != null
+                && ReflectHelper.findMethodExactIfExists(cellCls, drawOverlaysName, Canvas.class) != null;
+
+        String hookMethodName = hasDrawOverlays ? drawOverlaysName : "onDraw";
+        if (ReflectHelper.findMethodExactIfExists(cellCls, hookMethodName, Canvas.class) == null) {
+            return;
+        }
+
+        HMethod.hookMethod(cellCls, hookMethodName, Canvas.class, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                MediaFileSizeConfig.Config cfg = MediaFileSizeConfig.load();
+                if (!cfg.enabled) {
+                    return;
+                }
+                Object cell = param.thisObject;
+                if (!(cell instanceof View) || param.args == null || param.args.length == 0
+                        || !(param.args[0] instanceof Canvas)) {
+                    return;
+                }
+                try {
+                    drawBadge(cell, (Canvas) param.args[0], cfg);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
+    private static void initDurationHook(Class<?> cellCls) {
+        Method target = findMethodWithFallback(cellCls, "ChatMessageCell",
+                "updatePlayingMessageProgress", "updatePlayingMessageProgress");
+        if (target == null) return;
+
+        HMethod.hookMethod(target, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                Object cell = param.thisObject;
+                if (cell == null) return;
+                try {
+                    patchPlayingDuration(cell, MediaFileSizeConfig.load());
+                } catch (Throwable ignored) {
+                }
+            }
+        });
     }
 
     private static void ensureCellReflection(Object cell) {
@@ -160,6 +201,8 @@ public class ShowMediaFileSize {
             drawTimeField = findFieldWithFallback(cellCls, "ChatMessageCell", "drawTime", "drawTime");
             forceNotDrawTimeField = findFieldWithFallback(cellCls, "ChatMessageCell", "forceNotDrawTime", "forceNotDrawTime");
             currentPositionField = findFieldWithFallback(cellCls, "ChatMessageCell", "currentPosition", "currentPosition");
+            durationLayoutField = findFieldWithFallback(cellCls, "ChatMessageCell", "durationLayout", "durationLayout");
+            timeWidthAudioField = findFieldWithFallback(cellCls, "ChatMessageCell", "timeWidthAudio", "timeWidthAudio");
 
             Class<?> irCls = null;
             try {
@@ -197,6 +240,8 @@ public class ShowMediaFileSize {
             Class<?> msgCls = msgObj.getClass();
             messageOwnerField = findFieldWithFallback(msgCls, "MessageObject", "messageOwner", "messageOwner");
             msgGetSizeMethod = findMethodWithFallback(msgCls, "MessageObject", "getSize", "getSize");
+            msgIsVoiceMethod = findMethodWithFallback(msgCls, "MessageObject", "isVoice", "isVoice");
+            msgIsMusicMethod = findMethodWithFallback(msgCls, "MessageObject", "isMusic", "isMusic");
             msgReflectionInitialized = true;
         }
     }
@@ -248,14 +293,18 @@ public class ShowMediaFileSize {
         return m;
     }
 
-    private static void drawBadge(Object cell, Canvas canvas) throws Throwable {
+    private static void drawBadge(Object cell, Canvas canvas, MediaFileSizeConfig.Config cfg) throws Throwable {
         ensureCellReflection(cell);
 
         Object msgObj = readMessageObject(cell);
         if (msgObj == null) return;
 
         CachedMediaInfo info = getOrResolveMediaInfo(msgObj);
-        if (info == NONE || info.label == null) return;
+        if (info == NONE || info.label == null
+                || !MediaFileSizeConfig.isOverlayBadgeKind(info.kind)
+                || !cfg.isKindEnabled(info.kind)) {
+            return;
+        }
 
         if (photoImageField == null) return;
         Object photoImage = photoImageField.get(cell);
@@ -530,11 +579,12 @@ public class ShowMediaFileSize {
 
     private static CachedMediaInfo resolveDocumentInfo(Object msgObj, Object owner, Object document) {
         String mimeType = readStringField(document, "mime_type");
-        if ("application/x-tgsticker".equals(mimeType)
-                || (mimeType != null && mimeType.startsWith("audio/"))) {
-            return NONE;
-        }
+        boolean isSticker = "application/x-tgsticker".equals(mimeType);
+        boolean isAudioMime = mimeType != null && mimeType.startsWith("audio/");
 
+        boolean isRoundVideo = false;
+        boolean isAudioAttr = false;
+        boolean isVoiceAttr = false;
         boolean isVideo = false;
         boolean isGif = false;
         Object attrsObj = readNamedObjectField(document, "attributes");
@@ -543,14 +593,22 @@ public class ShowMediaFileSize {
             for (Object attr : attrs) {
                 if (attr == null) continue;
                 String an = attr.getClass().getSimpleName();
-                if (an.contains("Sticker") || an.contains("CustomEmoji") || an.contains("Audio")) {
-                    return NONE;
+                if (an.contains("Sticker") || an.contains("CustomEmoji")) {
+                    isSticker = true;
+                    break;
+                }
+                if (an.contains("Audio")) {
+                    isAudioAttr = true;
+                    if (readBooleanField(attr, "voice", false)) {
+                        isVoiceAttr = true;
+                    }
                 }
                 if (an.contains("Video")) {
                     if (readBooleanField(attr, "round_message", false)) {
-                        return NONE;
+                        isRoundVideo = true;
+                    } else {
+                        isVideo = true;
                     }
-                    isVideo = true;
                 }
                 if (an.contains("Animated")) {
                     isGif = true;
@@ -558,16 +616,120 @@ public class ShowMediaFileSize {
             }
         }
 
-        if (!isVideo && !isGif && mimeType != null && mimeType.startsWith("video/")) {
+        if (isSticker) return NONE;
+        if (!isVideo && !isGif && !isRoundVideo && mimeType != null && mimeType.startsWith("video/")) {
             isVideo = true;
         }
+
+        boolean msgIsVoice = callBoolMethod(msgIsVoiceMethod, msgObj);
+        boolean msgIsMusic = callBoolMethod(msgIsMusicMethod, msgObj);
+        int kind = MediaFileSizeConfig.classifyDocumentKind(
+                false, isRoundVideo, isAudioAttr, isVoiceAttr, isGif, isVideo, isAudioMime, msgIsVoice, msgIsMusic);
+        if (kind == MediaFileSizeConfig.KIND_NONE) return NONE;
 
         Object thumbsObj = readNamedObjectField(document, "thumbs");
         boolean hasThumb = (thumbsObj instanceof ArrayList<?> && !((ArrayList<?>) thumbsObj).isEmpty())
                 || isVideo || isGif;
 
-        int kind = isGif ? KIND_GIF : (isVideo ? KIND_VIDEO : KIND_DOCUMENT);
+        long size = extractDocumentSizeBytes(msgObj, owner, document);
+        if (size <= 0L) return NONE;
 
+        return new CachedMediaInfo(MediaFileSizeConfig.formatFileSize(size), kind, hasThumb);
+    }
+
+    private static boolean callBoolMethod(Method m, Object target) {
+        if (m == null || target == null) return false;
+        try {
+            Object res = m.invoke(target);
+            return res instanceof Boolean && (Boolean) res;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void patchPlayingDuration(Object cell, MediaFileSizeConfig.Config cfg) throws Throwable {
+        ensureCellReflection(cell);
+        if (durationLayoutField == null) return;
+
+        StaticLayout currentLayout = (StaticLayout) durationLayoutField.get(cell);
+        if (currentLayout == null) return;
+        CharSequence rawCs = currentLayout.getText();
+        if (rawCs == null || rawCs.length() == 0) return;
+
+        Object msgObj = readMessageObject(cell);
+        if (msgObj == null) return;
+        CachedMediaInfo info = getOrResolveMediaInfo(msgObj);
+        if (!MediaFileSizeConfig.isInlineDurationKind(info.kind)) return;
+
+        DurationPatch prevPatch;
+        synchronized (PATCHED_DURATIONS) {
+            prevPatch = PATCHED_DURATIONS.get(currentLayout);
+        }
+
+        String baseText;
+        StaticLayout originalLayout = null;
+        if (prevPatch != null) {
+            baseText = prevPatch.baseText;
+            originalLayout = prevPatch.originalRef != null ? prevPatch.originalRef.get() : null;
+        } else {
+            if (!cfg.isKindEnabled(info.kind)) {
+                return;
+            }
+            baseText = rawCs.toString();
+            originalLayout = currentLayout;
+        }
+
+        String sizeLabel = cfg.isKindEnabled(info.kind) ? info.label : null;
+        String targetText = (sizeLabel != null)
+                ? MediaFileSizeConfig.formatDurationWithSize(baseText, sizeLabel)
+                : baseText;
+
+        if (targetText.equals(rawCs.toString())) {
+            return;
+        }
+
+        StaticLayout newLayout;
+        int newWidth;
+        if (sizeLabel == null && originalLayout != null && baseText.equals(originalLayout.getText().toString())) {
+            newLayout = originalLayout;
+            newWidth = originalLayout.getWidth();
+        } else {
+            TextPaint paint = currentLayout.getPaint();
+            if (paint == null) return;
+            float measured = Math.max(paint.measureText(targetText), StaticLayout.getDesiredWidth(targetText, paint));
+            newWidth = Math.max(1, (int) Math.ceil(measured) + 1);
+            newLayout = createSingleLineLayout(targetText, paint, newWidth, currentLayout);
+            if (!baseText.equals(targetText)) {
+                synchronized (PATCHED_DURATIONS) {
+                    PATCHED_DURATIONS.put(newLayout, new DurationPatch(baseText, originalLayout));
+                }
+            }
+        }
+
+        durationLayoutField.set(cell, newLayout);
+        if (timeWidthAudioField != null
+                && (info.kind == MediaFileSizeConfig.KIND_VOICE
+                || info.kind == MediaFileSizeConfig.KIND_ROUND_VIDEO)) {
+            timeWidthAudioField.setInt(cell, newWidth);
+        }
+    }
+
+    private static StaticLayout createSingleLineLayout(
+            String text, TextPaint paint, int width, StaticLayout template) {
+        Layout.Alignment align = template != null ? template.getAlignment() : Layout.Alignment.ALIGN_NORMAL;
+        float mult = template != null ? template.getSpacingMultiplier() : 1.0f;
+        float add = template != null ? template.getSpacingAdd() : 0.0f;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            return StaticLayout.Builder.obtain(text, 0, text.length(), paint, width)
+                    .setAlignment(align)
+                    .setLineSpacing(add, mult)
+                    .setIncludePad(false)
+                    .build();
+        }
+        return new StaticLayout(text, paint, width, align, mult, add, false);
+    }
+
+    private static long extractDocumentSizeBytes(Object msgObj, Object owner, Object document) {
         long size = 0L;
         if (msgGetSizeMethod != null) {
             try {
@@ -578,18 +740,16 @@ public class ShowMediaFileSize {
             } catch (Throwable ignored) {
             }
         }
-        if (size <= 0L) {
+        if (size <= 0L && document != null) {
             Object sizeVal = readNamedObjectField(document, "size");
             if (sizeVal instanceof Number) {
                 size = ((Number) sizeVal).longValue();
             }
         }
-        if (size <= 0L) {
+        if (size <= 0L && owner != null) {
             size = readAttachFileSize(owner, document);
         }
-        if (size <= 0L) return NONE;
-
-        return new CachedMediaInfo(formatFileSize(size), kind, hasThumb);
+        return size;
     }
 
     private static long readAttachFileSize(Object owner, Object document) {
@@ -639,15 +799,6 @@ public class ShowMediaFileSize {
     }
 
     static String formatFileSize(long bytes) {
-        if (bytes < 1024L) {
-            return bytes + " B";
-        }
-        if (bytes < 1024L * 1024L) {
-            return String.format(Locale.US, "%.1f KB", bytes / 1024.0);
-        }
-        if (bytes < 1024L * 1024L * 1024L) {
-            return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
-        }
-        return String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0));
+        return MediaFileSizeConfig.formatFileSize(bytes);
     }
 }

@@ -278,4 +278,16 @@ public class Keys {
     public static final String ProfileJoinedChatHint = "ProfileJoinedChatHint";
     public static final String ProfileCreatedChatSelfHint = "ProfileCreatedChatSelfHint";
     public static final String ProfileCreatedChatHint = "ProfileCreatedChatHint";
+    public static final String MediaFileSizeTypes = "MediaFileSizeTypes";
+    public static final String MediaFileSizePhoto = "ShowMediaFileSizePhoto";
+    public static final String MediaFileSizeVideo = "ShowMediaFileSizeVideo";
+    public static final String MediaFileSizeRoundVideo = "ShowMediaFileSizeRoundVideo";
+    public static final String MediaFileSizeGif = "ShowMediaFileSizeGif";
+    public static final String MediaFileSizeDocument = "ShowMediaFileSizeDocument";
+    public static final String MediaFileSizeMusic = "ShowMediaFileSizeMusic";
+    public static final String MediaFileSizeVoice = "ShowMediaFileSizeVoice";
+    public static final String MediaFileSizeHint = "ShowMediaFileSizeHint";
+    public static final String MediaFileSizePreview = "ShowMediaFileSizePreview";
+    public static final String MediaFileSizeOn = "ShowMediaFileSizeOn";
+    public static final String MediaFileSizeOff = "ShowMediaFileSizeOff";
 }

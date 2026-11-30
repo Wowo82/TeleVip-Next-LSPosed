@@ -28,6 +28,7 @@ import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.features.media.PreventMedia;
 import com.magiii.televipnext.features.other.RemovesContentSaving;
 import com.magiii.televipnext.features.messages.SaveEditsHistory;
+import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.SecretMediaSave;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.other.TelePremium;
@@ -299,7 +300,7 @@ public class ConfigManager {
         enableVoiceMessageSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableVoiceMessageSaving, ConfigPreferences.getBoolean(Keys.EnableVoiceMessageSaving), VoiceToMusicHook::init));
         items.add(enableVoiceMessageSaving);
 
-        showMediaFileSize = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowMediaFileSize, ConfigPreferences.getBoolean(Keys.ShowMediaFileSize), ShowMediaFileSize::init));
+        showMediaFileSize = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ShowMediaFileSize, MediaFileSizeConfig.isEnabled(), ShowMediaFileSize::init));
         items.add(showMediaFileSize);
 
         items.add(shadows);
@@ -577,6 +578,9 @@ public class ConfigManager {
             if (showDeletedMessages != null && !showDeletedMessages.isNativeBuiltIn()
                     && !showDeletedMessages.isAllSwitchChildrenNative()) {
                 ShowDeletedMessages.initMenuHooks();
+            }
+            if (MediaFileSizeConfig.isEnabled()) {
+                ShowMediaFileSize.init();
             }
             ForwardAsCopyHelper.init();
         } catch (Throwable e) {

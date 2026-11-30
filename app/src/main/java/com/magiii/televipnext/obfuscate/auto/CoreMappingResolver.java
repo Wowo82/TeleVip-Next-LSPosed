@@ -3033,16 +3033,20 @@ final class CoreMappingResolver {
             ctx.addClass(ClassNames.IMAGE_RECEIVER, imageReceiverDesc);
 
             for (DexScanner.FieldInfo f : scanner.getFields(chatMsgCellDesc)) {
-                if (!f.isStatic && imageReceiverDesc.equals(f.typeDesc) && "photoImage".equals(f.name)) {
+                if (!f.isStatic && isImageReceiverOrSubclass(scanner, f.typeDesc, imageReceiverDesc)
+                        && "photoImage".equals(f.name)) {
                     photoImageField = f.name;
                     break;
                 }
+            }
+            if (photoImageField == null) {
+                photoImageField = findPhotoImageFieldFromGetter(scanner, chatMsgCellDesc, imageReceiverDesc);
             }
             if (photoImageField == null && drawOverlaysMeth != null) {
                 Map<String, Integer> irReads = new HashMap<>();
                 for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                         chatMsgCellDesc, drawOverlaysMeth.name, drawOverlaysMeth.paramDescs, chatMsgCellDesc)) {
-                    if (imageReceiverDesc.equals(rf.typeDesc)) {
+                    if (isImageReceiverOrSubclass(scanner, rf.typeDesc, imageReceiverDesc)) {
                         Integer c = irReads.get(rf.name);
                         irReads.put(rf.name, c == null ? 1 : c + 1);
                     }
@@ -3081,6 +3085,157 @@ final class CoreMappingResolver {
                 break;
             }
         }
+        resolveChatMessageCellAudioDuration(ctx, scanner, chatMsgCellDesc);
+    }
+
+    private static String findPhotoImageFieldFromGetter(
+            DexScanner scanner, String chatMsgCellDesc, String imageReceiverDesc) {
+        String strictSubclassMatch = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (m.isStatic || m.paramDescs.length != 0) continue;
+            if ("getPhotoImage".equals(m.name)) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        chatMsgCellDesc, m.name, m.paramDescs, chatMsgCellDesc)) {
+                    if (isImageReceiverOrSubclass(scanner, rf.typeDesc, imageReceiverDesc)) {
+                        return rf.name;
+                    }
+                }
+            }
+            if (strictSubclassMatch == null
+                    && imageReceiverDesc.equals(m.returnDesc)
+                    && m.getInsnsSize() <= 5) {
+                List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
+                        chatMsgCellDesc, m.name, m.paramDescs, chatMsgCellDesc);
+                if (reads.size() == 1) {
+                    DexScanner.FieldInfo rf = reads.get(0);
+                    if (!imageReceiverDesc.equals(rf.typeDesc)
+                            && scanner.isSubclassOf(rf.typeDesc, imageReceiverDesc)) {
+                        strictSubclassMatch = rf.name;
+                    }
+                }
+            }
+        }
+        return strictSubclassMatch;
+    }
+
+    private static boolean isImageReceiverOrSubclass(
+            DexScanner scanner, String typeDesc, String imageReceiverDesc) {
+        if (typeDesc == null || imageReceiverDesc == null) return false;
+        return imageReceiverDesc.equals(typeDesc) || scanner.isSubclassOf(typeDesc, imageReceiverDesc);
+    }
+
+    private static void resolveChatMessageCellAudioDuration(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatMsgCellDesc) {
+        if (chatMsgCellDesc == null) return;
+        DexScanner.MethodInfo uPmpMethod = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            if ("updatePlayingMessageProgress".equals(m.name)) {
+                uPmpMethod = m;
+                break;
+            }
+            int insns = m.getInsnsSize();
+            if (insns < 250 || insns > 1600) continue;
+            int slCalls = 0;
+            int ceilCalls = 0;
+            int helperCalls = 0;
+            for (DexScanner.MethodRef r : scanner.getCalledMethodsInMethod(chatMsgCellDesc, m.name, m.paramDescs, null)) {
+                if ("Landroid/text/StaticLayout;".equals(r.ownerDesc) && "<init>".equals(r.name)) {
+                    slCalls++;
+                } else if ("Ljava/lang/Math;".equals(r.ownerDesc) && "ceil".equals(r.name)) {
+                    ceilCalls++;
+                } else if (chatMsgCellDesc.equals(r.ownerDesc)
+                        && r.paramDescs.length == 2
+                        && "Ljava/lang/String;".equals(r.paramDescs[0])
+                        && "Landroid/text/TextPaint;".equals(r.paramDescs[1])) {
+                    helperCalls++;
+                }
+            }
+            if ((slCalls >= 3 && ceilCalls >= 3) || helperCalls >= 2) {
+                uPmpMethod = m;
+            }
+        }
+        if (uPmpMethod == null) return;
+        ctx.addMethod("ChatMessageCell", "updatePlayingMessageProgress", uPmpMethod.name);
+
+        Map<String, Integer> slWrites = new HashMap<>();
+        Map<String, Integer> intWrites = new HashMap<>();
+        String[] emptyParams = new String[0];
+        collectDurationFieldWrites(scanner, chatMsgCellDesc, uPmpMethod.name, emptyParams, slWrites, intWrites);
+        if (slWrites.isEmpty()) {
+            for (DexScanner.MethodRef r : scanner.getCalledMethodsInMethod(chatMsgCellDesc, uPmpMethod.name, emptyParams, chatMsgCellDesc)) {
+                if (r.paramDescs.length == 2
+                        && "Ljava/lang/String;".equals(r.paramDescs[0])
+                        && "Landroid/text/TextPaint;".equals(r.paramDescs[1])) {
+                    collectDurationFieldWrites(scanner, chatMsgCellDesc, r.name, r.paramDescs, slWrites, intWrites);
+                }
+            }
+        }
+
+        String durationLayout = pickTopField(slWrites, 2, "durationLayout");
+        if (durationLayout == null) {
+            durationLayout = findNamedInstanceField(scanner, chatMsgCellDesc, "Landroid/text/StaticLayout;", "durationLayout");
+        }
+        if (durationLayout != null) {
+            ctx.addField("ChatMessageCell", "durationLayout", durationLayout);
+        }
+
+        String timeWidthAudio = pickTopField(intWrites, 2, "timeWidthAudio");
+        if (timeWidthAudio == null) {
+            timeWidthAudio = findNamedInstanceField(scanner, chatMsgCellDesc, "I", "timeWidthAudio");
+        }
+        if (timeWidthAudio != null) {
+            ctx.addField("ChatMessageCell", "timeWidthAudio", timeWidthAudio);
+        }
+    }
+
+    private static void collectDurationFieldWrites(
+            DexScanner scanner,
+            String classDesc,
+            String methodName,
+            String[] paramDescs,
+            Map<String, Integer> slWrites,
+            Map<String, Integer> intWrites) {
+        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(classDesc, methodName, paramDescs, classDesc)) {
+            if ("Landroid/text/StaticLayout;".equals(wf.typeDesc)) {
+                Integer c = slWrites.get(wf.name);
+                slWrites.put(wf.name, c == null ? 1 : c + 1);
+            } else if ("I".equals(wf.typeDesc)) {
+                Integer c = intWrites.get(wf.name);
+                intWrites.put(wf.name, c == null ? 1 : c + 1);
+            }
+        }
+    }
+
+    private static String pickTopField(Map<String, Integer> counts, int minCount, String preferredName) {
+        if (preferredName != null && counts.containsKey(preferredName)) {
+            return preferredName;
+        }
+        String bestName = null;
+        int bestCount = 0;
+        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+            int count = entry.getValue();
+            if (count >= minCount && count > bestCount) {
+                bestCount = count;
+                bestName = entry.getKey();
+            }
+        }
+        return bestName;
+    }
+
+    private static String findNamedInstanceField(
+            DexScanner scanner,
+            String classDesc,
+            String typeDesc,
+            String fieldName) {
+        for (DexScanner.FieldInfo f : scanner.getFields(classDesc)) {
+            if (!f.isStatic && typeDesc.equals(f.typeDesc) && fieldName.equals(f.name)) {
+                return f.name;
+            }
+        }
+        return null;
     }
 
     private static DexScanner.MethodInfo findDrawOverlaysMethod(DexScanner scanner, String chatMsgCellDesc) {
