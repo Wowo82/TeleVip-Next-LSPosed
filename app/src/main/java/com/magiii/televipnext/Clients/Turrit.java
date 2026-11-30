@@ -2,10 +2,6 @@ package com.magiii.televipnext.Clients;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.settings.controller.SettingsController;
-import com.magiii.televipnext.settings.ui.GlassDialog;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -38,15 +34,6 @@ public class Turrit {
 
     public static void loadParameter() {
         ParameterResolver.register("fillMessageMenu", new Class[]{ClassLoad.getClass(ClassNames.MESSAGE_OBJECT), ArrayList.class, ArrayList.class, ArrayList.class, CharSequence.class});
-    }
-
-    public static void showGhostModeDialog(SettingsController settingsController){
-        new GlassDialog.Builder(settingsController.getContext())
-                .setTitle(Translator.get(Keys.GhostMode))
-                .setMessage(Translator.get(Keys.OpenGhostMode))
-                .setPositiveButton(Translator.get(Keys.Open), settingsController::openView)
-                .setNegativeButton(Translator.get(Keys.Cancel), null)
-                .show();
     }
 
 }

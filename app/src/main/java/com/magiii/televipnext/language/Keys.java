@@ -7,7 +7,6 @@ public class Keys {
     public static final String InputMessageId = "InputMessageId";
     public static final String Done = "Done";
     public static final String Cancel = "Cancel";
-    public static final String GhostMode = "GhostMode";
     public static final String HideSeen = "HideSeen";
     public static final String HideStoryView = "HideStoryView";
     public static final String HideTyping = "HideTyping";
@@ -121,8 +120,6 @@ public class Keys {
     public static final String GregorianMonthNovember = "GregorianMonthNovember";
     public static final String GregorianMonthDecember = "GregorianMonthDecember";
     public static final String ShowUserID = "ShowUserID";
-    public static final String Open = "Open";
-    public static final String OpenGhostMode = "OpenGhostMode";
     public static final String HideSeenPrivateChat = "HideSeenPrivateChat";
     public static final String HideSeenChannel = "HideSeenChannel";
     public static final String ApproximateCreationDate = "ApproximateCreationDate";

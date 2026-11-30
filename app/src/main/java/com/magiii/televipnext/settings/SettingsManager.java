@@ -1,7 +1,5 @@
 package com.magiii.televipnext.settings;
 
-import com.magiii.televipnext.Clients.ClientManager;
-import com.magiii.televipnext.Clients.Turrit;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.controller.SettingsController;
 import com.magiii.televipnext.settings.hook.SettingsHook;
@@ -39,7 +37,6 @@ public class SettingsManager {
         } else {
             settings.oldSettings(settingsController);
         }
-        if (ClientManager.is(ClientManager.Client.Turrit)) Turrit.showGhostModeDialog(settingsController);
     }
 
 }
