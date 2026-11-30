@@ -1,6 +1,5 @@
 package com.magiii.televipnext.settings.ui;
 
-import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -8,7 +7,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Choreographer;
@@ -18,6 +16,7 @@ import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -40,7 +39,6 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.settings.controller.SettingsController;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.updater.UpdateManager;
@@ -64,7 +62,6 @@ public class SettingsActivity {
     private final Context context;
 
     private static final int TAB_COUNT = 4;
-    private static final long NATIVE_DOUBLE_TAP_WINDOW_MS = 2000L;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private FrameLayout rootView;
@@ -82,13 +79,7 @@ public class SettingsActivity {
 
     private GlassDesign.Palette currentPalette;
     private String cachedClientName;
-    private String armedNativeKey;
-    private long armedNativeTimestampMs;
-    private TextView armedChipTextView;
-    private ImageView armedChipIconView;
-    private GradientDrawable armedChipBg;
-    private String armedDefaultLabel;
-    private Runnable disarmNativeRunnable;
+    private final NativeFeatureChipController nativeChipController;
     private TextView floatingToastView;
     private Runnable hideToastRunnable;
     private final RestartChangeTracker restartTracker = new RestartChangeTracker();
@@ -96,6 +87,24 @@ public class SettingsActivity {
 
     public SettingsActivity(Context context) {
         this.context = context;
+        this.nativeChipController = new NativeFeatureChipController(context, new NativeFeatureChipController.Host() {
+            @Override
+            public void showToast(String text, long durationMs) {
+                showFloatingToast(text, durationMs);
+            }
+
+            @Override
+            public void hideToastImmediate() {
+                hideFloatingToastImmediate();
+            }
+
+            @Override
+            public void hideSettingsOverlay() {
+                if (controller != null) {
+                    controller.hide();
+                }
+            }
+        });
     }
 
     public boolean hasPendingRestartChanges() {
@@ -106,12 +115,33 @@ public class SettingsActivity {
         this.controller = settingsController;
         restartTracker.captureBaseline(ConfigManager.getItems());
         rootView = new FrameLayout(context);
+        final ViewTreeObserver.OnWindowFocusChangeListener focusListener = hasFocus -> {
+            if (hasFocus) {
+                nativeChipController.refreshNativeChipStates();
+            }
+        };
         rootView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
-            public void onViewAttachedToWindow(View v) {}
+            public void onViewAttachedToWindow(View v) {
+                try {
+                    ViewTreeObserver vto = v.getViewTreeObserver();
+                    if (vto != null && vto.isAlive()) {
+                        vto.removeOnWindowFocusChangeListener(focusListener);
+                        vto.addOnWindowFocusChangeListener(focusListener);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
 
             @Override
             public void onViewDetachedFromWindow(View v) {
+                try {
+                    ViewTreeObserver vto = v.getViewTreeObserver();
+                    if (vto != null && vto.isAlive()) {
+                        vto.removeOnWindowFocusChangeListener(focusListener);
+                    }
+                } catch (Throwable ignored) {
+                }
                 clearTransientFeedback();
                 if (updateListener != null) {
                     UpdateManager.removeListener(updateListener);
@@ -147,6 +177,7 @@ public class SettingsActivity {
     private void rebuildUi(boolean light) {
         if (rootView == null) return;
         clearTransientFeedback();
+        nativeChipController.clear();
         if (updateListener != null) {
             UpdateManager.removeListener(updateListener);
             updateListener = null;
@@ -166,6 +197,7 @@ public class SettingsActivity {
         final GlassDesign.Palette p = GlassDesign.Palette.of(light);
         currentPalette = p;
         cachedClientName = ClientManager.getCurrentDisplayName(context);
+        nativeChipController.reset(p, isRtl, cachedClientName);
         rootView.setBackground(GlassDesign.createAuroraBackground(p));
 
         try {
@@ -540,7 +572,7 @@ public class SettingsActivity {
             attachRestartRequiredBadge(textCol, p);
         }
         if (item.hasNativeEquivalent()) {
-            attachNativeHintChip(textCol, null, item.getKey(), item.getNativeTarget(), p);
+            nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
         }
 
         GlassDesign.PillSwitchView sw = new GlassDesign.PillSwitchView(context, item.isEnable(), p);
@@ -558,10 +590,18 @@ public class SettingsActivity {
 
         row.setOnClickListener(v -> {
             boolean next = !sw.isChecked();
-            sw.setChecked(next, true);
-            item.setEnable(next);
-            item.run();
-            updateHeaderRestartIndicator();
+            Runnable applyChange = () -> {
+                sw.setChecked(next, true);
+                item.setEnable(next);
+                item.run();
+                updateHeaderRestartIndicator();
+                nativeChipController.refreshNativeChipStates();
+            };
+            if (next) {
+                nativeChipController.confirmNativeConflictIfNeeded(item, applyChange);
+            } else {
+                applyChange.run();
+            }
         });
         row.setOnLongClickListener(v -> {
             playAudio(context);
@@ -638,8 +678,9 @@ public class SettingsActivity {
         if (parentItem.isRestartRequired()) {
             attachRestartRequiredBadge(textCol, p);
         }
-        if (parentItem.hasNativeEquivalent() || parentItem.hasAllSwitchChildrenNativeEquivalent()) {
-            attachNativeHintChip(textCol, null, parentItem.getKey(), parentItem.getUnifiedNativeEquivalentChildrenTarget(), p);
+        NativeFeatureTarget unifiedNativeTarget = parentItem.getUnifiedNativeEquivalentChildrenTarget();
+        if (unifiedNativeTarget != null) {
+            nativeChipController.attachNativeHintChip(textCol, null, parentItem, unifiedNativeTarget, p);
         }
 
         GlassDesign.PillSwitchView parentSw = new GlassDesign.PillSwitchView(context, initialEnabled > 0, p);
@@ -707,6 +748,9 @@ public class SettingsActivity {
                         cSubLp.topMargin = dp(2f);
                         cTextCol.addView(cSubTv, cSubLp);
                     }
+                    if (child.hasNativeEquivalent()) {
+                        nativeChipController.attachNativeHintChip(cTextCol, null, child, child.getNativeTarget(), p);
+                    }
 
                     childRow.addView(cTextCol, new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -730,7 +774,7 @@ public class SettingsActivity {
                     attachRestartRequiredBadge(cTextCol, p);
                 }
                 if (child.hasNativeEquivalent()) {
-                    attachNativeHintChip(cTextCol, null, child.getKey(), child.getNativeTarget(), p);
+                    nativeChipController.attachNativeHintChip(cTextCol, null, child, child.getNativeTarget(), p);
                 }
 
                 GlassDesign.PillSwitchView childSw = new GlassDesign.PillSwitchView(context, child.isEnable(), p);
@@ -749,19 +793,27 @@ public class SettingsActivity {
 
                 childRow.setOnClickListener(v -> {
                     boolean next = !childSw.isChecked();
-                    childSw.setChecked(next, true);
-                    child.setEnable(next);
+                    Runnable applyChildChange = () -> {
+                        childSw.setChecked(next, true);
+                        child.setEnable(next);
 
-                    int count = 0;
-                    for (ConfigItem c : children) {
-                        if (c.getType() == ConfigItem.SWITCH && !c.isNativeBuiltIn() && c.isEnable()) count++;
+                        int count = 0;
+                        for (ConfigItem c : children) {
+                            if (c.getType() == ConfigItem.SWITCH && !c.isNativeBuiltIn() && c.isEnable()) count++;
+                        }
+                        parentItem.setEnable(count > 0);
+                        parentSw.setChecked(count > 0, true);
+                        titleTv.setText(formatExpandableTitle(parentItem, count, totalSwitchChildren));
+
+                        child.run();
+                        updateHeaderRestartIndicator();
+                        nativeChipController.refreshNativeChipStates();
+                    };
+                    if (next) {
+                        nativeChipController.confirmNativeConflictIfNeeded(child, applyChildChange);
+                    } else {
+                        applyChildChange.run();
                     }
-                    parentItem.setEnable(count > 0);
-                    parentSw.setChecked(count > 0, true);
-                    titleTv.setText(formatExpandableTitle(parentItem, count, totalSwitchChildren));
-
-                    child.run();
-                    updateHeaderRestartIndicator();
                 });
 
                 childrenContainer.addView(childRow);
@@ -770,19 +822,27 @@ public class SettingsActivity {
 
         parentSw.setOnClickListener(v -> {
             boolean next = !parentSw.isChecked();
-            parentSw.setChecked(next, true);
-            parentItem.setEnable(next);
-            if (children != null) {
-                for (int i = 0; i < children.size(); i++) {
-                    ConfigItem c = children.get(i);
-                    if (c.getType() != ConfigItem.SWITCH || c.isNativeBuiltIn()) continue;
-                    c.setEnable(next);
-                    c.run();
-                    if (childSwitches[i] != null) childSwitches[i].setChecked(next, true);
+            Runnable applyParentChange = () -> {
+                parentSw.setChecked(next, true);
+                parentItem.setEnable(next);
+                if (children != null) {
+                    for (int i = 0; i < children.size(); i++) {
+                        ConfigItem c = children.get(i);
+                        if (c.getType() != ConfigItem.SWITCH || c.isNativeBuiltIn()) continue;
+                        c.setEnable(next);
+                        c.run();
+                        if (childSwitches[i] != null) childSwitches[i].setChecked(next, true);
+                    }
+                    titleTv.setText(formatExpandableTitle(parentItem, next ? totalSwitchChildren : 0, totalSwitchChildren));
                 }
-                titleTv.setText(formatExpandableTitle(parentItem, next ? totalSwitchChildren : 0, totalSwitchChildren));
+                updateHeaderRestartIndicator();
+                nativeChipController.refreshNativeChipStates();
+            };
+            if (next) {
+                nativeChipController.confirmNativeConflictIfNeeded(parentItem, applyParentChange);
+            } else {
+                applyParentChange.run();
             }
-            updateHeaderRestartIndicator();
         });
 
         parentRow.setOnClickListener(v -> {
@@ -1031,7 +1091,7 @@ public class SettingsActivity {
             attachRestartRequiredBadge(textCol, p);
         }
         if (item.hasNativeEquivalent()) {
-            attachNativeHintChip(textCol, null, item.getKey(), item.getNativeTarget(), p);
+            nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
         }
 
         boolean hasRightPill = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
@@ -1159,10 +1219,18 @@ public class SettingsActivity {
         final int initialSelection = current;
         GlassDialog.showSingleChoice(context, title, options, current, which -> {
             if (which == initialSelection) return;
-            item.setIntValue(which);
-            item.run();
-            valTv.setText(options[which]);
-            updateHeaderRestartIndicator();
+            Runnable applyChoice = () -> {
+                item.setIntValue(which);
+                item.run();
+                valTv.setText(options[which]);
+                updateHeaderRestartIndicator();
+                nativeChipController.refreshNativeChipStates();
+            };
+            if (which > 0) {
+                nativeChipController.confirmNativeConflictIfNeeded(item, applyChoice);
+            } else {
+                applyChoice.run();
+            }
         });
     }
 
@@ -1238,7 +1306,7 @@ public class SettingsActivity {
             textCol.addView(subTv, subLp);
         }
 
-        attachNativeHintChip(textCol, row, item.getKey(), target, p);
+        nativeChipController.attachNativeHintChip(textCol, row, item, target, p);
 
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         if (useDisabledSwitch) {
@@ -1271,73 +1339,6 @@ public class SettingsActivity {
 
         wrapper.addView(row);
         return wrapper;
-    }
-
-    private void attachNativeHintChip(
-            LinearLayout textCol,
-            View tapTarget,
-            String itemKey,
-            NativeFeatureTarget target,
-            GlassDesign.Palette p) {
-        final boolean jumpable = target != null && target.isJumpable();
-        final String clientName = getClientDisplayName();
-        final String defaultChipLabel = jumpable
-                ? Translator.get(Keys.NativeBuiltInHint, clientName)
-                : Translator.get(Keys.NativeBuiltInHintNoJump, clientName);
-
-        LinearLayout chipBox = new LinearLayout(context);
-        chipBox.setOrientation(LinearLayout.HORIZONTAL);
-        chipBox.setGravity(Gravity.CENTER_VERTICAL);
-        chipBox.setPadding(dp(8), dp(3.5f), dp(8), dp(3.5f));
-        GradientDrawable chipBg = new GradientDrawable();
-        chipBg.setCornerRadius(dp(9));
-        if (jumpable) {
-            chipBg.setColor(p.nativeChipBg);
-            chipBg.setStroke(Math.max(1, dp(0.75f)), p.nativeChipBorder);
-        } else {
-            chipBg.setColor(p.nativeMutedPillBg);
-        }
-        chipBox.setBackground(chipBg);
-
-        TextView chipTv = new TextView(context);
-        chipTv.setText(defaultChipLabel);
-        chipTv.setTextColor(jumpable ? p.nativeChipText : p.textMuted);
-        chipTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        chipTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        chipTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
-        chipTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        ImageView chipIcon = null;
-        if (jumpable) {
-            chipIcon = new ImageView(context);
-            chipIcon.setImageDrawable(GlassDesign.GlassIcons.openInClientIcon(p.nativeChipText, isRtl));
-            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(12), dp(12));
-            if (isRtl) {
-                iconLp.leftMargin = dp(5);
-                chipBox.addView(chipTv);
-                chipBox.addView(chipIcon, iconLp);
-            } else {
-                iconLp.rightMargin = dp(5);
-                chipBox.addView(chipIcon, iconLp);
-                chipBox.addView(chipTv);
-            }
-        } else {
-            chipBox.addView(chipTv);
-        }
-
-        LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        chipLp.topMargin = dp(6f);
-        chipLp.gravity = isRtl ? Gravity.RIGHT : Gravity.LEFT;
-        textCol.addView(chipBox, chipLp);
-
-        View clickTarget = tapTarget != null ? tapTarget : chipBox;
-        if (tapTarget == null && jumpable) {
-            chipBox.setForeground(GlassDesign.createPillRippleOverlay(p.ripple, dp(9)));
-        }
-        final ImageView finalChipIcon = chipIcon;
-        clickTarget.setOnClickListener(v -> onNativeItemTapped(
-                itemKey, target, chipBox, chipTv, finalChipIcon, chipBg, defaultChipLabel));
     }
 
     private TextView buildMutedBuiltInPill(GlassDesign.Palette p) {
@@ -1374,93 +1375,6 @@ public class SettingsActivity {
         return tv;
     }
 
-    private void onNativeItemTapped(
-            String itemKey,
-            NativeFeatureTarget target,
-            View chipContainer,
-            TextView chipTv,
-            ImageView chipIcon,
-            GradientDrawable chipBg,
-            String defaultLabel) {
-        String clientName = getClientDisplayName();
-        if (target == null || !target.isJumpable()) {
-            showFloatingToast(Translator.get(Keys.NativeBuiltInHintNoJump, clientName), 1800L);
-            return;
-        }
-
-        long now = SystemClock.uptimeMillis();
-        if (itemKey != null && itemKey.equals(armedNativeKey)
-                && (now - armedNativeTimestampMs) <= NATIVE_DOUBLE_TAP_WINDOW_MS) {
-            disarmActiveNativeRow();
-            hideFloatingToastImmediate();
-            Activity act = Utils.getCurrentActivity();
-            if (controller != null) {
-                controller.hide();
-            }
-            NativeFeatureNavigator.navigate(act, target, clientName);
-            return;
-        }
-
-        disarmActiveNativeRow();
-        armedNativeKey = itemKey;
-        armedNativeTimestampMs = now;
-        armedChipTextView = chipTv;
-        armedChipIconView = chipIcon;
-        armedChipBg = chipBg;
-        armedDefaultLabel = defaultLabel;
-
-        String tapAgainMsg = Translator.get(Keys.NativeTapAgainHint, clientName);
-        if (currentPalette != null) {
-            if (chipTv != null) {
-                chipTv.setText(tapAgainMsg);
-                chipTv.setTextColor(currentPalette.accentBlue);
-            }
-            if (chipIcon != null) {
-                chipIcon.setColorFilter(currentPalette.accentBlue);
-            }
-            if (chipBg != null) {
-                chipBg.setColor(currentPalette.nativeChipArmedBg);
-            }
-        }
-        if (chipContainer != null) {
-            chipContainer.animate().cancel();
-            chipContainer.animate().scaleX(1.03f).scaleY(1.03f).setDuration(90)
-                    .withEndAction(() -> chipContainer.animate().scaleX(1f).scaleY(1f).setDuration(120).start())
-                    .start();
-        }
-        showFloatingToast(tapAgainMsg, NATIVE_DOUBLE_TAP_WINDOW_MS - 100L);
-
-        disarmNativeRunnable = this::disarmActiveNativeRow;
-        uiHandler.postDelayed(disarmNativeRunnable, NATIVE_DOUBLE_TAP_WINDOW_MS);
-    }
-
-    private void disarmActiveNativeRow() {
-        if (disarmNativeRunnable != null) {
-            uiHandler.removeCallbacks(disarmNativeRunnable);
-            disarmNativeRunnable = null;
-        }
-        if (currentPalette != null) {
-            if (armedChipTextView != null) {
-                if (armedDefaultLabel != null) {
-                    armedChipTextView.setText(armedDefaultLabel);
-                }
-                armedChipTextView.setTextColor(currentPalette.nativeChipText);
-            }
-            if (armedChipIconView != null) {
-                armedChipIconView.clearColorFilter();
-            }
-            if (armedChipBg != null) {
-                armedChipBg.setColor(currentPalette.nativeChipBg);
-            }
-        }
-        armedNativeKey = null;
-        armedNativeTimestampMs = 0L;
-        armedChipTextView = null;
-        armedChipIconView = null;
-        armedChipBg = null;
-        armedDefaultLabel = null;
-    }
-
     private void showFloatingToast(String text, long durationMs) {
         if (floatingToastView == null || TextUtils.isEmpty(text)) return;
         if (hideToastRunnable != null) {
@@ -1470,7 +1384,7 @@ public class SettingsActivity {
         floatingToastView.setText(text);
         floatingToastView.setVisibility(View.VISIBLE);
         floatingToastView.bringToFront();
-        floatingToastView.animate().cancel();
+        floatingToastView.animate().withEndAction(null).cancel();
         floatingToastView.animate().alpha(1f).setDuration(150).start();
         hideToastRunnable = () -> {
             if (floatingToastView != null) {
@@ -1491,14 +1405,13 @@ public class SettingsActivity {
             hideToastRunnable = null;
         }
         if (floatingToastView != null) {
-            floatingToastView.animate().cancel();
+            floatingToastView.animate().withEndAction(null).cancel();
             floatingToastView.setAlpha(0f);
             floatingToastView.setVisibility(View.GONE);
         }
     }
 
     private void clearTransientFeedback() {
-        disarmActiveNativeRow();
         hideFloatingToastImmediate();
     }
 

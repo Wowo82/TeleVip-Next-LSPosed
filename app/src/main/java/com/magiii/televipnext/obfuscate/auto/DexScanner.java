@@ -884,6 +884,49 @@ public class DexScanner {
         return null;
     }
 
+    /**
+     * Scans a method for the first static field written on targetOwnerDesc (optionally matching
+     * fieldTypeDesc) within maxInsns instructions after loading targetString.
+     */
+    public FieldInfo findStaticFieldWrittenAfterString(
+            String classDesc, String methodName, String[] paramDescs,
+            String targetString, String targetOwnerDesc, String fieldTypeDesc, int maxInsns) {
+        MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
+        if (m == null || targetString == null || maxInsns <= 0) return null;
+        DexPart part = m.dex;
+        int strIdx = part.findStringIndex(targetString);
+        if (strIdx < 0) return null;
+        int insnsSize = validInsnsSize(part, m.codeOff);
+        int insnsOff = m.codeOff + 16;
+        int remaining = 0;
+        int k = 0;
+        while (k < insnsSize) {
+            int op = part.buf.getShort(insnsOff + k * 2) & 0xFF;
+            int sIdx = readConstStringIdx(part, insnsOff, k, insnsSize, op);
+            if (sIdx >= 0) {
+                remaining = (sIdx == strIdx) ? maxInsns : 0;
+            } else if (remaining > 0) {
+                remaining--;
+                if ((op >= 0x67 && op <= 0x6d) && k + 1 < insnsSize) {
+                    int fIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                    if (fIdx < part.fieldSz) {
+                        int cIdx = part.buf.getShort(part.fieldOff + fIdx * 8) & 0xFFFF;
+                        int tIdx = part.buf.getShort(part.fieldOff + fIdx * 8 + 2) & 0xFFFF;
+                        int nIdx = part.buf.getInt(part.fieldOff + fIdx * 8 + 4);
+                        String owner = part.getType(cIdx);
+                        String type = part.getType(tIdx);
+                        if ((targetOwnerDesc == null || targetOwnerDesc.equals(owner))
+                                && (fieldTypeDesc == null || fieldTypeDesc.equals(type))) {
+                            return new FieldInfo(true, part.getString(nIdx), type);
+                        }
+                    }
+                }
+            }
+            k += insnWidth(part.buf, insnsOff, k, insnsSize);
+        }
+        return null;
+    }
+
     private static int validInsnsSize(DexPart part, int codeOff) {
         if (part == null || codeOff <= 0 || codeOff + 16 > part.data.length) return 0;
         int insnsSize = part.buf.getInt(codeOff + 12);

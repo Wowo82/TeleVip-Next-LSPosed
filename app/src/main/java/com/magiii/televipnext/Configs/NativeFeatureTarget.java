@@ -52,6 +52,7 @@ public final class NativeFeatureTarget {
     public final int[] uItemIds;
     public final String sectionHint;
     public final NativeFeatureTarget fallbackTarget;
+    public final NativeConfigBinding nativeConfigBinding;
 
     private NativeFeatureTarget(Builder b) {
         this.launchMode = b.launchMode != null ? b.launchMode : LaunchMode.INFO_ONLY;
@@ -68,6 +69,7 @@ public final class NativeFeatureTarget {
         this.uItemIds = b.uItemIds != null ? b.uItemIds.clone() : EMPTY_INTS;
         this.sectionHint = b.sectionHint;
         this.fallbackTarget = b.fallbackTarget;
+        this.nativeConfigBinding = b.nativeConfigBinding;
     }
 
     public boolean isJumpable() {
@@ -141,6 +143,7 @@ public final class NativeFeatureTarget {
         private int[] uItemIds;
         private String sectionHint;
         private NativeFeatureTarget fallbackTarget;
+        private NativeConfigBinding nativeConfigBinding;
 
         private Builder(LaunchMode launchMode, String targetClassName) {
             this.launchMode = launchMode;
@@ -195,6 +198,11 @@ public final class NativeFeatureTarget {
 
         public Builder fallback(NativeFeatureTarget fallback) {
             this.fallbackTarget = fallback;
+            return this;
+        }
+
+        public Builder nativeConfig(NativeConfigBinding binding) {
+            this.nativeConfigBinding = binding;
             return this;
         }
 

@@ -197,8 +197,15 @@ public class Keys {
     public static final String NativeBuiltInBadge = "NativeBuiltInBadge";
     public static final String NativeBuiltInHint = "NativeBuiltInHint";
     public static final String NativeBuiltInHintNoJump = "NativeBuiltInHintNoJump";
-    public static final String NativeTapAgainHint = "NativeTapAgainHint";
+    public static final String NativeBuiltInHintOff = "NativeBuiltInHintOff";
+    public static final String NativeBuiltInHintOn = "NativeBuiltInHintOn";
+    public static final String NativeConflictTitle = "NativeConflictTitle";
+    public static final String NativeConflictMessage = "NativeConflictMessage";
+    public static final String NativeConflictDisable = "NativeConflictDisable";
+    public static final String NativeConflictKeep = "NativeConflictKeep";
     public static final String NativeOpenFailed = "NativeOpenFailed";
+    public static final String NativeQuickToggledOff = "NativeQuickToggledOff";
+    public static final String NativeQuickToggledOn = "NativeQuickToggledOn";
     public static final String NagramHiddenFeatureTitle = "NagramHiddenFeatureTitle";
     public static final String NagramHiddenFeatureMessage = "NagramHiddenFeatureMessage";
     public static final String NagramHiddenFeatureEnableAndOpen = "NagramHiddenFeatureEnableAndOpen";
