@@ -15,6 +15,7 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.settings.ui.ForwardModePickerSheet;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.FileLoader;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
@@ -30,6 +31,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -39,9 +41,10 @@ import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 /**
- * Intercepts forwarding of messages from restricted (noforwards) chats/channels when
- * Removes Content-Saving is enabled and re-sends them as fresh copies instead of calling
- * TL_messages_forwardMessages (which Telegram's server rejects with CHAT_FORWARDS_RESTRICTED).
+ * Intercepts forwarding in {@code SendMessagesHelper} to bypass restricted-chat copy
+ * restrictions when Removes Content-Saving is enabled and present the interactive
+ * {@link ForwardModePickerSheet} (Native Forward / Message Only / With Source Info) with
+ * customizable {@link CopyAttributionFormatter} attribution when enabled.
  */
 public class ForwardAsCopyHelper {
 
@@ -65,6 +68,9 @@ public class ForwardAsCopyHelper {
                 return t;
             });
 
+    private static final ThreadLocal<Boolean> BYPASS_INTERCEPT = new ThreadLocal<>();
+    private static final ThreadLocal<ChatForwardPanelSnapshot> ACTIVE_CHAT_PANEL = new ThreadLocal<>();
+    private static PendingForwardBatch activePickerBatch = null;
     private static boolean initialized = false;
     private static volatile Field cachedOwnerField = null;
     private static volatile boolean ownerFieldScanned = false;
@@ -90,7 +96,14 @@ public class ForwardAsCopyHelper {
             XposedCompat.hookAllMethods(smhClass, fwdName, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (ConfigManager.removesContentSaving == null || !ConfigManager.removesContentSaving.isEnable()) {
+                    if (Boolean.TRUE.equals(BYPASS_INTERCEPT.get())) {
+                        return;
+                    }
+                    boolean removeSaving = ConfigManager.removesContentSaving != null
+                            && ConfigManager.removesContentSaving.isEnable();
+                    CopyAttributionFormatter.Config attrConfig = CopyAttributionConfig.load();
+                    boolean attrEnabled = attrConfig.enabled;
+                    if (!removeSaving && !attrEnabled) {
                         return;
                     }
                     if (param.args == null || param.args.length < 6) return;
@@ -109,34 +122,391 @@ public class ForwardAsCopyHelper {
                     boolean notify = param.args.length > 4 && param.args[4] instanceof Boolean ? (Boolean) param.args[4] : true;
                     int scheduleDate = param.args.length > 5 && param.args[5] instanceof Integer ? (Integer) param.args[5] : 0;
                     int scheduleRepeat = param.args.length > 6 && param.args[6] instanceof Integer ? (Integer) param.args[6] : 0;
-                    Object replyToTopMsg = param.args.length > 7 && !(param.args[7] instanceof Integer) ? param.args[7] : null;
+                    Object replyToTopMsg = extractReplyToTopMsg(param.args);
 
-                    ArrayList<Object> restricted = new ArrayList<>();
-                    ArrayList<Object> normal = new ArrayList<>();
+                    boolean copyNormalFallback = attrEnabled && !forwardFromMyName;
+
+                    ArrayList<Object> restrictedMsgs = new ArrayList<>();
+                    ArrayList<Object> normalMsgs = new ArrayList<>();
+                    ArrayList<Object> restrictedCopy = new ArrayList<>();
+                    ArrayList<Object> normalCopy = new ArrayList<>();
+                    ArrayList<Object> passthrough = new ArrayList<>();
                     for (Object msgObj : messages) {
                         if (msgObj == null) continue;
                         if (isRestrictedMessage(msgObj)) {
-                            restricted.add(msgObj);
+                            restrictedMsgs.add(msgObj);
+                            if (removeSaving) {
+                                restrictedCopy.add(msgObj);
+                            } else {
+                                passthrough.add(msgObj);
+                            }
                         } else {
-                            normal.add(msgObj);
+                            normalMsgs.add(msgObj);
+                            if (copyNormalFallback) {
+                                normalCopy.add(msgObj);
+                            } else {
+                                passthrough.add(msgObj);
+                            }
                         }
                     }
 
-                    if (restricted.isEmpty()) return;
+                    if (CopyAttributionFormatter.shouldShowForwardPicker(attrConfig.enabled, forwardFromMyName)) {
+                        boolean allowNative = !normalMsgs.isEmpty();
+                        boolean hasAnyHandled = allowNative || (!restrictedMsgs.isEmpty() && removeSaving);
+                        Method hookedMethod = param.method instanceof Method ? (Method) param.method : null;
+                        if (hasAnyHandled && hookedMethod != null && showInteractiveForwardPicker(
+                                param.thisObject, hookedMethod, param.args, restrictedMsgs, normalMsgs,
+                                removeSaving, allowNative, peer, hideCaption, notify,
+                                scheduleDate, scheduleRepeat, replyToTopMsg, attrConfig)) {
+                            param.setResult(0);
+                            return;
+                        }
+                    }
 
-                    sendCopies(param.thisObject, restricted, peer, forwardFromMyName, hideCaption,
-                            notify, scheduleDate, scheduleRepeat, replyToTopMsg);
+                    if (restrictedCopy.isEmpty() && normalCopy.isEmpty()) return;
 
-                    if (normal.isEmpty()) {
+                    if (!restrictedCopy.isEmpty()) {
+                        sendCopies(param.thisObject, restrictedCopy, peer, forwardFromMyName, hideCaption,
+                                notify, scheduleDate, scheduleRepeat, replyToTopMsg, false, attrConfig);
+                    }
+                    if (!normalCopy.isEmpty()) {
+                        sendCopies(param.thisObject, normalCopy, peer, forwardFromMyName, hideCaption,
+                                notify, scheduleDate, scheduleRepeat, replyToTopMsg, true, attrConfig);
+                    }
+
+                    if (passthrough.isEmpty()) {
                         param.setResult(0);
                     } else {
-                        param.args[0] = normal;
+                        param.args[0] = passthrough;
                     }
+                }
+            });
+            initChatForwardPanelHook();
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void initChatForwardPanelHook() {
+        try {
+            Class<?> chatActClass = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+            if (chatActClass == null) return;
+            String showFieldPanelName = Obfuscate.getMethodName("ChatActivity", "showFieldPanel");
+            if (TextUtils.isEmpty(showFieldPanelName)) return;
+            String paramsFieldName = Obfuscate.getFieldName("ChatActivity", "messagePreviewParams");
+            String topVisFieldName = Obfuscate.getFieldName("ChatActivity", "topViewWasVisible");
+            String fieldPanelShownName = Obfuscate.getFieldName("ChatActivity", "fieldPanelShown");
+
+            XposedCompat.hookAllMethods(chatActClass, showFieldPanelName, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (!CopyAttributionConfig.isEnabled() || param.thisObject == null || param.args == null
+                            || param.args.length < 8 || !(param.args[0] instanceof Boolean)
+                            || (Boolean) param.args[0]) {
+                        return;
+                    }
+                    try {
+                        Field paramsFld = ReflectHelper.findFieldIfExists(param.thisObject.getClass(), paramsFieldName);
+                        if (paramsFld == null) return;
+                        Object previewParams = paramsFld.get(param.thisObject);
+                        if (previewParams == null) return;
+
+                        Field topVisFld = ReflectHelper.findFieldIfExists(param.thisObject.getClass(), topVisFieldName);
+                        boolean hasTopVis = topVisFld != null;
+                        int topVis = hasTopVis ? topVisFld.getInt(param.thisObject) : 0;
+
+                        Field panelShownFld = ReflectHelper.findFieldIfExists(
+                                param.thisObject.getClass(), fieldPanelShownName);
+                        boolean hasPanelShown = panelShownFld != null;
+                        int panelShown = hasPanelShown ? panelShownFld.getInt(param.thisObject) : 0;
+
+                        ACTIVE_CHAT_PANEL.set(new ChatForwardPanelSnapshot(
+                                param.thisObject, previewParams, topVis, hasTopVis, panelShown, hasPanelShown));
+                    } catch (Throwable ignored) {}
+                }
+
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    ACTIVE_CHAT_PANEL.remove();
                 }
             });
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static final class ChatForwardPanelSnapshot {
+        final Object chatActivity;
+        final Object savedMessagePreviewParams;
+        final int savedTopViewWasVisible;
+        final boolean hasTopViewWasVisible;
+        final int savedFieldPanelShown;
+        final boolean hasFieldPanelShown;
+
+        ChatForwardPanelSnapshot(
+                Object chatActivity,
+                Object savedMessagePreviewParams,
+                int savedTopViewWasVisible,
+                boolean hasTopViewWasVisible,
+                int savedFieldPanelShown,
+                boolean hasFieldPanelShown) {
+            this.chatActivity = chatActivity;
+            this.savedMessagePreviewParams = savedMessagePreviewParams;
+            this.savedTopViewWasVisible = savedTopViewWasVisible;
+            this.hasTopViewWasVisible = hasTopViewWasVisible;
+            this.savedFieldPanelShown = savedFieldPanelShown;
+            this.hasFieldPanelShown = hasFieldPanelShown;
+        }
+
+        void markWaitingForSending() {
+            setWaitingFlag(true);
+        }
+
+        void restorePendingForward() {
+            setWaitingFlag(false);
+            try {
+                String paramsField = Obfuscate.getFieldName("ChatActivity", "messagePreviewParams");
+                Field pf = ReflectHelper.findFieldIfExists(chatActivity.getClass(), paramsField);
+                if (pf != null) {
+                    pf.set(chatActivity, savedMessagePreviewParams);
+                }
+                if (hasTopViewWasVisible) {
+                    restoreIntField("topViewWasVisible", savedTopViewWasVisible);
+                }
+                if (hasFieldPanelShown) {
+                    restoreIntField("fieldPanelShown", savedFieldPanelShown);
+                }
+                invokeEnterViewMethod(
+                        Obfuscate.getMethodName("ChatActivityEnterView", "setForceShowSendButton"),
+                        new Class<?>[]{boolean.class, boolean.class},
+                        true, true);
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+
+        private void restoreIntField(String logicalFieldName, int value) throws IllegalAccessException {
+            String fieldName = Obfuscate.getFieldName("ChatActivity", logicalFieldName);
+            Field f = ReflectHelper.findFieldIfExists(chatActivity.getClass(), fieldName);
+            if (f != null) {
+                f.setInt(chatActivity, value);
+            }
+        }
+
+        void dismissTopViewAfterSend() {
+            setWaitingFlag(false);
+            try {
+                invokeEnterViewMethod(
+                        Obfuscate.getMethodName("ChatActivityEnterView", "hideTopView"),
+                        new Class<?>[]{boolean.class},
+                        true);
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+
+        private void setWaitingFlag(boolean waiting) {
+            try {
+                String waitingField = Obfuscate.getFieldName("ChatActivity", "waitingForSendingMessageLoad");
+                Field wf = ReflectHelper.findFieldIfExists(chatActivity.getClass(), waitingField);
+                if (wf != null) {
+                    wf.setBoolean(chatActivity, waiting);
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        private void invokeEnterViewMethod(String methodName, Class<?>[] paramTypes, Object... args) throws Throwable {
+            if (TextUtils.isEmpty(methodName)) return;
+            String enterField = Obfuscate.getFieldName("ChatActivity", "chatActivityEnterView");
+            Field ef = ReflectHelper.findFieldIfExists(chatActivity.getClass(), enterField);
+            if (ef == null) return;
+            Object enterView = ef.get(chatActivity);
+            if (enterView == null) return;
+            Method m = ReflectHelper.findMethodInHierarchy(enterView.getClass(), methodName, paramTypes);
+            if (m != null) {
+                m.invoke(enterView, args);
+            }
+        }
+    }
+
+    private static final class PendingForwardTarget {
+        final Object smhRef;
+        final Method hookedMethod;
+        final Object[] savedArgs;
+        final ArrayList<Object> restrictedMsgs;
+        final ArrayList<Object> normalMsgs;
+        final boolean removeSaving;
+        final long peer;
+        final boolean hideCaption;
+        final boolean notify;
+        final int scheduleDate;
+        final int scheduleRepeat;
+        final Object replyToTopMsg;
+        final CopyAttributionFormatter.Config attrConfig;
+
+        PendingForwardTarget(
+                Object smhRef,
+                Method hookedMethod,
+                Object[] rawArgs,
+                ArrayList<Object> restrictedMsgs,
+                ArrayList<Object> normalMsgs,
+                boolean removeSaving,
+                long peer,
+                boolean hideCaption,
+                boolean notify,
+                int scheduleDate,
+                int scheduleRepeat,
+                Object replyToTopMsg,
+                CopyAttributionFormatter.Config attrConfig) {
+            this.smhRef = smhRef;
+            this.hookedMethod = hookedMethod;
+            this.savedArgs = rawArgs.clone();
+            this.restrictedMsgs = new ArrayList<>(restrictedMsgs);
+            this.normalMsgs = new ArrayList<>(normalMsgs);
+            this.removeSaving = removeSaving;
+            this.peer = peer;
+            this.hideCaption = hideCaption;
+            this.notify = notify;
+            this.scheduleDate = scheduleDate;
+            this.scheduleRepeat = scheduleRepeat;
+            this.replyToTopMsg = replyToTopMsg;
+            this.attrConfig = attrConfig;
+        }
+    }
+
+    private static final class PendingForwardBatch {
+        final List<PendingForwardTarget> targets = new ArrayList<>();
+        ChatForwardPanelSnapshot chatPanel;
+    }
+
+    private static boolean showInteractiveForwardPicker(
+            Object smhRef,
+            Method hookedMethod,
+            Object[] rawArgs,
+            ArrayList<Object> restrictedMsgs,
+            ArrayList<Object> normalMsgs,
+            boolean removeSaving,
+            boolean allowNative,
+            long peer,
+            boolean hideCaption,
+            boolean notify,
+            int scheduleDate,
+            int scheduleRepeat,
+            Object replyToTopMsg,
+            CopyAttributionFormatter.Config attrConfig) {
+        PendingForwardTarget target = new PendingForwardTarget(
+                smhRef, hookedMethod, rawArgs, restrictedMsgs, normalMsgs, removeSaving,
+                peer, hideCaption, notify, scheduleDate, scheduleRepeat, replyToTopMsg, attrConfig);
+
+        if (Looper.myLooper() == Looper.getMainLooper() && activePickerBatch != null) {
+            activePickerBatch.targets.add(target);
+            return true;
+        }
+
+        PendingForwardBatch batch = new PendingForwardBatch();
+        batch.targets.add(target);
+        batch.chatPanel = ACTIVE_CHAT_PANEL.get();
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            activePickerBatch = batch;
+        }
+
+        int totalCount = restrictedMsgs.size() + normalMsgs.size();
+        boolean shown = ForwardModePickerSheet.show(
+                totalCount,
+                allowNative,
+                choice -> dispatchBatch(batch, choice),
+                () -> {
+                    if (activePickerBatch == batch) {
+                        activePickerBatch = null;
+                    }
+                },
+                () -> {
+                    if (batch.chatPanel != null) {
+                        batch.chatPanel.restorePendingForward();
+                    }
+                });
+        if (shown && batch.chatPanel != null) {
+            batch.chatPanel.markWaitingForSending();
+        }
+        if (!shown && activePickerBatch == batch) {
+            activePickerBatch = null;
+        }
+        return shown;
+    }
+
+    private static void dispatchBatch(PendingForwardBatch batch, int choice) {
+        if (activePickerBatch == batch) {
+            activePickerBatch = null;
+        }
+        for (PendingForwardTarget t : batch.targets) {
+            dispatchTarget(t, choice);
+        }
+        if (batch.chatPanel != null) {
+            batch.chatPanel.dismissTopViewAfterSend();
+        }
+    }
+
+    private static void dispatchTarget(PendingForwardTarget t, int choice) {
+        boolean hideSender = choice == ForwardModePickerSheet.CHOICE_HIDE_SENDER;
+        ArrayList<Object> restrictedCopy = t.removeSaving ? t.restrictedMsgs : new ArrayList<>();
+        ArrayList<Object> unbypassableRestricted = t.removeSaving ? new ArrayList<>() : t.restrictedMsgs;
+
+        if (!restrictedCopy.isEmpty()) {
+            sendCopies(t.smhRef, restrictedCopy, t.peer, hideSender, t.hideCaption,
+                    t.notify, t.scheduleDate, t.scheduleRepeat, t.replyToTopMsg, false, t.attrConfig);
+        }
+
+        if (choice == ForwardModePickerSheet.CHOICE_SOURCE) {
+            if (!t.normalMsgs.isEmpty()) {
+                sendCopies(t.smhRef, t.normalMsgs, t.peer, false, t.hideCaption,
+                        t.notify, t.scheduleDate, t.scheduleRepeat, t.replyToTopMsg, true, t.attrConfig);
+            }
+            if (!unbypassableRestricted.isEmpty()) {
+                invokeOriginalForward(t.smhRef, t.hookedMethod, t.savedArgs, unbypassableRestricted, false);
+            }
+            return;
+        }
+
+        ArrayList<Object> passthrough = new ArrayList<>(t.normalMsgs);
+        passthrough.addAll(unbypassableRestricted);
+        if (!passthrough.isEmpty()) {
+            invokeOriginalForward(t.smhRef, t.hookedMethod, t.savedArgs, passthrough, hideSender);
+        }
+    }
+
+    private static void invokeOriginalForward(
+            Object smhRef, Method hookedMethod, Object[] savedArgs, ArrayList<Object> list, boolean forwardFromMyName) {
+        if (hookedMethod == null || list == null || list.isEmpty()) return;
+        Object[] argsCopy = savedArgs.clone();
+        argsCopy[0] = list;
+        argsCopy[2] = Boolean.valueOf(forwardFromMyName);
+        BYPASS_INTERCEPT.set(Boolean.TRUE);
+        try {
+            hookedMethod.setAccessible(true);
+            hookedMethod.invoke(smhRef, argsCopy);
+        } catch (Throwable t) {
+            Logger.e(t);
+        } finally {
+            BYPASS_INTERCEPT.remove();
+        }
+    }
+
+    private static Object extractReplyToTopMsg(Object[] args) {
+        if (args == null) return null;
+        for (int i = 5; i < args.length; i++) {
+            Object arg = args[i];
+            if (arg != null && isMessageObjectInstance(arg)) {
+                return arg;
+            }
+        }
+        return (args.length > 7 && !(args[7] instanceof Integer) && !(args[7] instanceof Long)) ? args[7] : null;
+    }
+
+    private static boolean isMessageObjectInstance(Object arg) {
+        if (arg == null) return false;
+        Class<?> moCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+        if (moCls != null && moCls.isInstance(arg)) return true;
+        return arg.getClass().getName().contains("MessageObject");
     }
 
     private static boolean isRestrictedMessage(Object msgObj) {
@@ -281,7 +651,8 @@ public class ForwardAsCopyHelper {
     private static void sendCopies(Object smh, List<Object> messages, long peer,
                                    boolean forwardFromMyName, boolean hideCaption,
                                    boolean notify, int scheduleDate, int scheduleRepeat,
-                                   Object replyToTopMsg) {
+                                   Object replyToTopMsg, boolean allowServerMediaRef,
+                                   CopyAttributionFormatter.Config attrConfig) {
         // Group consecutive album items sharing non-zero grouped_id
         Map<Long, List<Object>> albumBuckets = new LinkedHashMap<>();
         long syntheticKey = -1L;
@@ -311,9 +682,9 @@ public class ForwardAsCopyHelper {
         int idx = 0;
         boolean missingMediaNotified = false;
         boolean sendFailedNotified = false;
-        while (idx < orderedBuckets.size() && isBucketReady(orderedBuckets.get(idx), account)) {
+        while (idx < orderedBuckets.size() && isBucketReady(orderedBuckets.get(idx), account, allowServerMediaRef)) {
             int r = sendBucket(smh, account, orderedBuckets.get(idx), peer, forwardFromMyName, hideCaption,
-                    notify, scheduleDate, scheduleRepeat, replyToTopMsg);
+                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, allowServerMediaRef, attrConfig);
             if (r == RESULT_MISSING_MEDIA) missingMediaNotified = true;
             else if (r == RESULT_SEND_FAILED) sendFailedNotified = true;
             idx++;
@@ -327,7 +698,7 @@ public class ForwardAsCopyHelper {
         boolean startedAny = false;
         for (int i = idx; i < orderedBuckets.size(); i++) {
             List<Object> b = orderedBuckets.get(i);
-            if (!isBucketReady(b, account)) {
+            if (!isBucketReady(b, account, allowServerMediaRef)) {
                 if (triggerDownloadsForBucket(b, account)) {
                     startedAny = true;
                 }
@@ -337,7 +708,7 @@ public class ForwardAsCopyHelper {
         if (!startedAny) {
             for (int i = idx; i < orderedBuckets.size(); i++) {
                 int r = sendBucket(smh, account, orderedBuckets.get(i), peer, forwardFromMyName, hideCaption,
-                        notify, scheduleDate, scheduleRepeat, replyToTopMsg);
+                        notify, scheduleDate, scheduleRepeat, replyToTopMsg, allowServerMediaRef, attrConfig);
                 if (r == RESULT_MISSING_MEDIA) missingMediaNotified = true;
                 else if (r == RESULT_SEND_FAILED) sendFailedNotified = true;
             }
@@ -348,7 +719,7 @@ public class ForwardAsCopyHelper {
         showToast(Translator.get(Keys.DownloadingMediaToForward));
         PendingForwardTask task = new PendingForwardTask(
                 smh, account, orderedBuckets, idx, peer, forwardFromMyName, hideCaption,
-                notify, scheduleDate, scheduleRepeat, replyToTopMsg);
+                notify, scheduleDate, scheduleRepeat, replyToTopMsg, allowServerMediaRef, attrConfig);
         task.start();
     }
 
@@ -363,6 +734,8 @@ public class ForwardAsCopyHelper {
         final int scheduleDate;
         final int scheduleRepeat;
         final Object replyToTopMsg;
+        final boolean allowServerMediaRef;
+        final CopyAttributionFormatter.Config attrConfig;
 
         int nextIdx;
         long bucketStartMs;
@@ -373,7 +746,8 @@ public class ForwardAsCopyHelper {
 
         PendingForwardTask(Object smh, int account, List<List<Object>> buckets, int startIdx, long peer,
                            boolean forwardFromMyName, boolean hideCaption, boolean notify,
-                           int scheduleDate, int scheduleRepeat, Object replyToTopMsg) {
+                           int scheduleDate, int scheduleRepeat, Object replyToTopMsg,
+                           boolean allowServerMediaRef, CopyAttributionFormatter.Config attrConfig) {
             this.smh = smh;
             this.account = account;
             this.buckets = buckets;
@@ -385,6 +759,8 @@ public class ForwardAsCopyHelper {
             this.scheduleDate = scheduleDate;
             this.scheduleRepeat = scheduleRepeat;
             this.replyToTopMsg = replyToTopMsg;
+            this.allowServerMediaRef = allowServerMediaRef;
+            this.attrConfig = attrConfig;
             this.bucketStartMs = System.currentTimeMillis();
         }
 
@@ -397,7 +773,7 @@ public class ForwardAsCopyHelper {
             try {
                 while (nextIdx < buckets.size()) {
                     List<Object> head = buckets.get(nextIdx);
-                    if (isBucketReady(head, account)) {
+                    if (isBucketReady(head, account, allowServerMediaRef)) {
                         dispatchBucket(head);
                         advance();
                         continue;
@@ -429,7 +805,7 @@ public class ForwardAsCopyHelper {
         private void dispatchBucket(List<Object> head) {
             MAIN_HANDLER.post(() -> {
                 int r = sendBucket(smh, account, head, peer, forwardFromMyName, hideCaption,
-                        notify, scheduleDate, scheduleRepeat, replyToTopMsg);
+                        notify, scheduleDate, scheduleRepeat, replyToTopMsg, allowServerMediaRef, attrConfig);
                 if (r == RESULT_MISSING_MEDIA && !missingToastShown) {
                     missingToastShown = true;
                     showToast(Translator.get(Keys.DownloadMediaForForwardFailed));
@@ -458,18 +834,19 @@ public class ForwardAsCopyHelper {
     private static int sendBucket(Object smh, int account, List<Object> bucket, long peer,
                                   boolean forwardFromMyName, boolean hideCaption,
                                   boolean notify, int scheduleDate, int scheduleRepeat,
-                                  Object replyToTopMsg) {
+                                  Object replyToTopMsg, boolean allowServerMediaRef,
+                                  CopyAttributionFormatter.Config attrConfig) {
         if (bucket == null || bucket.isEmpty()) return RESULT_OK;
         if (bucket.size() > 1) {
             if (sendMediaAlbum(account, bucket, peer, forwardFromMyName, hideCaption,
-                    notify, scheduleDate, scheduleRepeat, replyToTopMsg)) {
+                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, attrConfig)) {
                 return RESULT_OK;
             }
         }
         int status = RESULT_OK;
         for (Object m : bucket) {
             int r = sendSingleCopy(smh, account, m, peer, forwardFromMyName, hideCaption,
-                    notify, scheduleDate, scheduleRepeat, replyToTopMsg);
+                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, allowServerMediaRef, attrConfig);
             if (r == RESULT_MISSING_MEDIA) {
                 status = RESULT_MISSING_MEDIA;
             } else if (r == RESULT_SEND_FAILED && status == RESULT_OK) {
@@ -479,14 +856,41 @@ public class ForwardAsCopyHelper {
         return status;
     }
 
-    private static boolean isBucketReady(List<Object> bucket, int account) {
+    private static boolean isBucketReady(List<Object> bucket, int account, boolean allowServerMediaRef) {
         if (bucket == null || bucket.isEmpty()) return true;
+        if (allowServerMediaRef && bucket.size() == 1 && canUseServerMediaRef(bucket.get(0))) {
+            return true;
+        }
         for (Object msgObj : bucket) {
             if (!isMediaReadyForMessage(msgObj, account)) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static boolean canUseServerMediaRef(Object msgObj) {
+        Object owner = getOwner(msgObj);
+        if (owner == null) return false;
+        Object media = getField(owner, "media");
+        if (isEmptyOrWebPageMedia(media)) return true;
+
+        Object photo = getField(media, "photo");
+        if (photo != null && !photo.getClass().getSimpleName().contains("Empty")) {
+            return hasServerRef(photo);
+        }
+        Object document = getField(media, "document");
+        if (document != null && !document.getClass().getSimpleName().contains("Empty")) {
+            if (isStickerMessage(msgObj, document)) return true;
+            return hasServerRef(document);
+        }
+        return true;
+    }
+
+    private static boolean hasServerRef(Object tlMediaObj) {
+        return tlMediaObj != null
+                && getLongOrIntField(tlMediaObj, "id") != 0L
+                && getLongOrIntField(tlMediaObj, "access_hash") != 0L;
     }
 
     private static boolean hasLargeMedia(List<Object> bucket) {
@@ -682,39 +1086,50 @@ public class ForwardAsCopyHelper {
     private static int sendSingleCopy(Object smh, int account, Object msgObj, long peer,
                                       boolean forwardFromMyName, boolean hideCaption,
                                       boolean notify, int scheduleDate, int scheduleRepeat,
-                                      Object replyToTopMsg) {
+                                      Object replyToTopMsg, boolean allowServerMediaRef,
+                                      CopyAttributionFormatter.Config attrConfig) {
         try {
             Object owner = getOwner(msgObj);
             if (owner == null) return RESULT_OK;
 
-            Attribution attr = buildAttribution(msgObj, owner, forwardFromMyName);
-            String prefix = attr != null ? attr.prefix : null;
+            ResolvedHeader resolved = buildAttribution(account, msgObj, owner, forwardFromMyName, attrConfig);
+            CopyAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
             Object media = getField(owner, "media");
             String rawText = getStringField(owner, "message");
             ArrayList<Object> rawEntities = getListField(owner, "entities");
 
             if (isEmptyOrWebPageMedia(media)) {
-                String text = buildCombinedText(prefix, rawText, false);
-                if (TextUtils.isEmpty(text)) return RESULT_OK;
-                ArrayList<Object> entities = combineEntities(attr, rawEntities, true);
+                CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
+                        header, attrConfig, rawText, CopyAttributionFormatter.MAX_TEXT_LENGTH, false);
+                if (TextUtils.isEmpty(composed.text)) return RESULT_OK;
+                ArrayList<Object> entities = combineEntities(resolved, composed, rawEntities, true);
                 Object webPage = media != null ? getField(media, "webpage") : null;
-                boolean ok = sendTextParams(smh, text, peer, replyToTopMsg, webPage, entities, notify, scheduleDate, scheduleRepeat);
+                boolean ok = sendTextParams(smh, composed.text, peer, replyToTopMsg, webPage, entities, notify, scheduleDate, scheduleRepeat);
                 if (!ok) Logger.w("ForwardAsCopy: sendTextParams failed peer=" + peer);
                 return ok ? RESULT_OK : RESULT_SEND_FAILED;
             }
 
             Object photo = getField(media, "photo");
             if (photo != null && !photo.getClass().getSimpleName().contains("Empty")) {
+                String body = hideCaption ? "" : rawText;
+                CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
+                        header, attrConfig, body, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
+                ArrayList<Object> entities = combineEntities(resolved, composed, rawEntities, !hideCaption);
+
                 File f = resolvePhotoFile(account, owner, photo);
+                if (allowServerMediaRef && hasServerRef(photo)) {
+                    if (sendExistingPhotoParams(smh, photo, f, peer, replyToTopMsg,
+                            composed.text, entities, notify, scheduleDate, scheduleRepeat, msgObj)) {
+                        return RESULT_OK;
+                    }
+                }
                 if (f == null || !f.exists()) {
                     Logger.w("ForwardAsCopy: photo file missing f=" + f);
                     return RESULT_MISSING_MEDIA;
                 }
-                String caption = buildCombinedText(prefix, hideCaption ? "" : rawText, true);
-                ArrayList<Object> entities = combineEntities(attr, rawEntities, !hideCaption);
-                boolean ok = sendPhotoFile(account, f, peer, replyToTopMsg, caption, entities, notify, scheduleDate);
+                boolean ok = sendPhotoFile(account, f, peer, replyToTopMsg, composed.text, entities, notify, scheduleDate);
                 if (!ok) {
-                    ok = sendSingleFileAsMedia(account, f, false, false, peer, replyToTopMsg, caption, entities,
+                    ok = sendSingleFileAsMedia(account, f, false, false, peer, replyToTopMsg, composed.text, entities,
                             notify, scheduleDate, scheduleRepeat);
                 }
                 if (!ok) Logger.w("ForwardAsCopy: sendPhotoFile failed path=" + f.getAbsolutePath());
@@ -724,59 +1139,86 @@ public class ForwardAsCopyHelper {
             Object document = getField(media, "document");
             if (document != null && !document.getClass().getSimpleName().contains("Empty")) {
                 if (isStickerMessage(msgObj, document)) {
-                    if (attr != null) {
-                        sendTextParams(smh, attr.prefix.trim(), peer, replyToTopMsg, null, attr.entities, notify, scheduleDate, scheduleRepeat);
+                    boolean bottomAttr = attrConfig != null && attrConfig.position == CopyAttributionFormatter.POS_BOTTOM;
+                    if (!bottomAttr && resolved != null) {
+                        sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
                     }
                     boolean ok = sendStickerDocument(smh, document, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
+                    if (ok && bottomAttr && resolved != null) {
+                        sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
+                    }
                     if (!ok) Logger.w("ForwardAsCopy: sendStickerDocument failed");
                     return ok ? RESULT_OK : RESULT_SEND_FAILED;
                 }
+                String body = hideCaption ? "" : rawText;
+                CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
+                        header, attrConfig, body, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
+                ArrayList<Object> entities = combineEntities(resolved, composed, rawEntities, !hideCaption);
+
                 File f = resolveDocumentFile(account, owner, document);
+                if (allowServerMediaRef && hasServerRef(document)) {
+                    if (sendExistingDocumentParams(smh, document, f, peer, replyToTopMsg,
+                            composed.text, entities, notify, scheduleDate, scheduleRepeat, msgObj)) {
+                        return RESULT_OK;
+                    }
+                }
                 if (f == null || !f.exists()) {
                     Logger.w("ForwardAsCopy: document file missing f=" + f);
                     return RESULT_MISSING_MEDIA;
                 }
-                String caption = buildCombinedText(prefix, hideCaption ? "" : rawText, true);
-                ArrayList<Object> entities = combineEntities(attr, rawEntities, !hideCaption);
                 if (isVideoDocument(document)) {
-                    if (sendSingleVideoAsMedia(account, f, peer, replyToTopMsg, caption, entities,
+                    if (sendSingleVideoAsMedia(account, f, peer, replyToTopMsg, composed.text, entities,
                             notify, scheduleDate, scheduleRepeat)) {
                         return RESULT_OK;
                     }
                 } else {
-                    if (sendSingleDocumentAsMedia(account, f, peer, replyToTopMsg, caption, entities,
+                    if (sendSingleDocumentAsMedia(account, f, peer, replyToTopMsg, composed.text, entities,
                             notify, scheduleDate, scheduleRepeat)) {
                         return RESULT_OK;
                     }
                 }
                 String mime = getStringField(document, "mime_type");
-                String fallbackCap = buildCombinedText(attr != null ? attr.plainFallback : null, hideCaption ? "" : rawText, true);
+                String fallbackCap = header != null
+                        ? CopyAttributionFormatter.compose(
+                                new CopyAttributionFormatter.FormattedHeader(header.plainFallback, header.plainFallback, header.entities),
+                                attrConfig, body, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true).text
+                        : body;
                 boolean ok = sendDocumentFile(account, f, mime, peer, replyToTopMsg, fallbackCap, notify);
                 if (!ok) Logger.w("ForwardAsCopy: sendDocumentFile failed path=" + f.getAbsolutePath());
                 return ok ? RESULT_OK : RESULT_SEND_FAILED;
             }
 
+            boolean bottomAttr = attrConfig != null && attrConfig.position == CopyAttributionFormatter.POS_BOTTOM;
             String mediaClassName = media.getClass().getSimpleName();
             if (mediaClassName.contains("Geo") || mediaClassName.contains("Venue")) {
-                if (attr != null) {
-                    sendTextParams(smh, attr.prefix.trim(), peer, replyToTopMsg, null, attr.entities, notify, scheduleDate, scheduleRepeat);
+                if (!bottomAttr && resolved != null) {
+                    sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
                 }
-                return sendMediaParams(smh, media, peer, replyToTopMsg, notify, scheduleDate) ? RESULT_OK : RESULT_SEND_FAILED;
+                boolean ok = sendMediaParams(smh, media, peer, replyToTopMsg, notify, scheduleDate);
+                if (ok && bottomAttr && resolved != null) {
+                    sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
+                }
+                return ok ? RESULT_OK : RESULT_SEND_FAILED;
             }
 
             String phone = getStringField(media, "phone_number");
             if (phone != null) {
-                if (attr != null) {
-                    sendTextParams(smh, attr.prefix.trim(), peer, replyToTopMsg, null, attr.entities, notify, scheduleDate, scheduleRepeat);
+                if (!bottomAttr && resolved != null) {
+                    sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
                 }
-                return sendContactParams(smh, media, phone, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat) ? RESULT_OK : RESULT_SEND_FAILED;
+                boolean ok = sendContactParams(smh, media, phone, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
+                if (ok && bottomAttr && resolved != null) {
+                    sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
+                }
+                return ok ? RESULT_OK : RESULT_SEND_FAILED;
             }
 
             // Fallback: send text/caption if present
             if (!TextUtils.isEmpty(rawText)) {
-                String text = buildCombinedText(prefix, rawText, false);
-                ArrayList<Object> entities = combineEntities(attr, rawEntities, true);
-                return sendTextParams(smh, text, peer, replyToTopMsg, null, entities, notify, scheduleDate, scheduleRepeat)
+                CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
+                        header, attrConfig, rawText, CopyAttributionFormatter.MAX_TEXT_LENGTH, false);
+                ArrayList<Object> entities = combineEntities(resolved, composed, rawEntities, true);
+                return sendTextParams(smh, composed.text, peer, replyToTopMsg, null, entities, notify, scheduleDate, scheduleRepeat)
                         ? RESULT_OK : RESULT_SEND_FAILED;
             }
         } catch (Throwable t) {
@@ -786,10 +1228,20 @@ public class ForwardAsCopyHelper {
         return RESULT_OK;
     }
 
+    private static void sendSeparateAttribution(
+            Object smh, ResolvedHeader resolved, long peer, Object replyToTopMsg,
+            boolean notify, int scheduleDate, int scheduleRepeat) {
+        if (resolved == null || resolved.header == null) return;
+        CopyAttributionFormatter.ComposedText composed = new CopyAttributionFormatter.ComposedText(
+                resolved.header.headerText, 0, 0, 0);
+        ArrayList<Object> ents = combineEntities(resolved, composed, null, false);
+        sendTextParams(smh, composed.text, peer, replyToTopMsg, null, ents, notify, scheduleDate, scheduleRepeat);
+    }
+
     private static boolean sendMediaAlbum(int account, List<Object> bucket, long peer,
                                           boolean forwardFromMyName, boolean hideCaption,
                                           boolean notify, int scheduleDate, int scheduleRepeat,
-                                          Object replyToTopMsg) {
+                                          Object replyToTopMsg, CopyAttributionFormatter.Config attrConfig) {
         try {
             Class<?> smiClass = ClassLoad.getClass(ClassNames.SENDING_MEDIA_INFO, Utils.classLoader, false);
             if (smiClass == null) return false;
@@ -822,14 +1274,17 @@ public class ForwardAsCopyHelper {
                 ReflectHelper.setObjectField(smi, pathField, f.getAbsolutePath());
                 ReflectHelper.setBooleanField(smi, isVideoField, isVideo);
 
-                Attribution attr = mediaList.isEmpty() ? buildAttribution(msgObj, owner, forwardFromMyName) : null;
-                String prefix = attr != null ? attr.prefix : null;
+                ResolvedHeader resolved = mediaList.isEmpty()
+                        ? buildAttribution(account, msgObj, owner, forwardFromMyName, attrConfig)
+                        : null;
+                CopyAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
                 String rawCap = hideCaption ? "" : getStringField(owner, "message");
-                String caption = buildCombinedText(prefix, rawCap, true);
-                if (!TextUtils.isEmpty(caption)) {
-                    ReflectHelper.setObjectField(smi, captionField, caption);
+                CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
+                        header, attrConfig, rawCap, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
+                if (!TextUtils.isEmpty(composed.text)) {
+                    ReflectHelper.setObjectField(smi, captionField, composed.text);
                 }
-                ArrayList<Object> ents = combineEntities(attr, getListField(owner, "entities"), !hideCaption);
+                ArrayList<Object> ents = combineEntities(resolved, composed, getListField(owner, "entities"), !hideCaption);
                 if (ents != null && !ents.isEmpty()) {
                     ReflectHelper.setObjectField(smi, entitiesField, ents);
                 }
@@ -1015,6 +1470,124 @@ public class ForwardAsCopyHelper {
             Logger.e(t);
             return false;
         }
+    }
+
+    private static boolean sendExistingPhotoParams(
+            Object smh, Object photo, File localFile, long peer, Object replyToTopMsg,
+            String caption, ArrayList<Object> entities, boolean notify,
+            int scheduleDate, int scheduleRepeat, Object parentObj) {
+        Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
+        if (paramsCls == null) return false;
+
+        Method best = null;
+        for (Method m : paramsCls.getDeclaredMethods()) {
+            Class<?>[] pt = m.getParameterTypes();
+            if (!Modifier.isStatic(m.getModifiers()) || !paramsCls.isAssignableFrom(m.getReturnType())) continue;
+            if (pt.length < 25 || pt[0] != String.class || pt[1] != String.class) continue;
+            for (Class<?> t : pt) {
+                if (t.isInstance(photo)) {
+                    if (best == null || pt.length > best.getParameterTypes().length) {
+                        best = m;
+                    }
+                    break;
+                }
+            }
+        }
+        if (best == null) return false;
+
+        Class<?>[] pt = best.getParameterTypes();
+        Object[] args = new Object[pt.length];
+        String localPath = (localFile != null && localFile.exists()) ? localFile.getAbsolutePath() : null;
+        int strIdx = 0;
+        int boolIdx = 0;
+        int intIdx = 0;
+        int msgObjIdx = 0;
+        for (int i = 0; i < pt.length; i++) {
+            Class<?> t = pt[i];
+            if (t == String.class) {
+                if (strIdx == 1) args[i] = caption;
+                else if (strIdx == 2) args[i] = localPath;
+                strIdx++;
+            } else if (t.isInstance(photo) && args[i] == null && i > 1 && i < 10) {
+                args[i] = photo;
+            } else if (t == long.class) {
+                args[i] = peer;
+            } else if (t == boolean.class) {
+                args[i] = (boolIdx == 1) ? notify : Boolean.FALSE;
+                boolIdx++;
+            } else if (t == int.class) {
+                args[i] = (intIdx == 0) ? scheduleDate : (intIdx == 1 ? scheduleRepeat : 0);
+                intIdx++;
+            } else if (t == ArrayList.class) {
+                args[i] = entities;
+            } else if (t == Object.class) {
+                args[i] = parentObj;
+            } else if (isMessageObjectParam(t, replyToTopMsg)) {
+                if (msgObjIdx == 1) args[i] = replyToTopMsg;
+                msgObjIdx++;
+            }
+        }
+        try {
+            best.setAccessible(true);
+            Object params = best.invoke(null, args);
+            return invokeSendMessageParams(smh, params);
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    private static boolean sendExistingDocumentParams(
+            Object smh, Object document, File localFile, long peer, Object replyToTopMsg,
+            String caption, ArrayList<Object> entities, boolean notify,
+            int scheduleDate, int scheduleRepeat, Object parentObj) {
+        Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
+        if (paramsCls == null) return false;
+        String ofDoc = Obfuscate.getMethodName("SendMessageParams", "ofDocument");
+        if (ofDoc == null || "ofDocument".equals(ofDoc)) ofDoc = "of";
+
+        String localPath = (localFile != null && localFile.exists()) ? localFile.getAbsolutePath() : null;
+        Object params = null;
+        for (Method m : paramsCls.getDeclaredMethods()) {
+            Class<?>[] pt = m.getParameterTypes();
+            if (Modifier.isStatic(m.getModifiers()) && m.getName().equals(ofDoc)
+                    && pt.length >= 15 && pt[0].isInstance(document)) {
+                Object[] args = new Object[pt.length];
+                args[0] = document;
+                int strIdx = 0;
+                int intIdx = 0;
+                int boolIdx = 0;
+                int msgObjIdx = 0;
+                for (int i = 1; i < pt.length; i++) {
+                    Class<?> t = pt[i];
+                    if (t == long.class) {
+                        args[i] = peer;
+                    } else if (t == String.class) {
+                        args[i] = (strIdx == 0) ? localPath : caption;
+                        strIdx++;
+                    } else if (t == ArrayList.class) {
+                        args[i] = entities;
+                    } else if (t == boolean.class) {
+                        args[i] = (boolIdx == 0) ? notify : Boolean.FALSE;
+                        boolIdx++;
+                    } else if (t == int.class) {
+                        args[i] = (intIdx == 0) ? scheduleDate : (intIdx == 1 ? scheduleRepeat : 0);
+                        intIdx++;
+                    } else if (t == Object.class) {
+                        args[i] = parentObj;
+                    } else if (isMessageObjectParam(t, replyToTopMsg)) {
+                        if (msgObjIdx == 1) args[i] = replyToTopMsg;
+                        msgObjIdx++;
+                    }
+                }
+                try {
+                    m.setAccessible(true);
+                    params = m.invoke(null, args);
+                    break;
+                } catch (Throwable ignored) {}
+            }
+        }
+        return invokeSendMessageParams(smh, params);
     }
 
     private static boolean sendStickerDocument(Object smh, Object document, long peer,
@@ -1484,26 +2057,32 @@ public class ForwardAsCopyHelper {
         return mime != null && mime.startsWith("video/");
     }
 
-    private static final class Attribution {
-        final String prefix;
-        final String plainFallback;
-        final ArrayList<Object> entities;
+    private static final class ResolvedHeader {
+        final CopyAttributionFormatter.FormattedHeader header;
+        final Object mc;
+        final Object senderUser;
 
-        Attribution(String prefix, String plainFallback, ArrayList<Object> entities) {
-            this.prefix = prefix;
-            this.plainFallback = plainFallback;
-            this.entities = entities;
+        ResolvedHeader(CopyAttributionFormatter.FormattedHeader header, Object mc, Object senderUser) {
+            this.header = header;
+            this.mc = mc;
+            this.senderUser = senderUser;
         }
     }
 
-    private static Attribution buildAttribution(Object msgObj, Object owner, boolean forwardFromMyName) {
-        if (forwardFromMyName || ConfigManager.sayWhereCopyCameFrom == null || !ConfigManager.sayWhereCopyCameFrom.isEnable()) {
+    private static ResolvedHeader buildAttribution(
+            int account,
+            Object msgObj,
+            Object owner,
+            boolean forwardFromMyName,
+            CopyAttributionFormatter.Config attrConfig) {
+        if (forwardFromMyName || attrConfig == null || !attrConfig.enabled) {
             return null;
         }
         long did = getMessageDialogId(msgObj, owner);
         if (did == 0L) return null;
 
         int msgId = getIntField(owner, "id");
+        long dateEpochSec = getLongOrIntField(owner, "date");
         String chatTitle = null;
         String messageUrl = null;
         String senderName = null;
@@ -1583,8 +2162,16 @@ public class ForwardAsCopyHelper {
                     senderUrl = null;
                 }
             } else {
-                senderUser = getUserById(mc, did);
-                senderName = formatUserName(senderUser, did);
+                long senderUserId = did;
+                if (getBooleanField(owner, "out")) {
+                    try {
+                        UserConfig uc = UserConfig.getInstance(account);
+                        long selfId = uc != null ? uc.getClientUserId() : 0L;
+                        if (selfId != 0L) senderUserId = selfId;
+                    } catch (Throwable ignored) {}
+                }
+                senderUser = getUserById(mc, senderUserId);
+                senderName = formatUserName(senderUser, senderUserId);
                 String su = getActiveUsername(senderUser);
                 if (!TextUtils.isEmpty(su)) {
                     senderUrl = "https://t.me/" + su;
@@ -1594,80 +2181,79 @@ public class ForwardAsCopyHelper {
             Logger.e(t);
         }
 
-        String chatLabel = null;
-        if (!TextUtils.isEmpty(chatTitle)) {
-            chatLabel = msgId > 0 ? (chatTitle + " (#" + msgId + ")") : chatTitle;
-        } else if (messageUrl != null && msgId > 0) {
-            chatLabel = "#" + msgId;
-        }
-
-        if (TextUtils.isEmpty(senderName) && TextUtils.isEmpty(chatLabel)) {
-            return null;
-        }
-
-        StringBuilder sb = new StringBuilder("Forwarded from ");
-        int senderStart = -1, senderLen = 0;
-        int chatStart = -1, chatLen = 0;
-
-        if (!TextUtils.isEmpty(senderName) && chatLabel != null) {
-            senderStart = sb.length();
-            sb.append(senderName);
-            senderLen = senderName.length();
-            sb.append(" in ");
-            chatStart = sb.length();
-            sb.append(chatLabel);
-            chatLen = chatLabel.length();
-        } else if (chatLabel != null) {
-            chatStart = sb.length();
-            sb.append(chatLabel);
-            chatLen = chatLabel.length();
-        } else {
-            senderStart = sb.length();
-            sb.append(senderName);
-            senderLen = senderName.length();
-            if (msgId > 0) {
-                sb.append(" (#").append(msgId).append(")");
-            }
-        }
-
-        int headerLineLen = sb.length();
-        ArrayList<Object> entities = new ArrayList<>();
-        Object italic = createItalicEntity(0, headerLineLen);
-        if (italic != null) entities.add(italic);
-
-        if (senderStart >= 0 && senderLen > 0) {
-            Object senderEnt = null;
-            if (senderUrl != null) {
-                senderEnt = createTextUrlEntity(senderStart, senderLen, senderUrl);
-            } else if (senderUser != null && mc != null) {
-                senderEnt = createMentionNameEntity(mc, senderStart, senderLen, senderUser);
-            }
-            if (senderEnt != null) entities.add(senderEnt);
-        }
-        if (chatStart >= 0 && chatLen > 0 && messageUrl != null) {
-            Object chatEnt = createTextUrlEntity(chatStart, chatLen, messageUrl);
-            if (chatEnt != null) entities.add(chatEnt);
-        }
-
-        String headerLine = sb.toString();
-        String prefix = headerLine + "\n\n";
-        String plainFallback = (messageUrl != null ? (headerLine + "\n" + messageUrl) : headerLine) + "\n\n";
-        return new Attribution(prefix, plainFallback, entities);
+        CopyAttributionFormatter.SourceMeta meta = new CopyAttributionFormatter.SourceMeta(
+                senderName, senderUrl, senderUser != null,
+                chatTitle, messageUrl, msgId, dateEpochSec, TimeZone.getDefault());
+        CopyAttributionFormatter.FormattedHeader formatted = CopyAttributionFormatter.format(attrConfig, meta);
+        if (formatted == null) return null;
+        return new ResolvedHeader(formatted, mc, senderUser);
     }
 
-    private static ArrayList<Object> combineEntities(Attribution attr, ArrayList<Object> rawEntities, boolean includeBodyEntities) {
+    private static ArrayList<Object> combineEntities(
+            ResolvedHeader resolved,
+            CopyAttributionFormatter.ComposedText composed,
+            ArrayList<Object> rawEntities,
+            boolean includeBodyEntities) {
         ArrayList<Object> result = new ArrayList<>();
-        if (attr != null && attr.entities != null) {
-            result.addAll(attr.entities);
+        int totalLen = composed != null && composed.text != null ? composed.text.length() : 0;
+
+        if (resolved != null && resolved.header != null && composed != null) {
+            for (CopyAttributionFormatter.EntitySpec spec : resolved.header.entities) {
+                int off = spec.offset + composed.headerShift;
+                int len = Math.min(spec.length, Math.max(0, totalLen - off));
+                if (off < 0 || len <= 0) continue;
+                Object ent = instantiateEntitySpec(spec, off, len, resolved.mc, resolved.senderUser);
+                if (ent != null) {
+                    result.add(ent);
+                }
+            }
         }
-        if (includeBodyEntities && rawEntities != null && !rawEntities.isEmpty()) {
-            int shift = attr != null ? attr.prefix.length() : 0;
-            ArrayList<Object> shifted = cloneAndShiftEntities(rawEntities, shift);
+
+        if (includeBodyEntities && rawEntities != null && !rawEntities.isEmpty()
+                && composed != null && composed.bodyLimit > 0) {
+            ArrayList<Object> shifted = cloneAndShiftEntities(rawEntities, composed.bodyShift, composed.bodyLimit);
             if (shifted != null) {
                 result.addAll(shifted);
             }
         }
         return result.isEmpty() ? null : result;
+    }
+
+    private static Object instantiateEntitySpec(
+            CopyAttributionFormatter.EntitySpec spec,
+            int off,
+            int len,
+            Object mc,
+            Object senderUser) {
+        switch (spec.kind) {
+            case ITALIC:
+                return createSimpleEntity("org.telegram.tgnet.TLRPC$TL_messageEntityItalic", off, len);
+            case BOLD:
+                return createSimpleEntity("org.telegram.tgnet.TLRPC$TL_messageEntityBold", off, len);
+            case BLOCKQUOTE:
+                return createSimpleEntity("org.telegram.tgnet.TLRPC$TL_messageEntityBlockquote", off, len);
+            case TEXT_URL:
+                return createTextUrlEntity(off, len, spec.url);
+            case MENTION_NAME:
+                return (senderUser != null && mc != null)
+                        ? createMentionNameEntity(mc, off, len, senderUser)
+                        : null;
+            default:
+                return null;
+        }
+    }
+
+    private static Object createSimpleEntity(String className, int offset, int length) {
+        try {
+            Class<?> cls = ReflectHelper.findClassIfExists(className, Utils.classLoader);
+            if (cls == null) return null;
+            Object ent = cls.newInstance();
+            ReflectHelper.setIntField(ent, "offset", offset);
+            ReflectHelper.setIntField(ent, "length", length);
+            return ent;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static String getActiveUsername(Object obj) {
@@ -1707,19 +2293,6 @@ public class ForwardAsCopyHelper {
             ReflectHelper.setIntField(ent, "offset", offset);
             ReflectHelper.setIntField(ent, "length", length);
             ReflectHelper.setObjectField(ent, "url", url);
-            return ent;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static Object createItalicEntity(int offset, int length) {
-        try {
-            Class<?> cls = ReflectHelper.findClassIfExists("org.telegram.tgnet.TLRPC$TL_messageEntityItalic", Utils.classLoader);
-            if (cls == null) return null;
-            Object ent = cls.newInstance();
-            ReflectHelper.setIntField(ent, "offset", offset);
-            ReflectHelper.setIntField(ent, "length", length);
             return ent;
         } catch (Throwable ignored) {
             return null;
@@ -1766,28 +2339,26 @@ public class ForwardAsCopyHelper {
         }
     }
 
-    private static String buildCombinedText(String prefix, String body, boolean trimEmptyBody) {
-        String b = body != null ? body : "";
-        if (prefix == null) return b;
-        if (b.isEmpty() && trimEmptyBody) return prefix.trim();
-        return prefix + b;
-    }
-
-    private static ArrayList<Object> cloneAndShiftEntities(ArrayList<Object> entities, int shift) {
-        if (entities == null || entities.isEmpty()) return null;
-        if (shift <= 0) return new ArrayList<>(entities);
+    private static ArrayList<Object> cloneAndShiftEntities(ArrayList<Object> entities, int shift, int bodyLimit) {
+        if (entities == null || entities.isEmpty() || bodyLimit <= 0) return null;
         ArrayList<Object> out = new ArrayList<>(entities.size());
         for (Object ent : entities) {
             if (ent == null) continue;
             try {
+                int origOff = ReflectHelper.getIntField(ent, "offset");
+                int origLen = ReflectHelper.getIntField(ent, "length");
+                if (origOff < 0 || origOff >= bodyLimit || origLen <= 0) continue;
+                int clampedLen = Math.min(origLen, bodyLimit - origOff);
+                if (clampedLen <= 0) continue;
+
                 Object copy = ent.getClass().newInstance();
                 for (Field f : ent.getClass().getFields()) {
                     if (Modifier.isStatic(f.getModifiers()) || Modifier.isFinal(f.getModifiers())) continue;
                     f.setAccessible(true);
                     f.set(copy, f.get(ent));
                 }
-                int off = ReflectHelper.getIntField(copy, "offset");
-                ReflectHelper.setIntField(copy, "offset", off + shift);
+                ReflectHelper.setIntField(copy, "offset", origOff + shift);
+                ReflectHelper.setIntField(copy, "length", clampedLen);
                 out.add(copy);
             } catch (Throwable ignored) {}
         }

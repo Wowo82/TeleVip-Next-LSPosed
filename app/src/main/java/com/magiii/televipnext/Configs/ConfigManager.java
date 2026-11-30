@@ -11,7 +11,9 @@ import com.magiii.televipnext.features.stories.DisableStories;
 import com.magiii.televipnext.features.connections.DownloadSpeed;
 import com.magiii.televipnext.features.connections.UploadSpeed;
 import com.magiii.televipnext.features.media.EnableSavingStories;
+import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.other.FixTLError;
+import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.ghostMode.GhostMode;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.ui.HidePinnedMessages;
@@ -415,7 +417,8 @@ public class ConfigManager {
         removesContentSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RemovesContentSaving, ConfigPreferences.getBoolean(Keys.RemovesContentSaving), RemovesContentSaving::init));
         items.add(removesContentSaving);
 
-        sayWhereCopyCameFrom = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SayWhereCopyCameFrom, ConfigPreferences.getBoolean(Keys.SayWhereCopyCameFrom), null));
+        CopyAttributionConfig.migrateIfNeeded();
+        sayWhereCopyCameFrom = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.SayWhereCopyCameFrom, CopyAttributionConfig.isEnabled(), ForwardAsCopyHelper::init));
         items.add(sayWhereCopyCameFrom);
 
         hideUpdateApp = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideUpdateApp, true, ConfigPreferences.getBoolean(Keys.HideUpdateApp), HideUpdateApp::init));
@@ -575,6 +578,7 @@ public class ConfigManager {
                     && !showDeletedMessages.isAllSwitchChildrenNative()) {
                 ShowDeletedMessages.initMenuHooks();
             }
+            ForwardAsCopyHelper.init();
         } catch (Throwable e) {
             Logger.e(e);
         }

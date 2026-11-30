@@ -33,6 +33,8 @@ import com.magiii.televipnext.Configs.NativeFeatureTarget;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
+import com.magiii.televipnext.features.other.CopyAttributionConfig;
+import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
@@ -1043,6 +1045,7 @@ public class SettingsActivity {
         boolean isDownloadSpeed = Keys.DownloadSpeed.equals(key);
         boolean isAlwaysShowProxy = Keys.AlwaysShowProxy.equals(key);
         boolean isHidePhone = Keys.HidePhone.equals(key);
+        boolean isCopyAttribution = Keys.SayWhereCopyCameFrom.equals(key);
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
@@ -1094,7 +1097,7 @@ public class SettingsActivity {
             nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
         }
 
-        boolean hasRightPill = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
+        boolean hasRightPill = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone || isCopyAttribution;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (hasRightPill) {
@@ -1114,6 +1117,8 @@ public class SettingsActivity {
                 valTv.setText(getDownloadSpeedLabel(item.getIntValue()));
             } else if (isHidePhone) {
                 valTv.setText(getHidePhoneLabel(item.getIntValue()));
+            } else if (isCopyAttribution) {
+                valTv.setText(getCopyAttributionLabel(CopyAttributionConfig.isEnabled()));
             } else {
                 valTv.setText(getProxyDisplayLabel(item.getIntValue()));
             }
@@ -1149,6 +1154,14 @@ public class SettingsActivity {
                             Translator.get(Keys.HidePhoneHide),
                             Translator.get(Keys.HidePhoneSpoiler)
                     }, item, valTv);
+                } else if (isCopyAttribution) {
+                    CopyAttributionSheet.show(context, p, () -> {
+                        boolean enabled = CopyAttributionConfig.isEnabled();
+                        item.setEnable(enabled);
+                        valTv.setText(getCopyAttributionLabel(enabled));
+                        ForwardAsCopyHelper.init();
+                        updateHeaderRestartIndicator();
+                    });
                 } else {
                     showOptionPicker(Translator.get(Keys.AlwaysShowProxy), new String[]{
                             Translator.get(Keys.ProxyDisplayOff),
@@ -1539,6 +1552,10 @@ public class SettingsActivity {
         if (mode == HidePhone.MODE_HIDE) return Translator.get(Keys.HidePhoneHide);
         if (mode == HidePhone.MODE_SPOILER) return Translator.get(Keys.HidePhoneSpoiler);
         return Translator.get(Keys.HidePhoneOff);
+    }
+
+    private String getCopyAttributionLabel(boolean enabled) {
+        return Translator.get(enabled ? Keys.CopyAttrOn : Keys.CopyAttrOff);
     }
 
     private String getProxyDisplayLabel(int mode) {

@@ -2,7 +2,9 @@ package com.magiii.televipnext.obfuscate.auto;
 
 import com.magiii.televipnext.Class.ClassNames;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -61,6 +63,182 @@ final class UiMappingResolver {
         if (bestUpdate != null) {
             ctx.addMethod("ChatActivity", "updatePinnedMessageView", bestUpdate.name);
         }
+    }
+
+    static void resolveChatForwardPanelTargets(MappingContext ctx, DexScanner scanner, String chatActDesc) {
+        if (chatActDesc == null) return;
+        DexScanner.MethodInfo showPanel = findChatShowFieldPanelMethod(scanner, chatActDesc);
+        if (showPanel == null || showPanel.dex == null || showPanel.codeOff == 0) return;
+
+        DexScanner.DexPart dex = showPanel.dex;
+        ByteBuffer buf = dex.buf;
+        int insnsSize = showPanel.getInsnsSize();
+        int insnsOff = showPanel.codeOff + 16;
+        int ansStrIdx = dex.findStringIndex("answered_");
+        if (ansStrIdx < 0) return;
+
+        int k = 0;
+        int afterAnsIdx = -1;
+        String fieldPanelShownFld = null;
+        while (k < insnsSize) {
+            int op = buf.getShort(insnsOff + k * 2) & 0xFF;
+            int w = DexScanner.insnWidth(buf, insnsOff, k, insnsSize);
+            if ((op == 0x1a || op == 0x1b) && k + 1 < insnsSize) {
+                int sIdx = op == 0x1a
+                        ? (buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF)
+                        : buf.getInt(insnsOff + (k + 1) * 2);
+                if (sIdx == ansStrIdx) {
+                    afterAnsIdx = k + w;
+                    break;
+                }
+            } else if (op == 0x59 && k + 1 < insnsSize) {
+                String[] f = readDexField(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
+                if (f != null && chatActDesc.equals(f[0]) && "I".equals(f[1])) {
+                    fieldPanelShownFld = f[2];
+                }
+            }
+            k += w;
+        }
+        if (afterAnsIdx < 0) return;
+
+        String previewParamsFld = null;
+        String enterViewFld = null;
+        String setForceSendM = null;
+        String waitingFld = null;
+        String hideTopViewM = null;
+        String topViewWasVisibleFld = null;
+
+        String lastEnterViewCandidate = null;
+        DexScanner.MethodRef lastChatSelfCallBeforeForceSend = null;
+        k = afterAnsIdx;
+        int steps = 0;
+        while (k < insnsSize && steps < 90) {
+            int op = buf.getShort(insnsOff + k * 2) & 0xFF;
+            int w = DexScanner.insnWidth(buf, insnsOff, k, insnsSize);
+            if (op == 0x5b && k + 1 < insnsSize) {
+                String[] f = readDexField(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
+                if (setForceSendM == null && f != null && chatActDesc.equals(f[0])
+                        && lastChatSelfCallBeforeForceSend != null
+                        && !"Lorg/telegram/tgnet/TLRPC$WebPage;".equals(f[1])) {
+                    previewParamsFld = f[2];
+                }
+            } else if (op == 0x54 && k + 1 < insnsSize) {
+                String[] f = readDexField(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
+                if (f != null && chatActDesc.equals(f[0])) {
+                    lastEnterViewCandidate = f[2];
+                }
+            } else if (op == 0x55 && k + 1 < insnsSize) {
+                String[] f = readDexField(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
+                if (waitingFld == null && setForceSendM != null && f != null && chatActDesc.equals(f[0])) {
+                    waitingFld = f[2];
+                }
+            } else if (op == 0x59 && k + 1 < insnsSize) {
+                String[] f = readDexField(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
+                if (topViewWasVisibleFld == null && hideTopViewM != null && f != null
+                        && chatActDesc.equals(f[0]) && "I".equals(f[1])) {
+                    topViewWasVisibleFld = f[2];
+                }
+            } else if ((op == 0x6e || op == 0x70 || op == 0x74 || op == 0x76) && k + 1 < insnsSize) {
+                DexScanner.MethodRef ref = readDexMethod(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
+                if (ref != null && "V".equals(ref.returnDesc)) {
+                    if (setForceSendM == null && chatActDesc.equals(ref.ownerDesc) && ref.paramDescs.length >= 4) {
+                        lastChatSelfCallBeforeForceSend = ref;
+                    } else if (setForceSendM == null && !chatActDesc.equals(ref.ownerDesc)
+                            && ref.paramDescs.length == 2
+                            && "Z".equals(ref.paramDescs[0]) && "Z".equals(ref.paramDescs[1])) {
+                        setForceSendM = ref.name;
+                        enterViewFld = lastEnterViewCandidate;
+                    } else if (hideTopViewM == null && waitingFld != null
+                            && !chatActDesc.equals(ref.ownerDesc)
+                            && ref.paramDescs.length == 1 && "Z".equals(ref.paramDescs[0])) {
+                        hideTopViewM = ref.name;
+                    }
+                }
+            }
+            k += w;
+            steps++;
+        }
+
+        if (previewParamsFld == null && lastChatSelfCallBeforeForceSend != null) {
+            previewParamsFld = findPreviewParamsInForwardHelper(scanner, chatActDesc, lastChatSelfCallBeforeForceSend);
+        }
+
+        ctx.addMethod("ChatActivity", "showFieldPanel", showPanel.name);
+        if (fieldPanelShownFld != null) ctx.addField("ChatActivity", "fieldPanelShown", fieldPanelShownFld);
+        if (previewParamsFld != null) ctx.addField("ChatActivity", "messagePreviewParams", previewParamsFld);
+        if (enterViewFld != null) ctx.addField("ChatActivity", "chatActivityEnterView", enterViewFld);
+        if (waitingFld != null) ctx.addField("ChatActivity", "waitingForSendingMessageLoad", waitingFld);
+        if (topViewWasVisibleFld != null) ctx.addField("ChatActivity", "topViewWasVisible", topViewWasVisibleFld);
+        if (setForceSendM != null) ctx.addMethod("ChatActivityEnterView", "setForceShowSendButton", setForceSendM);
+        if (hideTopViewM != null) ctx.addMethod("ChatActivityEnterView", "hideTopView", hideTopViewM);
+    }
+
+    private static DexScanner.MethodInfo findChatShowFieldPanelMethod(DexScanner scanner, String chatActDesc) {
+        DexScanner.MethodInfo best = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length < 8) continue;
+            if (!"Z".equals(m.paramDescs[0])) continue;
+            boolean hasList = false;
+            for (String p : m.paramDescs) {
+                if ("Ljava/util/ArrayList;".equals(p)) {
+                    hasList = true;
+                    break;
+                }
+            }
+            if (!hasList || !m.usesString("answered_")) continue;
+            if (best == null || m.getInsnsSize() > best.getInsnsSize()) {
+                best = m;
+            }
+        }
+        return best;
+    }
+
+    private static String findPreviewParamsInForwardHelper(
+            DexScanner scanner, String chatActDesc, DexScanner.MethodRef helperRef) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (!m.name.equals(helperRef.name) || !Arrays.equals(m.paramDescs, helperRef.paramDescs)) continue;
+            DexScanner.DexPart dex = m.dex;
+            ByteBuffer buf = dex.buf;
+            int insnsSize = m.getInsnsSize();
+            int insnsOff = m.codeOff + 16;
+            int k = 0;
+            boolean sawFwd = false;
+            while (k < insnsSize) {
+                int op = buf.getShort(insnsOff + k * 2) & 0xFF;
+                int w = DexScanner.insnWidth(buf, insnsOff, k, insnsSize);
+                if (!sawFwd && (op == 0x6e || op == 0x70 || op == 0x74 || op == 0x76) && k + 1 < insnsSize) {
+                    DexScanner.MethodRef ref = readDexMethod(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
+                    if (ref != null && chatActDesc.equals(ref.ownerDesc) && ref.paramDescs.length >= 4
+                            && "Ljava/util/ArrayList;".equals(ref.paramDescs[0])) {
+                        sawFwd = true;
+                    }
+                } else if (sawFwd && op == 0x5b && k + 1 < insnsSize) {
+                    String[] f = readDexField(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
+                    if (f != null && chatActDesc.equals(f[0])) {
+                        return f[2];
+                    }
+                }
+                k += w;
+            }
+        }
+        return null;
+    }
+
+    private static DexScanner.MethodRef readDexMethod(DexScanner.DexPart part, int mIdx) {
+        if (mIdx < 0 || mIdx >= part.methSz) return null;
+        int cIdx = part.buf.getShort(part.methOff + mIdx * 8) & 0xFFFF;
+        int pIdx = part.buf.getShort(part.methOff + mIdx * 8 + 2) & 0xFFFF;
+        int nIdx = part.buf.getInt(part.methOff + mIdx * 8 + 4);
+        return new DexScanner.MethodRef(part.getType(cIdx), part.getString(nIdx),
+                part.getProtoParams(pIdx), part.getProtoReturn(pIdx));
+    }
+
+    private static String[] readDexField(DexScanner.DexPart part, int fIdx) {
+        if (fIdx < 0 || fIdx >= part.fieldSz) return null;
+        int cIdx = part.buf.getShort(part.fieldOff + fIdx * 8) & 0xFFFF;
+        int tIdx = part.buf.getShort(part.fieldOff + fIdx * 8 + 2) & 0xFFFF;
+        int nIdx = part.buf.getInt(part.fieldOff + fIdx * 8 + 4);
+        return new String[]{part.getType(cIdx), part.getType(tIdx), part.getString(nIdx)};
     }
 
 
