@@ -193,6 +193,77 @@ public class CopyAttributionFormatterTest {
     }
 
     @Test
+    public void localizedPrefixesFormatCleanlyAndShiftEntityOffsets() {
+        CopyAttributionFormatter.SourceMeta meta = sampleMeta();
+
+        // Chinese localized "Forwarded from"
+        CopyAttributionFormatter.Config zhForwarded = new CopyAttributionFormatter.Config(
+                true, true, true, true, false, false, true,
+                CopyAttributionFormatter.PREFIX_FORWARDED,
+                CopyAttributionFormatter.STYLE_ITALIC,
+                CopyAttributionFormatter.POS_TOP,
+                CopyAttributionFormatter.SPACING_BLANK_LINE,
+                "\u8f6c\u53d1\u81ea",
+                "\u6765\u81ea");
+        CopyAttributionFormatter.FormattedHeader zhFwdHeader = CopyAttributionFormatter.format(zhForwarded, meta);
+        assertNotNull(zhFwdHeader);
+        assertEquals(
+                "\u8f6c\u53d1\u81ea \ud83c\udf3f\u6797\u4f73\u5609\ud83c\uddfb\ud83c\udf3f in Kitty Network (#1017577)",
+                zhFwdHeader.headerText);
+        CopyAttributionFormatter.EntitySpec senderLink = zhFwdHeader.entities.get(1);
+        assertEquals(
+                "\ud83c\udf3f\u6797\u4f73\u5609\ud83c\uddfb\ud83c\udf3f",
+                zhFwdHeader.headerText.substring(senderLink.offset, senderLink.offset + senderLink.length));
+        CopyAttributionFormatter.EntitySpec chatLink = zhFwdHeader.entities.get(2);
+        assertEquals(
+                "Kitty Network (#1017577)",
+                zhFwdHeader.headerText.substring(chatLink.offset, chatLink.offset + chatLink.length));
+
+        // Vietnamese localized "From"
+        CopyAttributionFormatter.Config viFrom = new CopyAttributionFormatter.Config(
+                true, false, true, false, false, false, true,
+                CopyAttributionFormatter.PREFIX_FROM,
+                CopyAttributionFormatter.STYLE_PLAIN,
+                CopyAttributionFormatter.POS_TOP,
+                CopyAttributionFormatter.SPACING_BLANK_LINE,
+                "Chuy\u1ec3n ti\u1ebfp t\u1eeb",
+                "T\u1eeb");
+        CopyAttributionFormatter.FormattedHeader viFromHeader = CopyAttributionFormatter.format(viFrom, meta);
+        assertNotNull(viFromHeader);
+        assertEquals("T\u1eeb Kitty Network", viFromHeader.headerText);
+
+        // Timestamp-only must not emit dangling localized prefix
+        CopyAttributionFormatter.Config tsOnly = new CopyAttributionFormatter.Config(
+                true, false, false, false, true, false, true,
+                CopyAttributionFormatter.PREFIX_FORWARDED,
+                CopyAttributionFormatter.STYLE_PLAIN,
+                CopyAttributionFormatter.POS_TOP,
+                CopyAttributionFormatter.SPACING_BLANK_LINE,
+                "\u8f6c\u53d1\u81ea",
+                "\u6765\u81ea");
+        CopyAttributionFormatter.FormattedHeader tsHeader = CopyAttributionFormatter.format(tsOnly, meta);
+        assertNotNull(tsHeader);
+        assertEquals("[2026-11-30]", tsHeader.headerText);
+
+        // Blank/null localized prefix falls back to English defaults cleanly
+        CopyAttributionFormatter.Config blankFallback = new CopyAttributionFormatter.Config(
+                true, false, true, false, false, false, false,
+                CopyAttributionFormatter.PREFIX_FROM,
+                CopyAttributionFormatter.STYLE_PLAIN,
+                CopyAttributionFormatter.POS_TOP,
+                CopyAttributionFormatter.SPACING_BLANK_LINE,
+                null,
+                "   ");
+        assertEquals("Forwarded from", blankFallback.forwardedPrefix);
+        assertEquals("From", blankFallback.fromPrefix);
+        assertEquals("From Kitty Network", CopyAttributionFormatter.format(blankFallback, meta).headerText);
+
+        // Uninitialized Translator must fall back safely to human-readable defaults, never key names
+        assertEquals("Forwarded from", CopyAttributionConfig.getForwardedPrefixLabel());
+        assertEquals("From", CopyAttributionConfig.getFromPrefixLabel());
+    }
+
+    @Test
     public void shouldShowForwardPickerMatchesEnabledAndSenderFlag() {
         assertFalse(CopyAttributionFormatter.shouldShowForwardPicker(false, false));
         assertFalse(CopyAttributionFormatter.shouldShowForwardPicker(false, true));

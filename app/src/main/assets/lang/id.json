@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Atas",
   "CopyAttrPosition": "Posisi",
   "CopyAttrPrefix": "Awalan",
+  "CopyAttrPrefixForwarded": "Diteruskan dari",
+  "CopyAttrPrefixFrom": "Dari",
   "CopyAttrPrefixNone": "Tidak ada",
   "CopyAttrPreview": "Pratinjau",
   "CopyAttrSampleMessage": "Halo, lihat pesan ini!",

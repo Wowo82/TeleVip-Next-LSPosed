@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "ऊपर",
   "CopyAttrPosition": "स्थान",
   "CopyAttrPrefix": "उपसर्ग",
+  "CopyAttrPrefixForwarded": "फ़ॉरवर्ड स्रोत",
+  "CopyAttrPrefixFrom": "स्रोत",
   "CopyAttrPrefixNone": "कोई नहीं",
   "CopyAttrPreview": "पूर्वावलोकन",
   "CopyAttrSampleMessage": "नमस्ते, यह संदेश देखें!",

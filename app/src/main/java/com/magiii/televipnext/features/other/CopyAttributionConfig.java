@@ -2,6 +2,7 @@ package com.magiii.televipnext.features.other;
 
 import com.magiii.televipnext.Configs.ConfigPreferences;
 import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.language.Translator;
 
 /**
  * Shared preference storage and defaults for "Say where a copy came from" customization.
@@ -109,6 +110,18 @@ public final class CopyAttributionConfig {
         ConfigPreferences.putInt(Keys.CopyAttrSpacing, v);
     }
 
+    public static String getForwardedPrefixLabel() {
+        return Translator.getOrDefault(
+                Keys.CopyAttrPrefixForwarded,
+                CopyAttributionFormatter.DEFAULT_PREFIX_FORWARDED);
+    }
+
+    public static String getFromPrefixLabel() {
+        return Translator.getOrDefault(
+                Keys.CopyAttrPrefixFrom,
+                CopyAttributionFormatter.DEFAULT_PREFIX_FROM);
+    }
+
     public static CopyAttributionFormatter.Config load() {
         return new CopyAttributionFormatter.Config(
                 isEnabled(),
@@ -121,7 +134,9 @@ public final class CopyAttributionConfig {
                 getPrefixStyle(),
                 getTextStyle(),
                 getPosition(),
-                getSpacing());
+                getSpacing(),
+                getForwardedPrefixLabel(),
+                getFromPrefixLabel());
     }
 
     private static boolean getBoolWithDefault(String key, boolean defaultValue) {

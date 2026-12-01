@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Đầu tin",
   "CopyAttrPosition": "Vị trí",
   "CopyAttrPrefix": "Tiền tố",
+  "CopyAttrPrefixForwarded": "Chuyển tiếp từ",
+  "CopyAttrPrefixFrom": "Từ",
   "CopyAttrPrefixNone": "Không",
   "CopyAttrPreview": "Xem trước",
   "CopyAttrSampleMessage": "Xin chào, hãy xem tin nhắn này!",

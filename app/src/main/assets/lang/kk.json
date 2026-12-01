@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Үстінде",
   "CopyAttrPosition": "Орны",
   "CopyAttrPrefix": "Префикс",
+  "CopyAttrPrefixForwarded": "Жіберу көзі",
+  "CopyAttrPrefixFrom": "Қайнар көзі",
   "CopyAttrPrefixNone": "Жоқ",
   "CopyAttrPreview": "Алдын ала қарау",
   "CopyAttrSampleMessage": "Сәлем, мына хабарламаны қараңыз!",

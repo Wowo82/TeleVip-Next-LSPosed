@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Sus",
   "CopyAttrPosition": "Poziție",
   "CopyAttrPrefix": "Prefix",
+  "CopyAttrPrefixForwarded": "Redirecționat de la",
+  "CopyAttrPrefixFrom": "De la",
   "CopyAttrPrefixNone": "Fără",
   "CopyAttrPreview": "Previzualizare",
   "CopyAttrSampleMessage": "Salut, vezi acest mesaj!",

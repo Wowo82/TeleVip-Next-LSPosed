@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "മുകളിൽ",
   "CopyAttrPosition": "സ്ഥാനം",
   "CopyAttrPrefix": "പ്രിഫിക്സ്",
+  "CopyAttrPrefixForwarded": "ഫോർവേഡ് ഉറവിടം",
+  "CopyAttrPrefixFrom": "ഉറവിടം",
   "CopyAttrPrefixNone": "ഒന്നുമില്ല",
   "CopyAttrPreview": "പ്രിവ്യൂ",
   "CopyAttrSampleMessage": "ഹലോ, ഈ സന്ദേശം നോക്കൂ!",

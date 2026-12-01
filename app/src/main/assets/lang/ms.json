@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Atas",
   "CopyAttrPosition": "Kedudukan",
   "CopyAttrPrefix": "Awalan",
+  "CopyAttrPrefixForwarded": "Dimajukan daripada",
+  "CopyAttrPrefixFrom": "Daripada",
   "CopyAttrPrefixNone": "Tiada",
   "CopyAttrPreview": "Pratonton",
   "CopyAttrSampleMessage": "Hai, lihat mesej ini!",

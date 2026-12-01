@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Üst",
   "CopyAttrPosition": "Konum",
   "CopyAttrPrefix": "Ön ek",
+  "CopyAttrPrefixForwarded": "İletim kaynağı",
+  "CopyAttrPrefixFrom": "Kaynak",
   "CopyAttrPrefixNone": "Yok",
   "CopyAttrPreview": "Önizleme",
   "CopyAttrSampleMessage": "Merhaba, şu mesaja göz at!",

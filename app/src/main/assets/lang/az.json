@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Yuxarıda",
   "CopyAttrPosition": "Mövqe",
   "CopyAttrPrefix": "Prefiks",
+  "CopyAttrPrefixForwarded": "Yönləndirmə mənbəyi",
+  "CopyAttrPrefixFrom": "Mənbə",
   "CopyAttrPrefixNone": "Yoxdur",
   "CopyAttrPreview": "Önbaxış",
   "CopyAttrSampleMessage": "Salam, bu mesaja baxın!",

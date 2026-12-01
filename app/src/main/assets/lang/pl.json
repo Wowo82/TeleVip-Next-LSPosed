@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Na górze",
   "CopyAttrPosition": "Pozycja",
   "CopyAttrPrefix": "Prefiks",
+  "CopyAttrPrefixForwarded": "Przekazano od",
+  "CopyAttrPrefixFrom": "Od",
   "CopyAttrPrefixNone": "Brak",
   "CopyAttrPreview": "Podgląd",
   "CopyAttrSampleMessage": "Cześć, zobacz tę wiadomość!",

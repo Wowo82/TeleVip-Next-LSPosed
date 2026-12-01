@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "ด้านบน",
   "CopyAttrPosition": "ตำแหน่ง",
   "CopyAttrPrefix": "คำนำหน้า",
+  "CopyAttrPrefixForwarded": "ส่งต่อจาก",
+  "CopyAttrPrefixFrom": "จาก",
   "CopyAttrPrefixNone": "ไม่มี",
   "CopyAttrPreview": "ตัวอย่าง",
   "CopyAttrSampleMessage": "สวัสดี ลองดูข้อความนี้สิ!",

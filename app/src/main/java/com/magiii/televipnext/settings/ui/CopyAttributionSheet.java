@@ -193,7 +193,12 @@ final class CopyAttributionSheet {
             styleCard.addView(CreditsSheet.createDivider(activity, p));
             syncTasks.add(buildChipRow(
                     activity, p, mediumTf, rtl, styleCard, Translator.get(Keys.CopyAttrPrefix),
-                    new String[]{"Forwarded from", "From", "\u21aa", Translator.get(Keys.CopyAttrPrefixNone)},
+                    new String[]{
+                            CopyAttributionConfig.getForwardedPrefixLabel(),
+                            CopyAttributionConfig.getFromPrefixLabel(),
+                            "\u21aa",
+                            Translator.get(Keys.CopyAttrPrefixNone)
+                    },
                     new int[]{
                             CopyAttributionFormatter.PREFIX_FORWARDED,
                             CopyAttributionFormatter.PREFIX_FROM,

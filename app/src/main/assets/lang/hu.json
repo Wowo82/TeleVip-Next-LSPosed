@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Felül",
   "CopyAttrPosition": "Pozíció",
   "CopyAttrPrefix": "Előtag",
+  "CopyAttrPrefixForwarded": "Továbbítva innen",
+  "CopyAttrPrefixFrom": "Forrás",
   "CopyAttrPrefixNone": "Nincs",
   "CopyAttrPreview": "Előnézet",
   "CopyAttrSampleMessage": "Szia, nézd meg ezt az üzenetet!",

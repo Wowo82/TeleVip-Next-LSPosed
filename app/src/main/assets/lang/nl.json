@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Boven",
   "CopyAttrPosition": "Positie",
   "CopyAttrPrefix": "Voorvoegsel",
+  "CopyAttrPrefixForwarded": "Doorgestuurd van",
+  "CopyAttrPrefixFrom": "Van",
   "CopyAttrPrefixNone": "Geen",
   "CopyAttrPreview": "Voorbeeld",
   "CopyAttrSampleMessage": "Hallo, bekijk dit bericht!",

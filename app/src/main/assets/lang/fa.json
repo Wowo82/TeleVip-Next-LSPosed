@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "بالا",
   "CopyAttrPosition": "جایگاه",
   "CopyAttrPrefix": "پیشوند",
+  "CopyAttrPrefixForwarded": "فوروارد از",
+  "CopyAttrPrefixFrom": "از",
   "CopyAttrPrefixNone": "بدون",
   "CopyAttrPreview": "پیش‌نمایش",
   "CopyAttrSampleMessage": "سلام، این پیام را ببین!",

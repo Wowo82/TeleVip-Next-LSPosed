@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "위",
   "CopyAttrPosition": "위치",
   "CopyAttrPrefix": "접두사",
+  "CopyAttrPrefixForwarded": "전달 출처",
+  "CopyAttrPrefixFrom": "출처",
   "CopyAttrPrefixNone": "없음",
   "CopyAttrPreview": "미리보기",
   "CopyAttrSampleMessage": "안녕하세요, 이 메시지를 확인해보세요!",

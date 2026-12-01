@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "顶部",
   "CopyAttrPosition": "位置",
   "CopyAttrPrefix": "前缀",
+  "CopyAttrPrefixForwarded": "转发自",
+  "CopyAttrPrefixFrom": "来自",
   "CopyAttrPrefixNone": "无",
   "CopyAttrPreview": "预览",
   "CopyAttrSampleMessage": "你好，看看这条消息！",

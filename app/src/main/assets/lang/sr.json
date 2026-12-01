@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Горе",
   "CopyAttrPosition": "Положај",
   "CopyAttrPrefix": "Префикс",
+  "CopyAttrPrefixForwarded": "Прослеђено од",
+  "CopyAttrPrefixFrom": "Од",
   "CopyAttrPrefixNone": "Без",
   "CopyAttrPreview": "Преглед",
   "CopyAttrSampleMessage": "Здраво, погледај ову поруку!",

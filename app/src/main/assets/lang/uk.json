@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Зверху",
   "CopyAttrPosition": "Позиція",
   "CopyAttrPrefix": "Префікс",
+  "CopyAttrPrefixForwarded": "Переслано від",
+  "CopyAttrPrefixFrom": "Від",
   "CopyAttrPrefixNone": "Немає",
   "CopyAttrPreview": "Попередній перегляд",
   "CopyAttrSampleMessage": "Привіт, поглянь на це повідомлення!",

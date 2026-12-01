@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Nahoře",
   "CopyAttrPosition": "Pozice",
   "CopyAttrPrefix": "Předpona",
+  "CopyAttrPrefixForwarded": "Přeposláno od",
+  "CopyAttrPrefixFrom": "Od",
   "CopyAttrPrefixNone": "Žádná",
   "CopyAttrPreview": "Náhled",
   "CopyAttrSampleMessage": "Ahoj, podívej se na tuto zprávu!",

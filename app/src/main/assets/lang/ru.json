@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Вверху",
   "CopyAttrPosition": "Позиция",
   "CopyAttrPrefix": "Префикс",
+  "CopyAttrPrefixForwarded": "Переслано от",
+  "CopyAttrPrefixFrom": "От",
   "CopyAttrPrefixNone": "Нет",
   "CopyAttrPreview": "Предпросмотр",
   "CopyAttrSampleMessage": "Привет, посмотри это сообщение!",

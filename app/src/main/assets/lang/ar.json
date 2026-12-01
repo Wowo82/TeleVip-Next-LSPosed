@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "الأعلى",
   "CopyAttrPosition": "الموضع",
   "CopyAttrPrefix": "البادئة",
+  "CopyAttrPrefixForwarded": "مُعاد توجيهه من",
+  "CopyAttrPrefixFrom": "من",
   "CopyAttrPrefixNone": "بدون",
   "CopyAttrPreview": "معاينة",
   "CopyAttrSampleMessage": "مرحبًا، تحقق من هذه الرسالة!",

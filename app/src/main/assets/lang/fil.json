@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Itaas",
   "CopyAttrPosition": "Posisyon",
   "CopyAttrPrefix": "Prefix",
+  "CopyAttrPrefixForwarded": "Na-forward mula sa",
+  "CopyAttrPrefixFrom": "Mula sa",
   "CopyAttrPrefixNone": "Wala",
   "CopyAttrPreview": "Preview",
   "CopyAttrSampleMessage": "Kumusta, tingnan ang mensaheng ito!",

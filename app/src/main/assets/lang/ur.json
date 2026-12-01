@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "اوپر",
   "CopyAttrPosition": "مقام",
   "CopyAttrPrefix": "سابقہ",
+  "CopyAttrPrefixForwarded": "فارورڈ از",
+  "CopyAttrPrefixFrom": "از",
   "CopyAttrPrefixNone": "کوئی نہیں",
   "CopyAttrPreview": "پیش نظارہ",
   "CopyAttrSampleMessage": "سلام، یہ پیغام دیکھیں!",

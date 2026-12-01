@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Πάνω",
   "CopyAttrPosition": "Θέση",
   "CopyAttrPrefix": "Πρόθεμα",
+  "CopyAttrPrefixForwarded": "Προωθήθηκε από",
+  "CopyAttrPrefixFrom": "Από",
   "CopyAttrPrefixNone": "Κανένα",
   "CopyAttrPreview": "Προεπισκόπηση",
   "CopyAttrSampleMessage": "Γεια, δες αυτό το μήνυμα!",

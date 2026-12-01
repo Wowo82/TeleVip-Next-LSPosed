@@ -142,6 +142,8 @@ public class Keys {
     public static final String CopyAttrLinks = "CopyAttrLinks";
     public static final String CopyAttrStyleLayout = "CopyAttrStyleLayout";
     public static final String CopyAttrPrefix = "CopyAttrPrefix";
+    public static final String CopyAttrPrefixForwarded = "CopyAttrPrefixForwarded";
+    public static final String CopyAttrPrefixFrom = "CopyAttrPrefixFrom";
     public static final String CopyAttrPrefixNone = "CopyAttrPrefixNone";
     public static final String CopyAttrStyle = "CopyAttrStyle";
     public static final String CopyAttrStyleItalic = "CopyAttrStyleItalic";

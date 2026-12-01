@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Ylhäällä",
   "CopyAttrPosition": "Sijainti",
   "CopyAttrPrefix": "Etuliite",
+  "CopyAttrPrefixForwarded": "Välitetty lähteestä",
+  "CopyAttrPrefixFrom": "Lähteestä",
   "CopyAttrPrefixNone": "Ei mitään",
   "CopyAttrPreview": "Esikatselu",
   "CopyAttrSampleMessage": "Hei, katso tämä viesti!",

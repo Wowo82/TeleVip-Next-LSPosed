@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "上",
   "CopyAttrPosition": "位置",
   "CopyAttrPrefix": "接頭辞",
+  "CopyAttrPrefixForwarded": "転送元",
+  "CopyAttrPrefixFrom": "送信元",
   "CopyAttrPrefixNone": "なし",
   "CopyAttrPreview": "プレビュー",
   "CopyAttrSampleMessage": "こんにちは、このメッセージを見て！",

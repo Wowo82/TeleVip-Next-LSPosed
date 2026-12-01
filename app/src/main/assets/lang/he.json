@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "למעלה",
   "CopyAttrPosition": "מיקום",
   "CopyAttrPrefix": "קידומת",
+  "CopyAttrPrefixForwarded": "הועבר מאת",
+  "CopyAttrPrefixFrom": "מאת",
   "CopyAttrPrefixNone": "ללא",
   "CopyAttrPreview": "תצוגה מקדימה",
   "CopyAttrSampleMessage": "שלום, תראו את ההודעה הזו!",

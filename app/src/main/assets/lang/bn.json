@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "উপরে",
   "CopyAttrPosition": "অবস্থান",
   "CopyAttrPrefix": "উপসর্গ",
+  "CopyAttrPrefixForwarded": "ফরওয়ার্ড উৎস",
+  "CopyAttrPrefixFrom": "উৎস",
   "CopyAttrPrefixNone": "কিছুই না",
   "CopyAttrPreview": "প্রিভিউ",
   "CopyAttrSampleMessage": "হ্যালো, এই মেসেজটি দেখুন!",

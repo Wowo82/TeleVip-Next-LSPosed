@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Juu",
   "CopyAttrPosition": "Nafasi",
   "CopyAttrPrefix": "Kiambishi awali",
+  "CopyAttrPrefixForwarded": "Imesambazwa kutoka",
+  "CopyAttrPrefixFrom": "Kutoka",
   "CopyAttrPrefixNone": "Hakuna",
   "CopyAttrPreview": "Hakikisho",
   "CopyAttrSampleMessage": "Hujambo, tazama ujumbe huu!",

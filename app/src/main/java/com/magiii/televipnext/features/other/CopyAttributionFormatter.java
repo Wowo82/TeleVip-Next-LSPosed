@@ -19,6 +19,9 @@ public final class CopyAttributionFormatter {
     public static final int PREFIX_ARROW = 2;
     public static final int PREFIX_NONE = 3;
 
+    public static final String DEFAULT_PREFIX_FORWARDED = "Forwarded from";
+    public static final String DEFAULT_PREFIX_FROM = "From";
+
     public static final int STYLE_ITALIC = 0;
     public static final int STYLE_BOLD = 1;
     public static final int STYLE_QUOTE = 2;
@@ -53,6 +56,8 @@ public final class CopyAttributionFormatter {
         public final int textStyle;
         public final int position;
         public final int spacing;
+        public final String forwardedPrefix;
+        public final String fromPrefix;
 
         public Config(
                 boolean enabled,
@@ -66,6 +71,25 @@ public final class CopyAttributionFormatter {
                 int textStyle,
                 int position,
                 int spacing) {
+            this(enabled, showSender, showChat, showMsgId, showDate, showTime, clickableLinks,
+                    prefixStyle, textStyle, position, spacing,
+                    DEFAULT_PREFIX_FORWARDED, DEFAULT_PREFIX_FROM);
+        }
+
+        public Config(
+                boolean enabled,
+                boolean showSender,
+                boolean showChat,
+                boolean showMsgId,
+                boolean showDate,
+                boolean showTime,
+                boolean clickableLinks,
+                int prefixStyle,
+                int textStyle,
+                int position,
+                int spacing,
+                String forwardedPrefix,
+                String fromPrefix) {
             this.enabled = enabled;
             this.showSender = showSender;
             this.showChat = showChat;
@@ -77,6 +101,10 @@ public final class CopyAttributionFormatter {
             this.textStyle = clampRange(textStyle, STYLE_ITALIC, STYLE_PLAIN);
             this.position = clampRange(position, POS_TOP, POS_BOTTOM);
             this.spacing = clampRange(spacing, SPACING_BLANK_LINE, SPACING_NEWLINE);
+            String resolvedForwarded = trimToNull(forwardedPrefix);
+            String resolvedFrom = trimToNull(fromPrefix);
+            this.forwardedPrefix = resolvedForwarded != null ? resolvedForwarded : DEFAULT_PREFIX_FORWARDED;
+            this.fromPrefix = resolvedFrom != null ? resolvedFrom : DEFAULT_PREFIX_FROM;
         }
 
         public String separator() {
@@ -177,7 +205,7 @@ public final class CopyAttributionFormatter {
         }
 
         boolean hasSourcePart = (sender != null || chat != null || idStr != null);
-        String prefix = resolvePrefix(cfg.prefixStyle, hasSourcePart);
+        String prefix = resolvePrefix(cfg, hasSourcePart);
 
         StringBuilder sb = new StringBuilder(prefix);
         int senderStart = -1;
@@ -350,11 +378,13 @@ public final class CopyAttributionFormatter {
         return addEllipsis ? (s.substring(0, cut) + "\u2026") : s.substring(0, cut);
     }
 
-    private static String resolvePrefix(int prefixStyle, boolean hasSourcePart) {
-        if (prefixStyle == PREFIX_ARROW) return "\u21aa ";
-        if (prefixStyle == PREFIX_NONE) return "";
+    private static String resolvePrefix(Config cfg, boolean hasSourcePart) {
+        if (cfg.prefixStyle == PREFIX_ARROW) return "\u21aa ";
+        if (cfg.prefixStyle == PREFIX_NONE) return "";
         if (!hasSourcePart) return "";
-        return prefixStyle == PREFIX_FROM ? "From " : "Forwarded from ";
+        String label = cfg.prefixStyle == PREFIX_FROM ? cfg.fromPrefix : cfg.forwardedPrefix;
+        if (label == null || label.isEmpty()) return "";
+        return Character.isWhitespace(label.charAt(label.length() - 1)) ? label : (label + " ");
     }
 
     private static EntityKind resolveStyleEntityKind(int textStyle) {

@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "పైభాగం",
   "CopyAttrPosition": "స్థానం",
   "CopyAttrPrefix": "ఉపసర్గ",
+  "CopyAttrPrefixForwarded": "ఫార్వార్డ్ మూలం",
+  "CopyAttrPrefixFrom": "మూలం",
   "CopyAttrPrefixNone": "ఏదీ కాదు",
   "CopyAttrPreview": "ప్రివ్యూ",
   "CopyAttrSampleMessage": "హలో, ఈ సందేశాన్ని చూడండి!",

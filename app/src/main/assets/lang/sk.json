@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Hore",
   "CopyAttrPosition": "Pozícia",
   "CopyAttrPrefix": "Predpona",
+  "CopyAttrPrefixForwarded": "Preposlané od",
+  "CopyAttrPrefixFrom": "Od",
   "CopyAttrPrefixNone": "Žiadna",
   "CopyAttrPreview": "Náhľad",
   "CopyAttrSampleMessage": "Ahoj, pozri si túto správu!",

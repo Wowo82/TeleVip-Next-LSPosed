@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Top",
   "CopyAttrPosition": "Position",
   "CopyAttrPrefix": "Prefix",
+  "CopyAttrPrefixForwarded": "Forwarded from",
+  "CopyAttrPrefixFrom": "From",
   "CopyAttrPrefixNone": "None",
   "CopyAttrPreview": "Preview",
   "CopyAttrSampleMessage": "Hello, check this message out!",

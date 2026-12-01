@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Överst",
   "CopyAttrPosition": "Placering",
   "CopyAttrPrefix": "Prefix",
+  "CopyAttrPrefixForwarded": "Vidarebefordrat från",
+  "CopyAttrPrefixFrom": "Från",
   "CopyAttrPrefixNone": "Inget",
   "CopyAttrPreview": "Förhandsgranskning",
   "CopyAttrSampleMessage": "Hej, kolla det här meddelandet!",

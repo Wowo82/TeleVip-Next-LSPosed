@@ -46,6 +46,8 @@
   "CopyAttrPosTop": "Tepada",
   "CopyAttrPosition": "Joylashuv",
   "CopyAttrPrefix": "Old qoʻshimcha",
+  "CopyAttrPrefixForwarded": "Yoʻnaltirish manbasi",
+  "CopyAttrPrefixFrom": "Manba",
   "CopyAttrPrefixNone": "Yoʻq",
   "CopyAttrPreview": "Koʻrib chiqish",
   "CopyAttrSampleMessage": "Salom, bu xabarni koʻring!",
