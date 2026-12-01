@@ -37,6 +37,8 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 public class SettingsHook {
 
     static final int MAX_BUILTIN_VIEW_TYPE = 1000;
+    private static final int TELEVIP_ITEM_ID = 8353847;
+    private static final String EXTRA_TELEVIP_ICON = "isTeleVipIcon";
 
     private Constructor<?> itemConstructor;
 
@@ -49,8 +51,17 @@ public class SettingsHook {
             if (settingCellClass != null) {
                 XposedCompat.hookAllMethods(settingCellClass, Obfuscate.getMethodName("SettingsActivity$SettingCell", "set"), new BaseMethodHook() {
                     @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (param.args != null && param.args.length >= 3
+                                && param.args[2] instanceof Integer && ((Integer) param.args[2]) == TELEVIP_ITEM_ID) {
+                            param.setObjectExtra(EXTRA_TELEVIP_ICON, Boolean.TRUE);
+                            param.args[2] = android.R.color.transparent;
+                        }
+                    }
+
+                    @Override
                     protected void afterMethod(MethodHookParam param) {
-                        if (param.args.length >= 3 && param.args[2] instanceof Integer && ((Integer) param.args[2]) == 8353847) {
+                        if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_TELEVIP_ICON))) {
                             ImageView iconView = findSettingCellIconView(param.thisObject);
                             if (iconView != null) {
                                 iconView.setImageDrawable(ghostDrawable);
@@ -106,11 +117,12 @@ public class SettingsHook {
 
                                 Object uItem = null;
                                 try {
-                                    String entryTitle = formatEntryTitle("TeleVip Next \uD83D\uDC7B", LocaleController.isRTL());
+                                    String entryTitle = formatEntryTitle("TeleVip Next", LocaleController.isRTL());
+                                    int iconArg = settingCellClass != null ? TELEVIP_ITEM_ID : android.R.color.transparent;
                                     Method m6 = ReflectHelper.findMethodExactIfExists(SettingsActivity$SettingCell$FactoryClass, ofName,
                                             int.class, int.class, int.class, int.class, CharSequence.class, CharSequence.class);
                                     if (m6 != null) {
-                                        uItem = m6.invoke(null, 8353847, color1, color2, 8353847,
+                                        uItem = m6.invoke(null, TELEVIP_ITEM_ID, color1, color2, iconArg,
                                                 entryTitle, null);
                                     } else {
                                         for (Method fm : SettingsActivity$SettingCell$FactoryClass.getDeclaredMethods()) {
@@ -122,7 +134,7 @@ public class SettingsHook {
                                                 fm.setAccessible(true);
                                                 Object arg6 = pt[6] == boolean.class ? Boolean.FALSE
                                                         : (pt[6] == int.class ? Integer.valueOf(0) : null);
-                                                uItem = fm.invoke(null, 8353847, color1, color2, 8353847,
+                                                uItem = fm.invoke(null, TELEVIP_ITEM_ID, color1, color2, iconArg,
                                                         entryTitle, null, arg6);
                                                 break;
                                             }
@@ -551,7 +563,7 @@ public class SettingsHook {
 
                             Object newItem = itemConstructor.newInstance(
                                     8353847,
-                                    formatEntryTitle("TeleVip Next \uD83D\uDC7B", LocaleController.isRTL()),
+                                    formatEntryTitle("TeleVip Next", LocaleController.isRTL()),
                                     SettingsIconResolver.getIconSettings());
 
                             if (items instanceof ArrayList<?>) {
