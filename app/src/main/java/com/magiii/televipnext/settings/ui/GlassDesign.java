@@ -60,6 +60,7 @@ public final class GlassDesign {
     public static final int ICON_GLASS = 13;
     public static final int ICON_EXPERIMENTAL = 14;
     public static final int ICON_PREMIUM = 15;
+    public static final int ICON_DEVICES = 16;
 
     private GlassDesign() {}
 
@@ -1306,6 +1307,15 @@ public final class GlassDesign {
                             star.lineTo(10.12f, 9.61f);
                             star.close();
                             c.drawPath(star, fill);
+                            break;
+                        }
+                        case ICON_DEVICES: {
+                            // Rounded smartphone outline representing supported Telegram clients
+                            stroke.setStrokeWidth(1.9f);
+                            RectF phone = new RectF(7.2f, 3.8f, 16.8f, 20.2f);
+                            c.drawRoundRect(phone, 2.2f, 2.2f, stroke);
+                            c.drawLine(10.5f, 6.2f, 13.5f, 6.2f, stroke);
+                            c.drawLine(10.2f, 17.8f, 13.8f, 17.8f, stroke);
                             break;
                         }
                         case ICON_RESTART:

@@ -1,0 +1,68 @@
+package com.magiii.televipnext.Clients;
+
+import org.junit.Test;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class ClientManagerTest {
+
+    @Test
+    public void supportedClientsCoverEveryEnumWithoutDuplicatesOrBlankFields() {
+        List<ClientManager.Client> official = ClientManager.getSupportedClients(true);
+        List<ClientManager.Client> thirdParty = ClientManager.getSupportedClients(false);
+
+        assertEquals(3, official.size());
+        assertEquals(ClientManager.Client.Telegram, official.get(0));
+        assertEquals(ClientManager.Client.TelegramWeb, official.get(1));
+        assertEquals(ClientManager.Client.TelegramBeta, official.get(2));
+
+        assertEquals(ClientManager.Client.values().length, official.size() + thirdParty.size());
+
+        Set<String> pkgs = new HashSet<>();
+        for (ClientManager.Client c : ClientManager.Client.values()) {
+            assertFalse("Blank package for " + c.name(), c.getPackageName().trim().isEmpty());
+            assertFalse("Blank displayName for " + c.name(), c.getDisplayName().trim().isEmpty());
+            assertTrue("Duplicate package: " + c.getPackageName(), pkgs.add(c.getPackageName()));
+            assertFalse("maxTestedVersion must not retain v prefix for " + c.name(),
+                    c.getMaxTestedVersion().startsWith("v") || c.getMaxTestedVersion().startsWith("V"));
+        }
+
+        // Verify third-party list is sorted case-insensitively by display name
+        for (int i = 1; i < thirdParty.size(); i++) {
+            String prev = thirdParty.get(i - 1).getDisplayName().toLowerCase();
+            String curr = thirdParty.get(i).getDisplayName().toLowerCase();
+            assertTrue("Expected alphabetical order: " + prev + " <= " + curr, prev.compareTo(curr) <= 0);
+        }
+    }
+
+    @Test
+    public void normalizeVersionStripsPrefixAndWhitespace() {
+        assertEquals("13.4.0", ClientManager.normalizeVersion("v13.4.0"));
+        assertEquals("13.4.0", ClientManager.normalizeVersion(" V 13.4.0 "));
+        assertEquals("13.2.2.2", ClientManager.normalizeVersion("13.2.2.2"));
+        assertEquals("", ClientManager.normalizeVersion("  "));
+        assertEquals("", ClientManager.normalizeVersion(null));
+    }
+
+    @Test
+    public void verifiedMaxVersionsMatchDocumentedClients() {
+        assertEquals("13.4.0", ClientManager.Client.Telegram.getMaxTestedVersion());
+        assertEquals("13.4.0", ClientManager.Client.TelegramWeb.getMaxTestedVersion());
+        assertEquals("13.2.2", ClientManager.Client.Nagram.getMaxTestedVersion());
+        assertEquals("13.2.2", ClientManager.Client.Cherrygram.getMaxTestedVersion());
+        assertEquals("13.2.2", ClientManager.Client.Nekogram.getMaxTestedVersion());
+        assertEquals("13.2.2.2", ClientManager.Client.Telegraph.getMaxTestedVersion());
+        assertEquals("13.2.3.0", ClientManager.Client.forkgram.getMaxTestedVersion());
+        assertEquals("13.2.2-1", ClientManager.Client.Momogram.getMaxTestedVersion());
+        assertEquals("13.2.2", ClientManager.Client.iMeWeb.getMaxTestedVersion());
+        assertEquals("12.10.1", ClientManager.Client.NagramXF.getMaxTestedVersion());
+        assertEquals("1.64.1", ClientManager.Client.Nicegram.getMaxTestedVersion());
+        assertEquals("", ClientManager.Client.Turrit.getMaxTestedVersion());
+    }
+}

@@ -6,52 +6,57 @@ import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
 public class ClientManager {
 
     public enum Client {
-        Telegram("org.telegram.messenger", "Telegram"),
-        TelegramWeb("org.telegram.messenger.web", "Telegram"),
-        TelegramPlus("org.telegram.plus", "Plus Messenger"),
-        Nagram("xyz.nextalone.nagram", "Nagram", com.magiii.televipnext.Clients.Nagram.class),
-        Nicegram("app.nicegram", "Nicegram", com.magiii.televipnext.Clients.Nicegram.class),
-        TelegramBeta("org.telegram.messenger.beta", "Telegram"),
-        XPlus("com.xplus.messenger", "XPlus"),
-        iMe("com.iMe.android", "iMe"),
-        iMeWeb("com.iMe.android.web", "iMe"),
-        forkgram("org.forkgram.messenger", "Forkgram"),
-        Telegraph("ir.ilmili.telegraph", "Telegraph", com.magiii.televipnext.Clients.Telegraph.class),
-        Momogram("momo.gram", "Momogram", com.magiii.televipnext.Clients.Momogram.class),
-        Nekogram("tw.nekomimi.nekogram", "Nekogram", true),
-        Cherrygram("uz.unnarsx.cherrygram", "Cherrygram", true),
-        Turrit("org.telegram.group", "Turrit", com.magiii.televipnext.Clients.Turrit.class),
-        NagramXF("fork.risin42.nagramx", "Nagram X Fork"),
-        Mercurygram("it.belloworld.mercurygram", "Mercurygram"),
-        ExteraGram("com.exteragram.messenger", "exteraGram");
+        Telegram("org.telegram.messenger", "Telegram", false, null, true, "", "13.4.0"),
+        TelegramWeb("org.telegram.messenger.web", "Telegram", false, null, true, "Web", "13.4.0"),
+        TelegramBeta("org.telegram.messenger.beta", "Telegram", false, null, true, "Beta", ""),
+        TelegramPlus("org.telegram.plus", "Plus Messenger", false, null, false, "", "13.2.2.2"),
+        Nagram("xyz.nextalone.nagram", "Nagram", false, com.magiii.televipnext.Clients.Nagram.class, false, "", "13.2.2"),
+        Nicegram("app.nicegram", "Nicegram", false, com.magiii.televipnext.Clients.Nicegram.class, false, "", "1.64.1"),
+        XPlus("com.xplus.messenger", "XPlus", false, null, false, "", ""),
+        iMe("com.iMe.android", "iMe", false, null, false, "", "13.2.2"),
+        iMeWeb("com.iMe.android.web", "iMe", false, null, false, "Web", "13.2.2"),
+        forkgram("org.forkgram.messenger", "Forkgram", false, null, false, "", "13.2.3.0"),
+        Telegraph("ir.ilmili.telegraph", "Telegraph", false, com.magiii.televipnext.Clients.Telegraph.class, false, "", "13.2.2.2"),
+        Momogram("momo.gram", "Momogram", false, com.magiii.televipnext.Clients.Momogram.class, false, "", "13.2.2-1"),
+        Nekogram("tw.nekomimi.nekogram", "Nekogram", true, null, false, "", "13.2.2"),
+        Cherrygram("uz.unnarsx.cherrygram", "Cherrygram", true, null, false, "", "13.2.2"),
+        Turrit("org.telegram.group", "Turrit", false, com.magiii.televipnext.Clients.Turrit.class, false, "", ""),
+        NagramXF("fork.risin42.nagramx", "Nagram X Fork", false, null, false, "", "12.10.1"),
+        Mercurygram("it.belloworld.mercurygram", "Mercurygram", false, null, false, "", "13.2.2.1"),
+        ExteraGram("com.exteragram.messenger", "exteraGram", false, null, false, "", "13.2.2");
 
         private final boolean tgnetObfuscated;
         private final String pkg;
         private final String displayName;
         private final Class<?> resolverClass;
+        private final boolean official;
+        private final String variantTag;
+        private final String maxTestedVersion;
 
-        Client(String pkg, String displayName, boolean tgnetObfuscated) {
+        Client(
+                String pkg,
+                String displayName,
+                boolean tgnetObfuscated,
+                Class<?> resolverClass,
+                boolean official,
+                String variantTag,
+                String maxTestedVersion) {
             this.tgnetObfuscated = tgnetObfuscated;
             this.pkg = pkg;
             this.displayName = displayName;
-            this.resolverClass = null;
-        }
-
-        Client(String pkg, String displayName) {
-            this.tgnetObfuscated = false;
-            this.pkg = pkg;
-            this.displayName = displayName;
-            this.resolverClass = null;
-        }
-
-        Client(String pkg, String displayName, Class<?> resolverClass) {
-            this.tgnetObfuscated = false;
-            this.pkg = pkg;
-            this.displayName = displayName;
             this.resolverClass = resolverClass;
+            this.official = official;
+            this.variantTag = variantTag != null ? variantTag : "";
+            this.maxTestedVersion = normalizeVersion(maxTestedVersion);
         }
 
         public boolean isTgnetObfuscated() {
@@ -62,14 +67,59 @@ public class ClientManager {
             return resolverClass;
         }
 
+        public String getPackageName() {
+            return pkg;
+        }
+
         public String getDisplayName() {
             return displayName;
+        }
+
+        public boolean isOfficial() {
+            return official;
+        }
+
+        public String getVariantTag() {
+            return variantTag;
+        }
+
+        public String getMaxTestedVersion() {
+            return maxTestedVersion;
         }
 
         public boolean hasPackage(String pkg) {
 
             return this.pkg.equals(pkg);
         }
+    }
+
+    /** Strips any leading {@code v}/{@code V} prefix and whitespace from a client version string. */
+    public static String normalizeVersion(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        if (s.startsWith("v") || s.startsWith("V")) {
+            s = s.substring(1).trim();
+        }
+        return s;
+    }
+
+    /**
+     * Returns all supported clients in either the Official or Third-Party category.
+     * Official clients preserve base channel priority; third-party clients are sorted alphabetically.
+     */
+    public static List<Client> getSupportedClients(boolean official) {
+        List<Client> list = new ArrayList<>();
+        for (Client c : Client.values()) {
+            if (c.isOfficial() == official) {
+                list.add(c);
+            }
+        }
+        if (!official) {
+            list.sort(Comparator
+                    .comparing((Client c) -> c.getDisplayName().toLowerCase(Locale.ROOT))
+                    .thenComparing(c -> c.getVariantTag().toLowerCase(Locale.ROOT)));
+        }
+        return Collections.unmodifiableList(list);
     }
 
     public static String getCurrentDisplayName(Context context) {

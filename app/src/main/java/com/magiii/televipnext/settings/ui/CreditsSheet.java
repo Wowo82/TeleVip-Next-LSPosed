@@ -228,23 +228,7 @@ public final class CreditsSheet {
             });
 
             // Floating toast overlay
-            TextView toastView = new TextView(activity);
-            toastView.setTextColor(Color.WHITE);
-            toastView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-            toastView.setTypeface(mediumTf);
-            toastView.setPadding(dp(activity, 16), dp(activity, 9), dp(activity, 16), dp(activity, 9));
-            GradientDrawable toastBg = new GradientDrawable();
-            toastBg.setColor(Color.argb(235, 20, 27, 38));
-            toastBg.setCornerRadius(dp(activity, 20));
-            toastView.setBackground(toastBg);
-            toastView.setElevation(dp(activity, 6));
-            toastView.setAlpha(0f);
-            toastView.setVisibility(View.GONE);
-            FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-            toastLp.bottomMargin = getNavBarHeight(activity) + dp(activity, 20);
-            scaffold.scrim.addView(toastView, toastLp);
+            TextView toastView = attachToastOverlay(activity, scaffold.scrim);
 
             LinearLayout content = scaffold.content;
             JSONObject json = loadCreditsData();
@@ -275,7 +259,14 @@ public final class CreditsSheet {
             langLp.topMargin = dp(activity, 12);
             content.addView(languageCard, langLp);
 
-            // 3d. Data-driven Credits & Links sections + compact Contributors entry row
+            // 3e. Supported Clients Card
+            View clientsCard = buildSupportedClientsCard(activity, p, mediumTf, boldTf);
+            LinearLayout.LayoutParams clientsLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clientsLp.topMargin = dp(activity, 12);
+            content.addView(clientsCard, clientsLp);
+
+            // 3f. Data-driven Credits & Links sections + compact Contributors entry row
             List<JSONObject> specialThanks = collectSpecialThanks(json.optJSONArray("specialThanks"));
             Map<String, JSONObject> contributorMeta = collectContributorMeta(json.optJSONObject("contributorMeta"));
             final FrameLayout contribSlot = new FrameLayout(activity);
@@ -544,6 +535,39 @@ public final class CreditsSheet {
             Dialog dialog,
             SettingsController controller,
             Runnable onSettingsChanged) {
+        return buildEntryNavigationCard(
+                activity, p, mediumTf,
+                Color.rgb(88, 86, 214), GlassDesign.ICON_LANGUAGE,
+                Translator.get(Keys.Language),
+                Translator.get(Keys.Language + "Desc"),
+                Translator.getLanguageDisplayName(Translator.getSelectedLanguage()),
+                v -> showLanguagePicker(activity, dialog, controller, onSettingsChanged));
+    }
+
+    private static View buildSupportedClientsCard(
+            Activity activity,
+            GlassDesign.Palette p,
+            Typeface mediumTf,
+            Typeface boldTf) {
+        return buildEntryNavigationCard(
+                activity, p, mediumTf,
+                Color.rgb(14, 165, 233), GlassDesign.ICON_DEVICES,
+                Translator.get(Keys.SupportedClientsTitle),
+                Translator.get(Keys.SupportedClientsSubtitle),
+                String.valueOf(ClientManager.Client.values().length),
+                v -> SupportedClientsSheet.show(activity, p, mediumTf, boldTf));
+    }
+
+    private static View buildEntryNavigationCard(
+            Activity activity,
+            GlassDesign.Palette p,
+            Typeface mediumTf,
+            int badgeColor,
+            int iconType,
+            String title,
+            String subtitle,
+            String pillText,
+            View.OnClickListener onClick) {
 
         final boolean rtl = Translator.isRtl();
         LinearLayout card = new LinearLayout(activity);
@@ -556,8 +580,7 @@ public final class CreditsSheet {
         card.setClipToOutline(true);
 
         ImageView badge = new ImageView(activity);
-        badge.setImageDrawable(GlassDesign.GlassIcons.badgeDrawable(
-                Color.rgb(88, 86, 214), dp(activity, 10), GlassDesign.ICON_LANGUAGE, Color.WHITE));
+        badge.setImageDrawable(GlassDesign.GlassIcons.badgeDrawable(badgeColor, dp(activity, 10), iconType, Color.WHITE));
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(activity, 34), dp(activity, 34));
 
         LinearLayout textCol = new LinearLayout(activity);
@@ -565,7 +588,7 @@ public final class CreditsSheet {
         textCol.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
 
         TextView titleTv = new TextView(activity);
-        titleTv.setText(Translator.get(Keys.Language));
+        titleTv.setText(title);
         titleTv.setTextColor(p.textPrimary);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleTv.setTypeface(mediumTf);
@@ -574,7 +597,7 @@ public final class CreditsSheet {
         textCol.addView(titleTv);
 
         TextView subTv = new TextView(activity);
-        subTv.setText(Translator.get(Keys.Language + "Desc"));
+        subTv.setText(subtitle);
         subTv.setTextColor(p.textSecondary);
         subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         subTv.setLineSpacing(dp(activity, 2), 1.0f);
@@ -585,18 +608,18 @@ public final class CreditsSheet {
         subLp.topMargin = dp(activity, 2);
         textCol.addView(subTv, subLp);
 
-        TextView langPill = new TextView(activity);
-        langPill.setText(Translator.getLanguageDisplayName(Translator.getSelectedLanguage()));
-        langPill.setTextColor(p.accentBlue);
-        langPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        langPill.setTypeface(mediumTf);
-        langPill.setMaxLines(1);
-        langPill.setEllipsize(TextUtils.TruncateAt.END);
-        langPill.setPadding(dp(activity, 10), dp(activity, 4), dp(activity, 10), dp(activity, 4));
-        GradientDrawable langBg = new GradientDrawable();
-        langBg.setColor(p.accentSoft);
-        langBg.setCornerRadius(dp(activity, 10));
-        langPill.setBackground(langBg);
+        TextView endPill = new TextView(activity);
+        endPill.setText(pillText);
+        endPill.setTextColor(p.accentBlue);
+        endPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        endPill.setTypeface(mediumTf);
+        endPill.setMaxLines(1);
+        endPill.setEllipsize(TextUtils.TruncateAt.END);
+        endPill.setPadding(dp(activity, 10), dp(activity, 4), dp(activity, 10), dp(activity, 4));
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(p.accentSoft);
+        pillBg.setCornerRadius(dp(activity, 10));
+        endPill.setBackground(pillBg);
 
         ImageView chev = new ImageView(activity);
         chev.setImageDrawable(GlassDesign.GlassIcons.chevronRight(p.textMuted, rtl));
@@ -608,10 +631,10 @@ public final class CreditsSheet {
         if (rtl) {
             chevLp.rightMargin = dp(activity, 6);
             endGroup.addView(chev, chevLp);
-            endGroup.addView(langPill);
+            endGroup.addView(endPill);
         } else {
             chevLp.leftMargin = dp(activity, 6);
-            endGroup.addView(langPill);
+            endGroup.addView(endPill);
             endGroup.addView(chev, chevLp);
         }
 
@@ -632,7 +655,8 @@ public final class CreditsSheet {
             card.addView(endGroup, endLp);
         }
 
-        card.setOnClickListener(v -> showLanguagePicker(activity, dialog, controller, onSettingsChanged));
+        card.setOnClickListener(onClick);
+        GlassDesign.attachPressScale(card);
         return card;
     }
 
@@ -1358,18 +1382,21 @@ public final class CreditsSheet {
     }
 
     private static String resolveClientVersion(Activity activity) {
+        String pkg = !TextUtils.isEmpty(Utils.pkgName) ? Utils.pkgName : activity.getPackageName();
+        String ver = resolveInstalledVersion(activity, pkg, true);
+        return ver.isEmpty() ? "" : ("v" + ver);
+    }
+
+    static String resolveInstalledVersion(Context ctx, String pkg, boolean includeVersionCode) {
+        if (ctx == null || TextUtils.isEmpty(pkg)) return "";
         try {
-            String pkg = !TextUtils.isEmpty(Utils.pkgName) ? Utils.pkgName : activity.getPackageName();
-            if (TextUtils.isEmpty(pkg)) return "";
-            PackageInfo pi = activity.getPackageManager().getPackageInfo(pkg, 0);
+            PackageInfo pi = ctx.getPackageManager().getPackageInfo(pkg, 0);
             if (pi == null || pi.versionName == null) return "";
-            String vn = pi.versionName.trim();
-            if (vn.startsWith("v") || vn.startsWith("V")) {
-                vn = vn.substring(1).trim();
-            }
+            String vn = ClientManager.normalizeVersion(pi.versionName);
             if (vn.isEmpty()) return "";
+            if (!includeVersionCode) return vn;
             long code = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? pi.getLongVersionCode() : pi.versionCode;
-            return code > 0 ? ("v" + vn + " (" + code + ")") : ("v" + vn);
+            return code > 0 ? (vn + " (" + code + ")") : vn;
         } catch (Throwable ignored) {
             return "";
         }
@@ -1411,7 +1438,28 @@ public final class CreditsSheet {
         return "T";
     }
 
-    private static void showToast(TextView tv, Handler handler, Runnable[] hideHolder, String text) {
+    static TextView attachToastOverlay(Activity activity, FrameLayout scrim) {
+        TextView toastView = new TextView(activity);
+        toastView.setTextColor(Color.WHITE);
+        toastView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        toastView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        toastView.setPadding(dp(activity, 16), dp(activity, 9), dp(activity, 16), dp(activity, 9));
+        GradientDrawable toastBg = new GradientDrawable();
+        toastBg.setColor(Color.argb(235, 20, 27, 38));
+        toastBg.setCornerRadius(dp(activity, 20));
+        toastView.setBackground(toastBg);
+        toastView.setElevation(dp(activity, 6));
+        toastView.setAlpha(0f);
+        toastView.setVisibility(View.GONE);
+        FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        toastLp.bottomMargin = getNavBarHeight(activity) + dp(activity, 20);
+        scrim.addView(toastView, toastLp);
+        return toastView;
+    }
+
+    static void showToast(TextView tv, Handler handler, Runnable[] hideHolder, String text) {
         if (hideHolder[0] != null) handler.removeCallbacks(hideHolder[0]);
         tv.setText(text);
         tv.setVisibility(View.VISIBLE);
