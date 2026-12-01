@@ -208,11 +208,9 @@ public class LocalizationTest {
 
         assertTrue(credits.has("specialThanks") && credits.get("specialThanks").isJsonArray());
         com.google.gson.JsonArray specialThanks = credits.getAsJsonArray("specialThanks");
-        assertEquals(2, specialThanks.size());
-        assertEquals("Soheyl | \u0633\u0647\u06cc\u0644", specialThanks.get(0).getAsJsonObject().get("name").getAsString());
+        assertEquals(1, specialThanks.size());
+        assertEquals("Crowdboy Web", specialThanks.get(0).getAsJsonObject().get("name").getAsString());
         assertEquals("CreditsHelper", specialThanks.get(0).getAsJsonObject().get("roleKey").getAsString());
-        assertEquals("Crowdboy Web", specialThanks.get(1).getAsJsonObject().get("name").getAsString());
-        assertEquals("CreditsHelper", specialThanks.get(1).getAsJsonObject().get("roleKey").getAsString());
         for (JsonElement el : specialThanks) {
             JsonObject obj = el.getAsJsonObject();
             assertFalse("specialThanks entry must not define url", obj.has("url"));
