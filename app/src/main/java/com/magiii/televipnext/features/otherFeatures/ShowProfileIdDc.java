@@ -910,9 +910,9 @@ public class ShowProfileIdDc {
         }
     }
 
-    /** Formats estimated account creation date in "~ dd.MM.yy at HH:mm" Nagram XF style. */
+    /** Formats estimated account creation date in "~ dd.MM.yyyy at HH:mm" format. */
     public static String formatApproxDateShort(long timestampMs) {
-        SimpleDateFormat sdf = new SimpleDateFormat("dd.MM.yy 'at' HH:mm", Locale.US);
+        SimpleDateFormat sdf = new SimpleDateFormat("dd.MM.yyyy 'at' HH:mm", Locale.US);
         sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
         return "~ " + sdf.format(new Date(timestampMs));
     }

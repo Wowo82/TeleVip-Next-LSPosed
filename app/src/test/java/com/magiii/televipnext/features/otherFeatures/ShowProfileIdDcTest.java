@@ -60,10 +60,16 @@ public class ShowProfileIdDcTest {
     }
 
     @Test
-    public void formatApproxDateShort_matchesShortUtcFormat() {
+    public void formatApproxDateShort_matchesFullYearUtcFormat() {
         Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
         cal.set(2023, Calendar.AUGUST, 6, 17, 23, 0);
-        assertEquals("~ 06.08.23 at 17:23", ShowProfileIdDc.formatApproxDateShort(cal.getTimeInMillis()));
+        assertEquals("~ 06.08.2023 at 17:23", ShowProfileIdDc.formatApproxDateShort(cal.getTimeInMillis()));
+
+        cal.set(2001, Calendar.JANUARY, 1, 0, 0, 0);
+        assertEquals("~ 01.01.2001 at 00:00", ShowProfileIdDc.formatApproxDateShort(cal.getTimeInMillis()));
+
+        cal.set(2025, Calendar.SEPTEMBER, 25, 0, 0, 0);
+        assertEquals("~ 25.09.2025 at 00:00", ShowProfileIdDc.formatApproxDateShort(cal.getTimeInMillis()));
     }
 
     @Test
