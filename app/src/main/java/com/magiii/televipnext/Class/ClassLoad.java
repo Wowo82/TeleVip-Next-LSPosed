@@ -5,6 +5,8 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -79,9 +81,95 @@ public class ClassLoad {
         Class<?> cls = obj.getClass();
         Class<?> mapped = getClass(className, Utils.classLoader, false);
         if (mapped != null && cls.equals(mapped)) {
-            return true;
+            String disc = Obfuscate.getTlDiscriminator(className);
+            if (disc == null) {
+                return true;
+            }
+            return matchesTlDiscriminator(obj, cls, disc);
         }
         return !ClientManager.isTgnetObfuscated() && rawSubstring != null && cls.getName().contains(rawSubstring);
+    }
+
+    private static final class TlDiscriminator {
+        final String fieldName;
+        final int value;
+
+        TlDiscriminator(String fieldName, int value) {
+            this.fieldName = fieldName;
+            this.value = value;
+        }
+    }
+
+    private static TlDiscriminator parseTlDiscriminator(String disc) {
+        if (disc == null) return null;
+        int colon = disc.indexOf(':');
+        if (colon <= 0 || colon >= disc.length() - 1) return null;
+        try {
+            return new TlDiscriminator(disc.substring(0, colon), Integer.parseInt(disc.substring(colon + 1)));
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    public static boolean matchesTlDiscriminator(Object obj, Class<?> cls, String disc) {
+        if (obj == null || cls == null) return false;
+        TlDiscriminator parsed = parseTlDiscriminator(disc);
+        if (parsed == null) return false;
+        Field f = ReflectHelper.findFieldIfExists(cls, parsed.fieldName);
+        if (f == null) return false;
+        try {
+            Object val = f.get(obj);
+            return val instanceof Number && ((Number) val).intValue() == parsed.value;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static Object newTlInstance(String className) {
+        Class<?> cls = getClass(className);
+        if (cls == null) return null;
+        return instantiateTlClass(cls, Obfuscate.getTlDiscriminator(className));
+    }
+
+    public static Object instantiateTlClass(Class<?> cls, String disc) {
+        if (cls == null) return null;
+        if (disc == null) {
+            return ReflectHelper.newInstance(cls);
+        }
+        TlDiscriminator parsed = parseTlDiscriminator(disc);
+        if (parsed == null) return null;
+
+        Object inst = tryConstructWithArg(cls, byte.class, (byte) parsed.value);
+        if (inst != null && matchesTlDiscriminator(inst, cls, disc)) return inst;
+        inst = tryConstructWithArg(cls, int.class, parsed.value);
+        if (inst != null && matchesTlDiscriminator(inst, cls, disc)) return inst;
+
+        try {
+            inst = ReflectHelper.newInstance(cls);
+            Field f = ReflectHelper.findFieldIfExists(cls, parsed.fieldName);
+            if (inst != null && f != null) {
+                if (f.getType() == byte.class) {
+                    f.setByte(inst, (byte) parsed.value);
+                    return inst;
+                } else if (f.getType() == int.class) {
+                    f.setInt(inst, parsed.value);
+                    return inst;
+                }
+            }
+        } catch (Throwable e) {
+            Logger.e(e);
+        }
+        return null;
+    }
+
+    private static Object tryConstructWithArg(Class<?> cls, Class<?> paramType, Object arg) {
+        try {
+            Constructor<?> c = cls.getDeclaredConstructor(paramType);
+            c.setAccessible(true);
+            return c.newInstance(arg);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
 }

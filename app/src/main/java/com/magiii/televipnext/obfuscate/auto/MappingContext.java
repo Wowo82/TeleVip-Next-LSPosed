@@ -1,6 +1,7 @@
 package com.magiii.televipnext.obfuscate.auto;
 
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -13,11 +14,21 @@ final class MappingContext {
     final Map<String, String> classMap;
     final Map<String, String> fieldMap;
     final Map<String, String> methodMap;
+    final Map<String, String> tlDiscriminatorMap;
 
     MappingContext(Map<String, String> classMap, Map<String, String> fieldMap, Map<String, String> methodMap) {
+        this(classMap, fieldMap, methodMap, new HashMap<>());
+    }
+
+    MappingContext(
+            Map<String, String> classMap,
+            Map<String, String> fieldMap,
+            Map<String, String> methodMap,
+            Map<String, String> tlDiscriminatorMap) {
         this.classMap = classMap;
         this.fieldMap = fieldMap;
         this.methodMap = methodMap;
+        this.tlDiscriminatorMap = tlDiscriminatorMap != null ? tlDiscriminatorMap : new HashMap<>();
     }
 
     void addClass(String original, String resolvedDesc) {
@@ -35,6 +46,12 @@ final class MappingContext {
     void addField(String simpleClass, String originalField, String resolvedField) {
         if (simpleClass != null && originalField != null && resolvedField != null) {
             fieldMap.put(simpleClass + "#" + originalField, resolvedField);
+        }
+    }
+
+    void addTlDiscriminator(String originalClass, String fieldName, int value) {
+        if (originalClass != null && fieldName != null) {
+            tlDiscriminatorMap.put(originalClass, fieldName + ":" + value);
         }
     }
 

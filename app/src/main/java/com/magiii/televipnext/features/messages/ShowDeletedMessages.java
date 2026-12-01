@@ -131,8 +131,8 @@ public class ShowDeletedMessages {
         try {
             Object chat = mc != null ? mc.getChat(channelId) : null;
             if (chat != null) {
-                boolean broadcast = getBooleanField(chat, "broadcast");
-                boolean megagroup = getBooleanField(chat, "megagroup");
+                boolean broadcast = getMappedBooleanField(chat, "TLRPC$Chat", "broadcast");
+                boolean megagroup = getMappedBooleanField(chat, "TLRPC$Chat", "megagroup");
                 return (broadcast && !megagroup) ? channelsOn : groupsOn;
             }
         } catch (Throwable ignored) {}
@@ -150,11 +150,11 @@ public class ShowDeletedMessages {
             long did = resolveDialogId(mo, owner.get_Message());
             if (did > 0L) return Boolean.TRUE;
             if (did < 0L) return Boolean.FALSE;
-            Object peer = ReflectHelper.getObjectField(owner.get_Message(), "peer_id");
+            Object peer = getMappedObjectField(owner.get_Message(), "TLRPC$Message", "peer_id");
             if (peer != null) {
-                long chatId = getLongField(peer, "chat_id");
+                long chatId = getMappedLongField(peer, "TLRPC$Peer", "chat_id");
                 if (chatId != 0L) return Boolean.FALSE; // basic group
-                long userId = getLongField(peer, "user_id");
+                long userId = getMappedLongField(peer, "TLRPC$Peer", "user_id");
                 if (userId != 0L) return Boolean.TRUE;  // private chat
             }
         } catch (Throwable ignored) {}
@@ -565,13 +565,13 @@ public class ShowDeletedMessages {
             if (did != 0L) return did;
         } catch (Throwable ignored) {}
         try {
-            Object peerId = ReflectHelper.getObjectField(rawMsg, "peer_id");
+            Object peerId = getMappedObjectField(rawMsg, "TLRPC$Message", "peer_id");
             if (peerId != null) {
-                long cid = getLongField(peerId, "channel_id");
+                long cid = getMappedLongField(peerId, "TLRPC$Peer", "channel_id");
                 if (cid != 0L) return -cid;
-                long gid = getLongField(peerId, "chat_id");
+                long gid = getMappedLongField(peerId, "TLRPC$Peer", "chat_id");
                 if (gid != 0L) return -gid;
-                long uid = getLongField(peerId, "user_id");
+                long uid = getMappedLongField(peerId, "TLRPC$Peer", "user_id");
                 if (uid != 0L) return uid;
             }
         } catch (Throwable ignored) {}
@@ -580,9 +580,9 @@ public class ShowDeletedMessages {
 
     private static long resolveChannelId(Object rawMsg) {
         try {
-            Object peerId = ReflectHelper.getObjectField(rawMsg, "peer_id");
+            Object peerId = getMappedObjectField(rawMsg, "TLRPC$Message", "peer_id");
             if (peerId != null) {
-                long cid = getLongField(peerId, "channel_id");
+                long cid = getMappedLongField(peerId, "TLRPC$Peer", "channel_id");
                 if (cid > 0L) return cid;
             }
         } catch (Throwable ignored) {}
@@ -614,17 +614,35 @@ public class ShowDeletedMessages {
         return false;
     }
 
-    private static boolean getBooleanField(Object obj, String field) {
+    private static String resolveMappedField(Object obj, String tlClass, String rawField) {
+        if (obj == null) return rawField;
+        String mapped = Obfuscate.getFieldName(tlClass, rawField);
+        if (mapped != null && !mapped.equals(rawField)
+                && ReflectHelper.findFieldIfExists(obj.getClass(), mapped) != null) {
+            return mapped;
+        }
+        return rawField;
+    }
+
+    private static boolean getMappedBooleanField(Object obj, String tlClass, String rawField) {
         try {
-            return ReflectHelper.getBooleanField(obj, field);
+            return ReflectHelper.getBooleanField(obj, resolveMappedField(obj, tlClass, rawField));
         } catch (Throwable ignored) {
             return false;
         }
     }
 
-    private static long getLongField(Object obj, String field) {
+    private static Object getMappedObjectField(Object obj, String tlClass, String rawField) {
         try {
-            return ReflectHelper.getLongField(obj, field);
+            return ReflectHelper.getObjectField(obj, resolveMappedField(obj, tlClass, rawField));
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static long getMappedLongField(Object obj, String tlClass, String rawField) {
+        try {
+            return ReflectHelper.getLongField(obj, resolveMappedField(obj, tlClass, rawField));
         } catch (Throwable ignored) {
             return 0L;
         }

@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Resolves tgnet TL/ConnectionsManager/RPC and SQLite/MessagesStorage mappings.
@@ -339,6 +340,7 @@ final class TgnetMappingResolver {
         ctorTargets.put(0x35a95cb9, INPUT_PEER_CHAT_KEY);
 
         Map<String, String> found = new HashMap<>();
+        Map<String, Integer> targetMatchedCtor = new HashMap<>();
         Map<String, List<String>> descToTargets = new HashMap<>();
         scanner.findClassByPredicate(null, (desc, fields, methods) -> {
             if (!scanner.isSubclassOf(desc, tlObjectDesc)) return false;
@@ -348,6 +350,7 @@ final class TgnetMappingResolver {
                     if (m.containsConstInt(e.getKey())) {
                         String target = e.getValue();
                         found.putIfAbsent(target, desc);
+                        targetMatchedCtor.putIfAbsent(target, e.getKey());
                         List<String> list = descToTargets.computeIfAbsent(desc, k -> new ArrayList<>());
                         if (!list.contains(target)) {
                             list.add(target);
@@ -358,16 +361,34 @@ final class TgnetMappingResolver {
             return false;
         });
 
-        // Guard against R8 horizontal class merges: do NOT map collided TL classes that share one merged class
+        // Resolve R8 horizontal class merges: attach discriminator when switched, or fail-closed otherwise
+        Map<String, TlMergeProbe> probeCache = new HashMap<>();
         for (Map.Entry<String, String> e : found.entrySet()) {
             String key = e.getKey();
             if (key.startsWith("_")) continue;
             String desc = e.getValue();
-            List<String> targets = descToTargets.get(desc);
-            if (targets != null && targets.size() > 1) {
-                continue;
+            Integer matchedCtor = targetMatchedCtor.get(key);
+
+            TlMergeProbe probe = probeCache.get(desc);
+            if (probe == null && !probeCache.containsKey(desc)) {
+                probe = probeTlMerge(scanner, desc, matchedCtor);
+                probeCache.put(desc, probe);
             }
-            ctx.addClass(key, desc);
+
+            List<String> targets = descToTargets.get(desc);
+            boolean hasMultipleTargets = targets != null && targets.size() > 1;
+            boolean isMerged = (probe != null && (probe.switchInfo != null || probe.distinctCtors > 1))
+                    || hasMultipleTargets;
+
+            if (!isMerged) {
+                ctx.addClass(key, desc);
+            } else if (probe != null && probe.switchInfo != null && matchedCtor != null) {
+                Integer discVal = probe.switchInfo.ctorToDisc.get(matchedCtor);
+                if (discVal != null) {
+                    ctx.addClass(key, desc);
+                    ctx.addTlDiscriminator(key, probe.switchInfo.discriminatorField, discVal);
+                }
+            }
         }
 
         // Resolve TLRPC$Peer (user_id, chat_id, channel_id) via serializeToStream on TL_peer* subclasses
@@ -441,6 +462,9 @@ final class TgnetMappingResolver {
                     break;
                 }
             }
+        }
+        if (ctx.classMap.containsKey(ClassNames.TL_MESSAGES_READ_DISCUSSION)) {
+            resolveReadDiscussionPeer(ctx, scanner, found.get(ClassNames.TL_MESSAGES_READ_DISCUSSION));
         }
         String affectedDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_AFFECTED)
                 ? found.get(ClassNames.TL_MESSAGES_AFFECTED) : null;
@@ -522,7 +546,93 @@ final class TgnetMappingResolver {
                 }
             }
         }
+        resolveObfuscatedChatFlags(ctx, scanner);
         return found.get(ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
+    }
+
+    private static final class TlMergeProbe {
+        final DexScanner.TlSwitchInfo switchInfo;
+        final int distinctCtors;
+
+        TlMergeProbe(DexScanner.TlSwitchInfo switchInfo, int distinctCtors) {
+            this.switchInfo = switchInfo;
+            this.distinctCtors = distinctCtors;
+        }
+    }
+
+    private static TlMergeProbe probeTlMerge(DexScanner scanner, String desc, Integer matchedCtor) {
+        DexScanner.MethodInfo serMethod = findSerializeMethod(scanner, desc, matchedCtor);
+        if (serMethod == null) return null;
+        return new TlMergeProbe(serMethod.extractTlSwitchInfo(), serMethod.countDistinctTlConstructors());
+    }
+
+    private static DexScanner.MethodInfo findSerializeMethod(
+            DexScanner scanner, String desc, Integer matchedCtor) {
+        DexScanner.MethodInfo fallback = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(desc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1) continue;
+            if ("serializeToStream".equals(m.name)) {
+                return m;
+            }
+            if (fallback == null && matchedCtor != null && m.containsConstInt(matchedCtor)) {
+                fallback = m;
+            }
+        }
+        return fallback;
+    }
+
+    private static void resolveReadDiscussionPeer(
+            MappingContext ctx, DexScanner scanner, String readDiscDesc) {
+        if (readDiscDesc == null) return;
+        String resolvedInputPeerDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
+        String fallbackField = null;
+        for (DexScanner.FieldInfo f : scanner.getFields(readDiscDesc)) {
+            if (f.isStatic) continue;
+            if (resolvedInputPeerDesc.equals(f.typeDesc)) {
+                ctx.addField("TLRPC$TL_messages_readDiscussion", "peer", f.name);
+                return;
+            }
+            if (fallbackField == null && f.typeDesc.startsWith("L")
+                    && !f.typeDesc.startsWith("Ljava/") && !f.typeDesc.startsWith("Landroid/")) {
+                fallbackField = f.name;
+            }
+        }
+        if (fallbackField != null) {
+            ctx.addField("TLRPC$TL_messages_readDiscussion", "peer", fallbackField);
+        }
+    }
+
+    private static void resolveObfuscatedChatFlags(MappingContext ctx, DexScanner scanner) {
+        String chatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
+        if (chatDesc == null || MappingContext.hasFieldNamed(scanner, chatDesc, "broadcast")) {
+            return;
+        }
+        final AtomicReference<List<String>> bestHolder = new AtomicReference<>();
+        scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            if (!chatDesc.equals(scanner.getSuperClass(desc))) return false;
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic && "V".equals(m.returnDesc)
+                        && m.paramDescs.length == 2 && "Z".equals(m.paramDescs[1])
+                        && m.getInsnsSize() > 200) {
+                    List<String> bools = new ArrayList<>();
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(desc, m.name, m.paramDescs, chatDesc)) {
+                        if ("Z".equals(wf.typeDesc) && !bools.contains(wf.name)) {
+                            bools.add(wf.name);
+                        }
+                    }
+                    List<String> cur = bestHolder.get();
+                    if (bools.size() >= 20 && (cur == null || bools.size() > cur.size())) {
+                        bestHolder.set(bools);
+                    }
+                }
+            }
+            return false;
+        });
+        List<String> bools = bestHolder.get();
+        if (bools != null && bools.size() > 4) {
+            ctx.addField("TLRPC$Chat", "broadcast", bools.get(2));
+            ctx.addField("TLRPC$Chat", "megagroup", bools.get(4));
+        }
     }
 
 

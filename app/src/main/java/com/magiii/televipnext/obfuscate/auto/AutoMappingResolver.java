@@ -20,11 +20,12 @@ public class AutoMappingResolver {
     private static final String KEY_VERSION_CODE = "versionCode";
     private static final String KEY_SCHEMA_VER = "schemaVersion";
     private static final String KEY_MAPPING_JSON = "mappingJson";
-    private static final int SCHEMA_VERSION = 99;
+    private static final int SCHEMA_VERSION = 100;
 
     private final Map<String, String> classMap = new HashMap<>();
     private final Map<String, String> fieldMap = new HashMap<>();
     private final Map<String, String> methodMap = new HashMap<>();
+    private final Map<String, String> tlDiscriminatorMap = new HashMap<>();
 
     public static ClientObfuscationData resolveOrLoadCache(Context context, String sourceDir, ClassLoader classLoader) {
         if (context == null || sourceDir == null) return null;
@@ -57,7 +58,8 @@ public class AutoMappingResolver {
                         .apply();
                 Logger.w("AutoMappingResolver: resolved " + resolver.classMap.size() + " classes, "
                         + resolver.methodMap.size() + " methods, " + resolver.fieldMap.size()
-                        + " fields in " + (System.currentTimeMillis() - t0) + "ms (v=" + versionCode + ")");
+                        + " fields, " + resolver.tlDiscriminatorMap.size() + " tlDiscriminators in "
+                        + (System.currentTimeMillis() - t0) + "ms (v=" + versionCode + ")");
                 return ClientObfuscationData.parse(json, "{}");
             }
         } catch (Throwable t) {
@@ -81,7 +83,7 @@ public class AutoMappingResolver {
 
     private String buildMapping(String sourceDir, ClassLoader classLoader) throws Exception {
         DexScanner scanner = new DexScanner(sourceDir);
-        MappingContext ctx = new MappingContext(classMap, fieldMap, methodMap);
+        MappingContext ctx = new MappingContext(classMap, fieldMap, methodMap, tlDiscriminatorMap);
         CoreMappingResolver.resolveAll(ctx, scanner, classLoader);
 
         // Serialize to JSON
@@ -111,10 +113,18 @@ public class AutoMappingResolver {
             o.put("r", e.getValue());
             mthArr.put(o);
         }
+        JSONArray discArr = new JSONArray();
+        for (Map.Entry<String, String> e : tlDiscriminatorMap.entrySet()) {
+            JSONObject o = new JSONObject();
+            o.put("o", e.getKey());
+            o.put("d", e.getValue());
+            discArr.put(o);
+        }
 
         root.put("classes", clsArr);
         root.put("fields", fldArr);
         root.put("methods", mthArr);
+        root.put("tlDiscriminators", discArr);
         return root.toString();
     }
 }

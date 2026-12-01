@@ -251,8 +251,7 @@ public class TLRPC {
         public TL_channels_readHistory() {
             Object created = null;
             try {
-                Class<?> cls = ClassLoad.getClass(ClassNames.TL_CHANNELS_READ_HISTORY);
-                if (cls != null) created = ReflectHelper.newInstance(cls);
+                created = ClassLoad.newTlInstance(ClassNames.TL_CHANNELS_READ_HISTORY);
             } catch (Throwable ignored) {}
             this.instance = created;
         }
@@ -281,8 +280,7 @@ public class TLRPC {
         public TL_messages_readHistory() {
             Object created = null;
             try {
-                Class<?> cls = ClassLoad.getClass(ClassNames.TL_MESSAGES_READ_HISTORY);
-                if (cls != null) created = ReflectHelper.newInstance(cls);
+                created = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_READ_HISTORY);
             } catch (Throwable ignored) {}
             this.instance = created;
         }

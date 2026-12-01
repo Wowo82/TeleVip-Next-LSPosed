@@ -21,4 +21,10 @@ public class Obfuscate {
         if (data == null) return fieldName;
         return data.resolveField(className, fieldName);
     }
+
+    public static String getTlDiscriminator(String className) {
+        ClientObfuscationData data = ObfuscationManager.current();
+        if (data == null || className == null) return null;
+        return data.resolveTlDiscriminator(className);
+    }
 }

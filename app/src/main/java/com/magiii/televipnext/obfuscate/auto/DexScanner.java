@@ -7,6 +7,7 @@ import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +40,22 @@ public class DexScanner {
             this.paramDescs = paramDescs;
             this.returnDesc = returnDesc;
         }
+    }
+
+    public static final class TlSwitchInfo {
+        public final String discriminatorField;
+        public final Map<Integer, Integer> ctorToDisc;
+
+        public TlSwitchInfo(String discriminatorField, Map<Integer, Integer> ctorToDisc) {
+            this.discriminatorField = discriminatorField;
+            this.ctorToDisc = ctorToDisc;
+        }
+    }
+
+    public static boolean isLikelyTlConstructorConst(int c) {
+        if (c >= -0xFFFF && c <= 0xFFFF) return false;
+        int bits = Integer.bitCount(c);
+        return bits > 1 && bits < 31;
     }
 
     public static final class MethodInfo {
@@ -148,6 +165,161 @@ public class DexScanner {
             int idx = dex.findStringIndex(target);
             return idx >= 0 && dex.methodUsesString(codeOff, idx);
         }
+
+        public int countDistinctTlConstructors() {
+            int insnsSize = validInsnsSize(dex, codeOff);
+            if (insnsSize == 0) return 0;
+            int insnsOff = codeOff + 16;
+            Set<Integer> ctors = new HashSet<>();
+            int k = 0;
+            while (k < insnsSize) {
+                int unit = dex.buf.getShort(insnsOff + k * 2) & 0xFFFF;
+                int op = unit & 0xFF;
+                if (op == 0x14 && k + 2 < insnsSize) {
+                    int val = dex.buf.getInt(insnsOff + (k + 1) * 2);
+                    if (isLikelyTlConstructorConst(val)) ctors.add(val);
+                } else if (op == 0x15 && k + 1 < insnsSize) {
+                    int val = (dex.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF) << 16;
+                    if (isLikelyTlConstructorConst(val)) ctors.add(val);
+                }
+                k += insnWidth(dex.buf, insnsOff, k, insnsSize);
+            }
+            return ctors.size();
+        }
+
+        public TlSwitchInfo extractTlSwitchInfo() {
+            int insnsSize = validInsnsSize(dex, codeOff);
+            if (insnsSize == 0) return null;
+            int insnsOff = codeOff + 16;
+            Map<Integer, String> regToField = new HashMap<>();
+            int k = 0;
+            while (k < insnsSize) {
+                int unit = dex.buf.getShort(insnsOff + k * 2) & 0xFFFF;
+                int op = unit & 0xFF;
+                if ((op == 0x52 || op == 0x56) && k + 1 < insnsSize) { // iget / iget-byte
+                    int dstReg = (unit >> 8) & 0xF;
+                    int fIdx = dex.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                    if (fIdx < dex.fieldSz) {
+                        int nIdx = dex.buf.getInt(dex.fieldOff + fIdx * 8 + 4);
+                        String fName = dex.getString(nIdx);
+                        if (fName != null) regToField.put(dstReg, fName);
+                    }
+                } else if (op == 0x01) { // move vA, vB
+                    String fName = regToField.get((unit >> 12) & 0xF);
+                    int dst = (unit >> 8) & 0xF;
+                    if (fName != null) regToField.put(dst, fName);
+                    else regToField.remove(dst);
+                } else if ((op >= 0x0a && op <= 0x0c) || (op >= 0x12 && op <= 0x19)
+                        || (op >= 0x53 && op <= 0x58 && op != 0x56)) {
+                    regToField.remove((unit >> 8) & 0xF);
+                } else if (op == 0x2b && k + 2 < insnsSize) { // packed-switch
+                    TlSwitchInfo info = parsePackedSwitch(dex, insnsOff, insnsSize, k, regToField.get((unit >> 8) & 0xFF));
+                    if (info != null) return info;
+                } else if (op == 0x2c && k + 2 < insnsSize) { // sparse-switch
+                    TlSwitchInfo info = parseSparseSwitch(dex, insnsOff, insnsSize, k, regToField.get((unit >> 8) & 0xFF));
+                    if (info != null) return info;
+                } else if ((op == 0x38 || op == 0x39) && k + 1 < insnsSize) { // if-eqz / if-nez
+                    TlSwitchInfo info = parseBinaryBranch(dex, insnsOff, insnsSize, k, op, regToField.get((unit >> 8) & 0xFF));
+                    if (info != null) return info;
+                }
+                k += insnWidth(dex.buf, insnsOff, k, insnsSize);
+            }
+            return null;
+        }
+    }
+
+    private static TlSwitchInfo parsePackedSwitch(
+            DexPart dex, int insnsOff, int insnsSize, int switchPos, String discField) {
+        if (discField == null) return null;
+        int payPos = switchPos + dex.buf.getInt(insnsOff + (switchPos + 1) * 2);
+        if (payPos < 0 || payPos + 3 >= insnsSize
+                || (dex.buf.getShort(insnsOff + payPos * 2) & 0xFFFF) != 0x0100) {
+            return null;
+        }
+        int size = dex.buf.getShort(insnsOff + (payPos + 1) * 2) & 0xFFFF;
+        int firstKey = dex.buf.getInt(insnsOff + (payPos + 2) * 2);
+        Map<Integer, Integer> map = new HashMap<>();
+        for (int i = 0; i < size && payPos + 4 + i * 2 + 1 < insnsSize; i++) {
+            int targetPos = switchPos + dex.buf.getInt(insnsOff + (payPos + 4 + i * 2) * 2);
+            Integer ctor = findFirstTlCtorFrom(dex, insnsOff, insnsSize, targetPos);
+            if (ctor != null) map.put(ctor, firstKey + i);
+        }
+        if (firstKey == 0) {
+            Integer defCtor = findFirstTlCtorFrom(dex, insnsOff, insnsSize, switchPos + 3);
+            if (defCtor != null && !map.containsKey(defCtor)) map.put(defCtor, size);
+        }
+        return map.isEmpty() ? null : new TlSwitchInfo(discField, map);
+    }
+
+    private static TlSwitchInfo parseSparseSwitch(
+            DexPart dex, int insnsOff, int insnsSize, int switchPos, String discField) {
+        if (discField == null) return null;
+        int payPos = switchPos + dex.buf.getInt(insnsOff + (switchPos + 1) * 2);
+        if (payPos < 0 || payPos + 1 >= insnsSize
+                || (dex.buf.getShort(insnsOff + payPos * 2) & 0xFFFF) != 0x0200) {
+            return null;
+        }
+        int size = dex.buf.getShort(insnsOff + (payPos + 1) * 2) & 0xFFFF;
+        Map<Integer, Integer> map = new HashMap<>();
+        for (int i = 0; i < size && payPos + 2 + size * 2 + i * 2 + 1 < insnsSize; i++) {
+            int key = dex.buf.getInt(insnsOff + (payPos + 2 + i * 2) * 2);
+            int targetPos = switchPos + dex.buf.getInt(insnsOff + (payPos + 2 + size * 2 + i * 2) * 2);
+            Integer ctor = findFirstTlCtorFrom(dex, insnsOff, insnsSize, targetPos);
+            if (ctor != null) map.put(ctor, key);
+        }
+        return map.isEmpty() ? null : new TlSwitchInfo(discField, map);
+    }
+
+    private static TlSwitchInfo parseBinaryBranch(
+            DexPart dex, int insnsOff, int insnsSize, int branchPos, int op, String discField) {
+        if (discField == null) return null;
+        int branchTarget = branchPos + dex.buf.getShort(insnsOff + (branchPos + 1) * 2);
+        int fallthrough = branchPos + 2;
+        int zeroTarget = (op == 0x38) ? branchTarget : fallthrough;
+        int nonZeroTarget = (op == 0x38) ? fallthrough : branchTarget;
+        Integer zeroCtor = findFirstTlCtorFrom(dex, insnsOff, insnsSize, zeroTarget);
+        Integer nonZeroCtor = findFirstTlCtorFrom(dex, insnsOff, insnsSize, nonZeroTarget);
+        if (zeroCtor == null || nonZeroCtor == null || zeroCtor.equals(nonZeroCtor)) return null;
+        Map<Integer, Integer> map = new HashMap<>();
+        map.put(zeroCtor, 0);
+        map.put(nonZeroCtor, 1);
+        return new TlSwitchInfo(discField, map);
+    }
+
+    private static Integer findFirstTlCtorFrom(DexPart dex, int insnsOff, int insnsSize, int startPos) {
+        int pos = startPos;
+        Set<Integer> visited = new HashSet<>();
+        for (int step = 0; step < 12 && pos >= 0 && pos < insnsSize; step++) {
+            if (!visited.add(pos)) break;
+            int unit = dex.buf.getShort(insnsOff + pos * 2) & 0xFFFF;
+            int op = unit & 0xFF;
+            if (op == 0x14 && pos + 2 < insnsSize) {
+                int val = dex.buf.getInt(insnsOff + (pos + 1) * 2);
+                if (isLikelyTlConstructorConst(val)) return val;
+            } else if (op == 0x15 && pos + 1 < insnsSize) {
+                int val = (dex.buf.getShort(insnsOff + (pos + 1) * 2) & 0xFFFF) << 16;
+                if (isLikelyTlConstructorConst(val)) return val;
+            } else if (op == 0x28) {
+                int off = (byte) (unit >> 8);
+                if (off == 0) break;
+                pos += off;
+                continue;
+            } else if (op == 0x29 && pos + 1 < insnsSize) {
+                int off = dex.buf.getShort(insnsOff + (pos + 1) * 2);
+                if (off == 0) break;
+                pos += off;
+                continue;
+            } else if (op == 0x2a && pos + 2 < insnsSize) {
+                int off = dex.buf.getInt(insnsOff + (pos + 1) * 2);
+                if (off == 0) break;
+                pos += off;
+                continue;
+            } else if (op == 0x0e || op == 0x0f || op == 0x10 || op == 0x11 || op == 0x27) {
+                break;
+            }
+            pos += insnWidth(dex.buf, insnsOff, pos, insnsSize);
+        }
+        return null;
     }
 
     public static final class DexPart {

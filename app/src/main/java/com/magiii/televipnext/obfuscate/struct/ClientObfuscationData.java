@@ -1,10 +1,11 @@
 package com.magiii.televipnext.obfuscate.struct;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 
 public class ClientObfuscationData {
@@ -13,16 +14,33 @@ public class ClientObfuscationData {
     private final Map<String, String> fieldMap = new HashMap<>();
     private final Map<String, String> methodMap = new HashMap<>();
     private final Map<String, String> methodAliasMap = new HashMap<>();
+    private final Map<String, String> tlDiscriminatorMap = new HashMap<>();
 
     public static ClientObfuscationData parse(String clientJson, String clientAliasJson) {
+        if (clientJson == null || clientJson.trim().isEmpty()) {
+            return null;
+        }
         ClientObfuscationData data = new ClientObfuscationData();
         try {
-            JSONObject root = new JSONObject(clientJson);
-            data.parseClasses(root.optJSONArray("classes"));
-            data.parseFields(root.optJSONArray("fields"));
-            data.parseMethods(root.optJSONArray("methods"));
-            JSONObject aliasRoot = new JSONObject(clientAliasJson);
-            data.parseMethodAlias(aliasRoot.optJSONObject("methodAlias"));
+            JsonElement rootEl = JsonParser.parseString(clientJson);
+            if (!rootEl.isJsonObject()) {
+                return null;
+            }
+            JsonObject root = rootEl.getAsJsonObject();
+            data.parseKeyValueArray(optArray(root, "classes"), "r", data.classMap);
+            data.parseMembers(optArray(root, "fields"), data.fieldMap);
+            data.parseMembers(optArray(root, "methods"), data.methodMap);
+            data.parseKeyValueArray(optArray(root, "tlDiscriminators"), "d", data.tlDiscriminatorMap);
+            if (clientAliasJson != null && !clientAliasJson.trim().isEmpty()) {
+                JsonElement aliasEl = JsonParser.parseString(clientAliasJson);
+                if (aliasEl.isJsonObject()) {
+                    JsonObject aliasRoot = aliasEl.getAsJsonObject();
+                    JsonElement ma = aliasRoot.get("methodAlias");
+                    if (ma != null && ma.isJsonObject()) {
+                        data.parseMethodAlias(ma.getAsJsonObject());
+                    }
+                }
+            }
             return data;
         } catch (Throwable t) {
             t.printStackTrace();
@@ -30,55 +48,51 @@ public class ClientObfuscationData {
         }
     }
 
-    private void parseClasses(JSONArray arr) {
+    private static JsonArray optArray(JsonObject root, String key) {
+        JsonElement el = root.get(key);
+        return (el != null && el.isJsonArray()) ? el.getAsJsonArray() : null;
+    }
+
+    private static String optString(JsonObject obj, String key) {
+        JsonElement el = obj.get(key);
+        return (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString())
+                ? el.getAsString()
+                : null;
+    }
+
+    private void parseKeyValueArray(JsonArray arr, String valueKey, Map<String, String> target) {
         if (arr == null) return;
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject o = arr.optJSONObject(i);
-            if (o == null) continue;
-            String original = o.optString("o", null);
-            String resolved = o.optString("r", null);
-            if (original != null && resolved != null) {
-                classMap.put(original, resolved);
+        for (JsonElement el : arr) {
+            if (!el.isJsonObject()) continue;
+            JsonObject o = el.getAsJsonObject();
+            String original = optString(o, "o");
+            String value = optString(o, valueKey);
+            if (original != null && value != null) {
+                target.put(original, value);
             }
         }
     }
 
-    private void parseFields(JSONArray arr) {
+    private void parseMembers(JsonArray arr, Map<String, String> target) {
         if (arr == null) return;
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject o = arr.optJSONObject(i);
-            if (o == null) continue;
-            String className = o.optString("c", null);
-            String original = o.optString("o", null);
-            String resolved = o.optString("r", null);
+        for (JsonElement el : arr) {
+            if (!el.isJsonObject()) continue;
+            JsonObject o = el.getAsJsonObject();
+            String className = optString(o, "c");
+            String original = optString(o, "o");
+            String resolved = optString(o, "r");
             if (className != null && original != null && resolved != null) {
-                fieldMap.put(className + "#" + original, resolved);
+                target.put(className + "#" + original, resolved);
             }
         }
     }
 
-    private void parseMethods(JSONArray arr) {
-        if (arr == null) return;
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject o = arr.optJSONObject(i);
-            if (o == null) continue;
-            String className = o.optString("c", null);
-            String original = o.optString("o", null);
-            String resolved = o.optString("r", null);
-            if (className != null && original != null && resolved != null) {
-                methodMap.put(className + "#" + original, resolved);
-            }
-        }
-    }
-
-    private void parseMethodAlias(JSONObject obj) {
+    private void parseMethodAlias(JsonObject obj) {
         if (obj == null) return;
-        Iterator<String> keys = obj.keys();
-        while (keys.hasNext()) {
-            String key = keys.next();
-            String value = obj.optString(key, null);
-            if (key != null && value != null) {
-                methodAliasMap.put(key, value);
+        for (Map.Entry<String, JsonElement> entry : obj.entrySet()) {
+            JsonElement val = entry.getValue();
+            if (val != null && val.isJsonPrimitive() && val.getAsJsonPrimitive().isString()) {
+                methodAliasMap.put(entry.getKey(), val.getAsString());
             }
         }
     }
@@ -94,5 +108,10 @@ public class ClientObfuscationData {
     public String resolveMethod(String className, String original) {
         String aliased = methodAliasMap.getOrDefault(className + "#" + original, original);
         return methodMap.getOrDefault(className + "#" + aliased, aliased);
+    }
+
+    /** Returns {@code fieldName:intValue} for R8-merged TL classes, or {@code null} if unmerged. */
+    public String resolveTlDiscriminator(String originalClass) {
+        return tlDiscriminatorMap.get(originalClass);
     }
 }
