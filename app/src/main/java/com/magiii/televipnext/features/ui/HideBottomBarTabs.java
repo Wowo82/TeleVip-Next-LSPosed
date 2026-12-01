@@ -6,6 +6,7 @@ import android.view.View;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
@@ -49,6 +50,55 @@ public class HideBottomBarTabs {
     private static final int PILL_MAX_WIDTH_2_TABS_DP = 224;
 
     private static boolean loaded;
+    private static volatile boolean hasAppliedHiddenState;
+
+    static final class TabLayout {
+        final int idxSettingsSlide;
+        final int idxChats;
+        final int idxFeed;
+        final int idxContacts;
+        final int idxSettings;
+        final int idxCalls;
+        final int idxProfile;
+        final int posChats;
+        final int posContacts;
+        final int posCallsOrSettings;
+        final int posProfile;
+        final int tabsCount;
+        final boolean feedFirstLayout;
+        final boolean nagramSettingsSlide;
+
+        TabLayout(
+                int idxSettingsSlide,
+                int idxChats,
+                int idxFeed,
+                int idxContacts,
+                int idxSettings,
+                int idxCalls,
+                int idxProfile,
+                int posChats,
+                int posContacts,
+                int posCallsOrSettings,
+                int posProfile,
+                int tabsCount,
+                boolean feedFirstLayout,
+                boolean nagramSettingsSlide) {
+            this.idxSettingsSlide = idxSettingsSlide;
+            this.idxChats = idxChats;
+            this.idxFeed = idxFeed;
+            this.idxContacts = idxContacts;
+            this.idxSettings = idxSettings;
+            this.idxCalls = idxCalls;
+            this.idxProfile = idxProfile;
+            this.posChats = posChats;
+            this.posContacts = posContacts;
+            this.posCallsOrSettings = posCallsOrSettings;
+            this.posProfile = posProfile;
+            this.tabsCount = tabsCount;
+            this.feedFirstLayout = feedFirstLayout;
+            this.nagramSettingsSlide = nagramSettingsSlide;
+        }
+    }
 
     private static final Map<Object, Boolean> ACTIVE_MAIN_TABS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -127,14 +177,60 @@ public class HideBottomBarTabs {
         return isHideContacts() && isHideSettingsOrCalls() && isHideProfile();
     }
 
+    static TabLayout resolveTabLayout(
+            int tabsLength,
+            boolean hasFeedFlagField,
+            boolean isNagram,
+            int hostTabsCount,
+            int hostPosCallsOrSettings,
+            int hostPosProfile) {
+        if (isNagram && !hasFeedFlagField && tabsLength == 6) {
+            return new TabLayout(
+                    0, 1, -1, 2, 3, 4, 5,
+                    1, 2, 3, 4, 5,
+                    false, true);
+        }
+        if (tabsLength >= 6 && hasFeedFlagField) {
+            return new TabLayout(
+                    -1, 0, 1, 2, 3, 4, 5,
+                    POSITION_CHATS, POSITION_CONTACTS, hostPosCallsOrSettings, hostPosProfile, hostTabsCount,
+                    true, false);
+        }
+        return new TabLayout(
+                -1, INDEX_CHATS, INDEX_FEED, INDEX_CONTACTS, INDEX_SETTINGS, INDEX_CALLS, INDEX_PROFILE,
+                POSITION_CHATS, POSITION_CONTACTS, hostPosCallsOrSettings, hostPosProfile, hostTabsCount,
+                false, false);
+    }
+
+    private static TabLayout resolveTabLayout(Object mainTabs) {
+        Object tabsArrObj = getFieldSafe(mainTabs, tabsField);
+        Object[] tabs = tabsArrObj instanceof Object[] ? (Object[]) tabsArrObj : null;
+        return resolveTabLayout(mainTabs, tabs);
+    }
+
+    private static TabLayout resolveTabLayout(Object mainTabs, Object[] tabs) {
+        int tabsLength = tabs != null ? tabs.length : 0;
+        boolean hasFeedFlagField = mainTabsShowFeedTabField != null
+                && mainTabs != null
+                && ReflectHelper.findFieldIfExists(mainTabs.getClass(), mainTabsShowFeedTabField) != null;
+        return resolveTabLayout(
+                tabsLength,
+                hasFeedFlagField,
+                ClientManager.is(ClientManager.Client.Nagram),
+                getTabsCount(mainTabs),
+                getPositionCallsOrSettings(mainTabs),
+                getPositionProfile(mainTabs));
+    }
+
     private static boolean isPositionHidden(Object mainTabs, int pos) {
-        if (hasContactsOrFeedTab(mainTabs) && pos == POSITION_CONTACTS) {
+        TabLayout layout = resolveTabLayout(mainTabs);
+        if (hasContactsOrFeedTab(mainTabs) && pos == layout.posContacts) {
             return isHideContacts();
         }
-        if (pos == getPositionCallsOrSettings(mainTabs)) {
+        if (pos == layout.posCallsOrSettings) {
             return isHideSettingsOrCalls();
         }
-        if (pos == getPositionProfile(mainTabs)) {
+        if (pos == layout.posProfile) {
             return isHideProfile();
         }
         return false;
@@ -157,6 +253,9 @@ public class HideBottomBarTabs {
     }
 
     public static void refreshAll() {
+        if (!isAnyTabHidden() && !hasAppliedHiddenState) {
+            return;
+        }
         AndroidUtilities.runOnUIThread(() -> {
             List<Object> snapshot;
             synchronized (ACTIVE_MAIN_TABS) {
@@ -169,6 +268,9 @@ public class HideBottomBarTabs {
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
+            }
+            if (!isAnyTabHidden()) {
+                hasAppliedHiddenState = false;
             }
         });
     }
@@ -299,7 +401,7 @@ public class HideBottomBarTabs {
                             Object mainTabs = VIEWPAGER_TO_MAIN_TABS.get(param.thisObject);
                             if (!isAnyTabHidden() || mainTabs == null) return;
                             int cur = getCurrentPosition(param.thisObject);
-                            if (cur + 1 >= getTabsCount(mainTabs) || isPositionHidden(mainTabs, cur + 1)) {
+                            if (cur + 1 >= resolveTabLayout(mainTabs).tabsCount || isPositionHidden(mainTabs, cur + 1)) {
                                 param.setResult(false);
                             }
                         }
@@ -617,18 +719,12 @@ public class HideBottomBarTabs {
             }
             View tabsView = (View) tabsViewObj;
             Object[] tabs = (Object[]) tabsArrObj;
+            if (isAnyTabHidden()) {
+                hasAppliedHiddenState = true;
+            }
 
-            boolean hasFeedFlagField = mainTabsShowFeedTabField != null
-                    && ReflectHelper.findFieldIfExists(mainTabs.getClass(), mainTabsShowFeedTabField) != null;
-            boolean feedFirstLayout = tabs.length >= 6 && hasFeedFlagField;
-
-            int idxChats = INDEX_CHATS;
-            int idxFeed = feedFirstLayout ? 1 : INDEX_FEED;
-            int idxContacts = feedFirstLayout ? 2 : INDEX_CONTACTS;
-            int idxSettings = feedFirstLayout ? 3 : INDEX_SETTINGS;
-            int idxCalls = feedFirstLayout ? 4 : INDEX_CALLS;
-            int idxProfile = feedFirstLayout ? 5 : INDEX_PROFILE;
-            if (tabs.length <= idxProfile) {
+            TabLayout layout = resolveTabLayout(mainTabs, tabs);
+            if (tabs.length <= layout.idxProfile) {
                 return;
             }
 
@@ -644,7 +740,7 @@ public class HideBottomBarTabs {
             }
 
             boolean showCallsTab = false;
-            if (feedFirstLayout && mainTabsShowCallsTabField != null
+            if (layout.feedFirstLayout && mainTabsShowCallsTabField != null
                     && ReflectHelper.findFieldIfExists(mainTabs.getClass(), mainTabsShowCallsTabField) != null) {
                 try {
                     showCallsTab = ReflectHelper.getBooleanField(mainTabs, mainTabsShowCallsTabField);
@@ -662,7 +758,9 @@ public class HideBottomBarTabs {
 
             boolean hasContactsOrFeed = hasContactsOrFeedTab(mainTabs);
             boolean feedTabEnabled;
-            if (feedFirstLayout) {
+            if (layout.idxFeed < 0) {
+                feedTabEnabled = false;
+            } else if (layout.feedFirstLayout) {
                 boolean enabled = false;
                 try {
                     enabled = ReflectHelper.getBooleanField(mainTabs, mainTabsShowFeedTabField);
@@ -670,7 +768,7 @@ public class HideBottomBarTabs {
                 }
                 feedTabEnabled = enabled;
             } else {
-                feedTabEnabled = tabs.length > idxFeed && isFeedTabEnabled(mainTabs);
+                feedTabEnabled = tabs.length > layout.idxFeed && isFeedTabEnabled(mainTabs);
             }
             boolean visContacts = hasContactsOrFeed && !feedTabEnabled && !isHideContacts();
             boolean visFeed = hasContactsOrFeed && feedTabEnabled && !isHideContacts();
@@ -679,21 +777,27 @@ public class HideBottomBarTabs {
             boolean visProfile = !isHideProfile();
 
             if (setViewVisibleMethodObj != null) {
-                setTabVisible(tabsView, tabs[idxChats], true, animated);
-                setTabVisible(tabsView, tabs[idxContacts], visContacts, animated);
-                setTabVisible(tabsView, tabs[idxSettings], visSettings, animated);
-                setTabVisible(tabsView, tabs[idxCalls], visCalls, animated);
-                setTabVisible(tabsView, tabs[idxProfile], visProfile, animated);
-                if (tabs.length > idxFeed) {
-                    setTabVisible(tabsView, tabs[idxFeed], visFeed, animated);
+                if (layout.idxSettingsSlide >= 0 && layout.idxSettingsSlide < tabs.length) {
+                    setTabVisible(tabsView, tabs[layout.idxSettingsSlide], false, animated);
+                }
+                setTabVisible(tabsView, tabs[layout.idxChats], true, animated);
+                setTabVisible(tabsView, tabs[layout.idxContacts], visContacts, animated);
+                setTabVisible(tabsView, tabs[layout.idxSettings], visSettings, animated);
+                setTabVisible(tabsView, tabs[layout.idxCalls], visCalls, animated);
+                setTabVisible(tabsView, tabs[layout.idxProfile], visProfile, animated);
+                if (layout.idxFeed >= 0 && tabs.length > layout.idxFeed) {
+                    setTabVisible(tabsView, tabs[layout.idxFeed], visFeed, animated);
                 }
             } else {
-                setViewVisibility(tabs[idxContacts], visContacts);
-                setViewVisibility(tabs[idxSettings], visSettings);
-                setViewVisibility(tabs[idxCalls], visCalls);
-                setViewVisibility(tabs[idxProfile], visProfile);
-                if (tabs.length > idxFeed) {
-                    setViewVisibility(tabs[idxFeed], visFeed);
+                if (layout.idxSettingsSlide >= 0 && layout.idxSettingsSlide < tabs.length) {
+                    setViewVisibility(tabs[layout.idxSettingsSlide], false);
+                }
+                setViewVisibility(tabs[layout.idxContacts], visContacts);
+                setViewVisibility(tabs[layout.idxSettings], visSettings);
+                setViewVisibility(tabs[layout.idxCalls], visCalls);
+                setViewVisibility(tabs[layout.idxProfile], visProfile);
+                if (layout.idxFeed >= 0 && tabs.length > layout.idxFeed) {
+                    setViewVisibility(tabs[layout.idxFeed], visFeed);
                 }
             }
 
@@ -733,9 +837,9 @@ public class HideBottomBarTabs {
                                 mainTabs.getClass(), selectTabMethod, int.class, boolean.class);
                     }
                     if (selectTabMethodObj != null) {
-                        selectTabMethodObj.invoke(mainTabs, POSITION_CHATS, animated);
+                        selectTabMethodObj.invoke(mainTabs, layout.posChats, animated);
                     }
-                    scrollToPosition(vp, POSITION_CHATS);
+                    scrollToPosition(vp, layout.posChats);
                 }
             }
         } catch (Throwable t) {
