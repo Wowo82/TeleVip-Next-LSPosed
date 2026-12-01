@@ -100,6 +100,8 @@
   "EditVersionNum": "Redigering #%d",
   "Edited": "Redigerad kl. ",
   "EditsHistory": "Redigeringshistorik",
+  "EnableNewsFeed": "Aktivera nyhetsflöde",
+  "EnableNewsFeedDesc": "Låser upp Telegrams dolda nyhetsflik i det nedre navigeringsfältet",
   "EnableSavingStories": "Tillåt att spara historier",
   "EnableSavingStoriesDesc": "Möjliggör sparande av historier direkt till din enhet",
   "EnableVoiceMessageSaving": "Tillåt att spara röstmeddelanden",

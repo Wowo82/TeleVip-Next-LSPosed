@@ -100,6 +100,8 @@
   "EditVersionNum": "సవరణ #%d",
   "Edited": "సవరించబడింది ",
   "EditsHistory": "సవరణ చరిత్ర",
+  "EnableNewsFeed": "న్యూస్ ఫీడ్ ప్రారంభించు",
+  "EnableNewsFeedDesc": "Telegram దిగువ నావిగేషన్ బార్‌లో దాచిన న్యూస్ ఫీడ్ ట్యాబ్‌ను అన్‌లాక్ చేయండి",
   "EnableSavingStories": "స్టోరీలను సేవ్ చేయడం ప్రారంభించండి",
   "EnableSavingStoriesDesc": "స్టోరీలను నేరుగా మీ డివైస్‌లో సేవ్ చేయడానికి అనుమతిస్తుంది",
   "EnableVoiceMessageSaving": "వాయిస్ సందేశాలను సేవ్ చేయడం ప్రారంభించండి",

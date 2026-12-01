@@ -298,4 +298,6 @@ public class Keys {
     public static final String SupportedClientsThirdParty = "SupportedClientsThirdParty";
     public static final String SupportedClientsAuto = "SupportedClientsAuto";
     public static final String SupportedClientsUpTo = "SupportedClientsUpTo";
+    public static final String EnableNewsFeed = "EnableNewsFeed";
+    public static final String EnableNewsFeedDesc = "EnableNewsFeedDesc";
 }

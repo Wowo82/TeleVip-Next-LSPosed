@@ -100,6 +100,8 @@
   "EditVersionNum": "Düzenleme #%d",
   "Edited": "Düzenlendi ",
   "EditsHistory": "Düzenleme Geçmişi",
+  "EnableNewsFeed": "Haber Akışını Etkinleştir",
+  "EnableNewsFeedDesc": "Telegram'ın alt gezinme çubuğundaki gizli Haber Akışı sekmesini açar",
   "EnableSavingStories": "Hikaye Kaydetmeyi Etkinleştir",
   "EnableSavingStoriesDesc": "Hikayelerin doğrudan cihazınıza kaydedilmesini sağlar",
   "EnableVoiceMessageSaving": "Sesli Mesaj Kaydetmeyi Etkinleştir",

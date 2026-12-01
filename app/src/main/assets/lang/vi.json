@@ -100,6 +100,8 @@
   "EditVersionNum": "Bản sửa #%d",
   "Edited": "Đã sửa lúc ",
   "EditsHistory": "Lịch sử chỉnh sửa",
+  "EnableNewsFeed": "Bật Bảng tin (News Feed)",
+  "EnableNewsFeedDesc": "Mở khóa tab Bảng tin ẩn của Telegram trên thanh điều hướng dưới",
   "EnableSavingStories": "Cho phép lưu Tin (Stories)",
   "EnableSavingStoriesDesc": "Cho phép tải và lưu trực tiếp Tin (Stories) về thiết bị",
   "EnableVoiceMessageSaving": "Cho phép lưu tin nhắn thoại",

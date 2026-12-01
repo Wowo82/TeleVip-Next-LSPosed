@@ -100,6 +100,8 @@
   "EditVersionNum": "Редакция №%d",
   "Edited": "Редактирано на ",
   "EditsHistory": "История на редакциите",
+  "EnableNewsFeed": "Включи новинарски поток",
+  "EnableNewsFeedDesc": "Отключва скрития раздел Новини в долната лента за навигация на Telegram",
   "EnableSavingStories": "Включване на запазването на истории",
   "EnableSavingStoriesDesc": "Позволява запазване на истории директно на устройството",
   "EnableVoiceMessageSaving": "Включване на запазването на гласови съобщения",

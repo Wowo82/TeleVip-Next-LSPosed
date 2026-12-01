@@ -100,6 +100,8 @@
   "EditVersionNum": "編集 #%d",
   "Edited": "編集済み ",
   "EditsHistory": "編集履歴",
+  "EnableNewsFeed": "ニュースフィードを有効にする",
+  "EnableNewsFeedDesc": "Telegramの下部ナビゲーションバーに隠されたニュースフィードタブを表示します",
   "EnableSavingStories": "ストーリーの保存を有効化",
   "EnableSavingStoriesDesc": "ストーリーを端末に直接保存できるようにします",
   "EnableVoiceMessageSaving": "ボイスメッセージの保存を有効化",

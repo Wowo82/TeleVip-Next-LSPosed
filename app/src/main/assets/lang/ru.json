@@ -100,6 +100,8 @@
   "EditVersionNum": "Правка #%d",
   "Edited": "Изменено в ",
   "EditsHistory": "История изменений",
+  "EnableNewsFeed": "Включить ленту новостей",
+  "EnableNewsFeedDesc": "Разблокирует скрытую вкладку Новостей на нижней панели навигации Telegram",
   "EnableSavingStories": "Разрешить сохранение историй",
   "EnableSavingStoriesDesc": "Разрешает сохранять истории прямо на устройство",
   "EnableVoiceMessageSaving": "Разрешить сохранение голосовых",

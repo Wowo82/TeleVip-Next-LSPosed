@@ -7,6 +7,7 @@ import com.magiii.televipnext.features.ui.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.DisableChannelSwipeBack;
 import com.magiii.televipnext.features.ui.DisableNumberRounding;
 import com.magiii.televipnext.features.ui.DisableProfileSwipeBack;
+import com.magiii.televipnext.features.ui.EnableNewsFeed;
 import com.magiii.televipnext.features.stories.DisableStories;
 import com.magiii.televipnext.features.connections.DownloadSpeed;
 import com.magiii.televipnext.features.connections.UploadSpeed;
@@ -107,6 +108,7 @@ public class ConfigManager {
     public static ConfigItem hideBottomTabContacts;
     public static ConfigItem hideBottomTabSettingsCalls;
     public static ConfigItem hideBottomTabProfile;
+    public static ConfigItem enableNewsFeed;
     public static ConfigItem hideNewChatButton;
     public static ConfigItem hidePinnedMessages;
     public static ConfigItem disableChannelSwipeBack;
@@ -334,6 +336,13 @@ public class ConfigManager {
 
             hideBottomBarTabs = bindNative(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HideBottomBarTabs, childrenBottomTabs));
             items.add(hideBottomBarTabs);
+        }
+
+        enableNewsFeed = null;
+        if (EnableNewsFeed.isSupported()) {
+            enableNewsFeed = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableNewsFeed, true,
+                    ConfigPreferences.getBoolean(Keys.EnableNewsFeed), EnableNewsFeed::init));
+            items.add(enableNewsFeed);
         }
 
         hideNewChatButton = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideNewChatButton,

@@ -100,6 +100,8 @@
   "EditVersionNum": "திருத்தம் #%d",
   "Edited": "திருத்தப்பட்டது ",
   "EditsHistory": "திருத்த வரலாறு",
+  "EnableNewsFeed": "செய்தி ஊட்டத்தை இயக்கு",
+  "EnableNewsFeedDesc": "Telegram-இன் கீழ் வழிசெலுத்தல் பட்டியில் மறைக்கப்பட்ட செய்தி ஊட்ட தாவலைத் திறக்கும்",
   "EnableSavingStories": "ஸ்டோரி சேமிப்பை இயக்கு",
   "EnableSavingStoriesDesc": "ஸ்டோரிகளை நேரடியாக உங்கள் சாதனத்தில் சேமிக்க அனுமக்கும்",
   "EnableVoiceMessageSaving": "குரல் செய்திகளைச் சேமிப்பை இயக்கு",

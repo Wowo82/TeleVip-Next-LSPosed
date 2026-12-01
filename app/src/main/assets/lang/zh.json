@@ -100,6 +100,8 @@
   "EditVersionNum": "编辑 #%d",
   "Edited": "已编辑于 ",
   "EditsHistory": "编辑历史",
+  "EnableNewsFeed": "启用新闻动态",
+  "EnableNewsFeedDesc": "解锁 Telegram 底部导航栏中隐藏的新闻动态标签页",
   "EnableSavingStories": "启用保存故事",
   "EnableSavingStoriesDesc": "允许将故事直接保存到您的设备",
   "EnableVoiceMessageSaving": "开启语音消息保存",

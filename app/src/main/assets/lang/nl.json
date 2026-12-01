@@ -100,6 +100,8 @@
   "EditVersionNum": "Bewerking #%d",
   "Edited": "Bewerkt om ",
   "EditsHistory": "Bewerkingsgeschiedenis",
+  "EnableNewsFeed": "Nieuwsfeed inschakelen",
+  "EnableNewsFeedDesc": "Ontgrendelt het verborgen tabblad Nieuwsfeed in de onderste navigatiebalk van Telegram",
   "EnableSavingStories": "Opslaan van verhalen inschakelen",
   "EnableSavingStoriesDesc": "Maakt het mogelijk verhalen direct op je apparaat op te slaan",
   "EnableVoiceMessageSaving": "Opslaan van spraakberichten inschakelen",

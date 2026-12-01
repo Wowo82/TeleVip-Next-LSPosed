@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1968,6 +1969,8 @@ final class UiMappingResolver {
         if (tabsPosMethod != null) ctx.addMethod("MainTabsActivity", "checkUi_tabsPosition", tabsPosMethod);
         if (fadeViewMethod != null) ctx.addMethod("MainTabsActivity", "checkUi_fadeView", fadeViewMethod);
 
+        resolveNewsFeedGates(ctx, scanner, mainTabsDesc);
+
         String vpaDesc = scanner.getSuperClass(mainTabsDesc);
         if (vpaDesc != null && !"Ljava/lang/Object;".equals(vpaDesc)) {
             String vpFieldName = null;
@@ -2631,6 +2634,63 @@ final class UiMappingResolver {
             if (hasStack && hasPath) return true;
         }
         return false;
+    }
+
+    private static void resolveNewsFeedGates(MappingContext ctx, DexScanner scanner, String mainTabsDesc) {
+        String msgCtrlDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGES_CONTROLLER);
+        if (msgCtrlDesc == null || mainTabsDesc == null) return;
+
+        Set<String> calledBoolMethods = new LinkedHashSet<>();
+        for (DexScanner.MethodInfo m : scanner.getMethods(mainTabsDesc)) {
+            if (!"onFragmentCreate".equals(m.name) || m.paramDescs.length != 0) continue;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    mainTabsDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                    calledBoolMethods.add(ref.name);
+                }
+            }
+        }
+        if (calledBoolMethods.isEmpty()) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(mainTabsDesc)) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        mainTabsDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                    if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                        calledBoolMethods.add(ref.name);
+                    }
+                }
+            }
+        }
+        if (calledBoolMethods.isEmpty()) return;
+
+        String availMethod = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0
+                    && calledBoolMethods.contains(m.name)
+                    && m.usesString("enabled") && m.usesString("disabled") && m.usesString("premium")) {
+                availMethod = m.name;
+                break;
+            }
+        }
+        if (availMethod == null) return;
+        ctx.addMethod("MessagesController", "isNewsFeedAvailable", availMethod);
+
+        String enabledMethod = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0
+                    && !availMethod.equals(m.name) && calledBoolMethods.contains(m.name)) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        msgCtrlDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                    if (availMethod.equals(ref.name) && "Z".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                        enabledMethod = m.name;
+                        break;
+                    }
+                }
+                if (enabledMethod != null) break;
+            }
+        }
+        if (enabledMethod != null) {
+            ctx.addMethod("MessagesController", "isNewsFeedEnabled", enabledMethod);
+        }
     }
 
 }

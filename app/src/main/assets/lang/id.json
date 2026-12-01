@@ -100,6 +100,8 @@
   "EditVersionNum": "Edit ke-%d",
   "Edited": "Diedit pada ",
   "EditsHistory": "Riwayat Edit",
+  "EnableNewsFeed": "Aktifkan Umpan Berita",
+  "EnableNewsFeedDesc": "Buka tab Umpan Berita tersembunyi Telegram di bilah navigasi bawah",
   "EnableSavingStories": "Izinkan Penyimpanan Story",
   "EnableSavingStoriesDesc": "Izinkan penyimpanan story langsung ke perangkat.",
   "EnableVoiceMessageSaving": "Izinkan Penyimpanan Pesan Suara",

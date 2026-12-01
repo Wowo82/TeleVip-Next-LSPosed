@@ -100,6 +100,8 @@
   "EditVersionNum": "Úprava #%d",
   "Edited": "Upravené o ",
   "EditsHistory": "História úprav",
+  "EnableNewsFeed": "Povoliť kanál noviniek",
+  "EnableNewsFeedDesc": "Odomkne skrytú kartu Novinky v spodnej navigačnej lište Telegramu",
   "EnableSavingStories": "Povoliť ukladanie príbehov",
   "EnableSavingStoriesDesc": "Umožňuje ukladať príbehy priamo do zariadenia",
   "EnableVoiceMessageSaving": "Povoliť ukladanie hlasových správ",

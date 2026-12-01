@@ -100,6 +100,8 @@
   "EditVersionNum": "संपादन #%d",
   "Edited": "संपादित ",
   "EditsHistory": "संपादन इतिहास",
+  "EnableNewsFeed": "न्यूज़ फ़ीड सक्षम करें",
+  "EnableNewsFeedDesc": "Telegram के निचले नेविगेशन बार में छिपे हुए न्यूज़ फ़ीड टैब को अनलॉक करें",
   "EnableSavingStories": "स्टोरी सेव करना चालू करें",
   "EnableSavingStoriesDesc": "स्टोरी सीधे अपने डिवाइस पर सेव करने देता है",
   "EnableVoiceMessageSaving": "वॉयस मैसेज सेव करना चालू करें",

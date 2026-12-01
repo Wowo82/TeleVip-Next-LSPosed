@@ -100,6 +100,8 @@
   "EditVersionNum": "Edycja #%d",
   "Edited": "Edytowano o ",
   "EditsHistory": "Historia edycji",
+  "EnableNewsFeed": "Włącz kanał wiadomości",
+  "EnableNewsFeedDesc": "Odblokowuje ukrytą kartę Wiadomości na dolnym pasku nawigacji Telegrama",
   "EnableSavingStories": "Zezwól na zapisywanie relacji",
   "EnableSavingStoriesDesc": "Umożliwia zapisywanie relacji bezpośrednio na urządzeniu",
   "EnableVoiceMessageSaving": "Włącz zapisywanie wiadomości głosowych",

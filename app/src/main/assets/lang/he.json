@@ -100,6 +100,8 @@
   "EditVersionNum": "עריכה מס' %d",
   "Edited": "נערך בשעה ",
   "EditsHistory": "היסטוריית עריכות",
+  "EnableNewsFeed": "הפעלת פיד חדשות",
+  "EnableNewsFeedDesc": "פתיחת לשונית החדשות המוסתרת בסרגל הניווט התחתון של טלגרם",
   "EnableSavingStories": "הפעלת שמירת סטוריז",
   "EnableSavingStoriesDesc": "מאפשר שמירת סטוריז ישירות למכשיר שלכם",
   "EnableVoiceMessageSaving": "הפעלת שמירת הודעות קוליות",

@@ -100,6 +100,8 @@
   "EditVersionNum": "ပြင်ဆင်မှု #%d",
   "Edited": "ပြင်ဆင်ခဲ့သည် ",
   "EditsHistory": "ပြင်ဆင်မှု မှတ်တမ်း",
+  "EnableNewsFeed": "သတင်းဖိဒ် ဖွင့်ရန်",
+  "EnableNewsFeedDesc": "Telegram ၏ အောက်ခြေလမ်းညွှန်ဘားရှိ ဝှက်ထားသော သတင်းဖိဒ်တက်ဘ်ကို ဖွင့်ပေးသည်",
   "EnableSavingStories": "စတိုရီ သိမ်းဆည်းခြင်း ဖွင့်ရန်",
   "EnableSavingStoriesDesc": "စတိုရီများကို စက်ထဲသို့ တိုက်ရိုက်သိမ်းဆည်းနိုင်စေသည်",
   "EnableVoiceMessageSaving": "အသံစာတို သိမ်းဆည်းခြင်း ဖွင့်ရန်",

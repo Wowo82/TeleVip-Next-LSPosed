@@ -100,6 +100,8 @@
   "EditVersionNum": "การแก้ไข #%d",
   "Edited": "แก้ไขเมื่อ ",
   "EditsHistory": "ประวัติการแก้ไข",
+  "EnableNewsFeed": "เปิดใช้งานฟีดข่าว",
+  "EnableNewsFeedDesc": "ปลดล็อกแท็บฟีดข่าวที่ซ่อนอยู่ในแถบนำทางด้านล่างของ Telegram",
   "EnableSavingStories": "เปิดใช้การบันทึกสตอรี่",
   "EnableSavingStoriesDesc": "เปิดใช้การบันทึกสตอรี่ลงอุปกรณ์โดยตรง",
   "EnableVoiceMessageSaving": "เปิดใช้การบันทึกข้อความเสียง",

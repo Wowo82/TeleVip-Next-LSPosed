@@ -100,6 +100,8 @@
   "EditVersionNum": "Muokkaus #%d",
   "Edited": "Muokattu klo ",
   "EditsHistory": "Muokkaushistoria",
+  "EnableNewsFeed": "Ota uutissyöte käyttöön",
+  "EnableNewsFeedDesc": "Avaa Telegramin piilotetun Uutiset-välilehden alapalkissa",
   "EnableSavingStories": "Salli tarinoiden tallennus",
   "EnableSavingStoriesDesc": "Mahdollistaa tarinoiden tallentamisen suoraan laitteellesi",
   "EnableVoiceMessageSaving": "Salli ääniviestien tallennus",

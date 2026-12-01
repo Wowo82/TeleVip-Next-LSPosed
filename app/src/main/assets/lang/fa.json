@@ -100,6 +100,8 @@
   "EditVersionNum": "ویرایش #%d",
   "Edited": "ویرایش شده در ",
   "EditsHistory": "تاریخچه ویرایش",
+  "EnableNewsFeed": "فعال‌سازی فید اخبار",
+  "EnableNewsFeedDesc": "باز کردن تب مخفی فید اخبار تلگرام در نوار ناوبری پایین",
   "EnableSavingStories": "فعال کردن ذخیره استوری",
   "EnableSavingStoriesDesc": "امکان ذخیره مستقیم استوری‌ها در دستگاه",
   "EnableVoiceMessageSaving": "فعال کردن ذخیره پیام‌های صوتی",

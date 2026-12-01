@@ -100,6 +100,8 @@
   "EditVersionNum": "%d. szerkesztés",
   "Edited": "Szerkesztve: ",
   "EditsHistory": "Szerkesztési előzmények",
+  "EnableNewsFeed": "Hírfolyam engedélyezése",
+  "EnableNewsFeedDesc": "Feloldja a Telegram rejtett Hírek fülét az alsó navigációs sávban",
   "EnableSavingStories": "Történetek mentésének engedélyezése",
   "EnableSavingStoriesDesc": "Lehetővé teszi a történetek közvetlen mentését az eszközre",
   "EnableVoiceMessageSaving": "Hangüzenetek mentésének engedélyezése",

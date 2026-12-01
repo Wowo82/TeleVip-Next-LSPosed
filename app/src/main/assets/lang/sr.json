@@ -100,6 +100,8 @@
   "EditVersionNum": "Измена #%d",
   "Edited": "Измењено у ",
   "EditsHistory": "Историја измена",
+  "EnableNewsFeed": "Омогући вести",
+  "EnableNewsFeedDesc": "Откључава скривену картицу Вести у доњој траци за навигацију Телеграма",
   "EnableSavingStories": "Омогући чување прича",
   "EnableSavingStoriesDesc": "Дозвољава чување прича директно на уређај",
   "EnableVoiceMessageSaving": "Омогући чување гласовних порука",

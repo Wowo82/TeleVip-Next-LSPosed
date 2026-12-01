@@ -100,6 +100,8 @@
   "EditVersionNum": "সম্পাদনা #%d",
   "Edited": "সম্পাদিত ",
   "EditsHistory": "সম্পাদনার ইতিহাস",
+  "EnableNewsFeed": "নিউজ ফিড চালু করুন",
+  "EnableNewsFeedDesc": "টেলিগ্রামের নিচের নেভিগেশন বারে লুকানো নিউজ ফিড ট্যাব আনলক করুন",
   "EnableSavingStories": "স্টোরি সেভ করা চালু করুন",
   "EnableSavingStoriesDesc": "স্টোরি সরাসরি আপনার ডিভাইসে সেভ করতে দেয়",
   "EnableVoiceMessageSaving": "ভয়েস মেসেজ সেভ করা চালু করুন",

@@ -100,6 +100,8 @@
   "EditVersionNum": "Modifica #%d",
   "Edited": "Modificato alle ",
   "EditsHistory": "Cronologia delle modifiche",
+  "EnableNewsFeed": "Attiva feed notizie",
+  "EnableNewsFeedDesc": "Sblocca la scheda nascosta Notizie nella barra di navigazione inferiore di Telegram",
   "EnableSavingStories": "Attiva il salvataggio delle storie",
   "EnableSavingStoriesDesc": "Consente di salvare le storie direttamente sul dispositivo",
   "EnableVoiceMessageSaving": "Attiva il salvataggio dei messaggi vocali",

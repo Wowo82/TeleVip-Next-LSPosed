@@ -100,6 +100,8 @@
   "EditVersionNum": "Redaktə #%d",
   "Edited": "Redaktə edilib ",
   "EditsHistory": "Redaktə tarixçəsi",
+  "EnableNewsFeed": "Xəbər Lentini Aktiv Et",
+  "EnableNewsFeedDesc": "Telegram-ın alt naviqasiya panelindəki gizli Xəbər Lenti tabını açır",
   "EnableSavingStories": "Hekayələri yadda saxlamağı aktivləşdir",
   "EnableSavingStoriesDesc": "Hekayələri birbaşa cihazınıza yadda saxlamağa imkan verir",
   "EnableVoiceMessageSaving": "Səsli mesajları yadda saxlamağı aktivləşdir",

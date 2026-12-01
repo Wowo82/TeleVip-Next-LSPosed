@@ -100,6 +100,8 @@
   "EditVersionNum": "التعديل #%d",
   "Edited": "تم التعديل في ",
   "EditsHistory": "تاريخ التعديلات",
+  "EnableNewsFeed": "تفعيل موجز الأخبار",
+  "EnableNewsFeedDesc": "فتح تبويب موجز الأخبار المخفي في شريط التنقل السفلي لتليجرام",
   "EnableSavingStories": "السماح بحفظ القصص",
   "EnableSavingStoriesDesc": "يتيح حفظ القصص مباشرة على جهازك",
   "EnableVoiceMessageSaving": "السماح بحفظ الرسائل الصوتية",

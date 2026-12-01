@@ -100,6 +100,8 @@
   "EditVersionNum": "Түзету #%d",
   "Edited": "Түзетілген ",
   "EditsHistory": "Түзетулер тарихы",
+  "EnableNewsFeed": "Жаңалықтар таспасын қосу",
+  "EnableNewsFeedDesc": "Telegram-ның төменгі шарлау жолағындағы жасырын Жаңалықтар қойындысын ашады",
   "EnableSavingStories": "Хикаяларды сақтауға рұқсат ету",
   "EnableSavingStoriesDesc": "Хикаяларды тікелей құрылғыға сақтауға мүмкіндік береді",
   "EnableVoiceMessageSaving": "Дауыстық хабарламаларды сақтауға рұқсат ету",

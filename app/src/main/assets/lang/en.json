@@ -100,6 +100,8 @@
   "EditVersionNum": "Edit #%d",
   "Edited": "Edited at ",
   "EditsHistory": "Edits History",
+  "EnableNewsFeed": "Enable News Feed",
+  "EnableNewsFeedDesc": "Unlock Telegram's hidden News Feed tab in the bottom navigation bar",
   "EnableSavingStories": "Enable Saving Stories",
   "EnableSavingStoriesDesc": "Enables saving stories directly to your device",
   "EnableVoiceMessageSaving": "Enable Saving Voice Messages",

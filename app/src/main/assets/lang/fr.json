@@ -100,6 +100,8 @@
   "EditVersionNum": "Modification n°%d",
   "Edited": "Modifié à ",
   "EditsHistory": "Historique des modifications",
+  "EnableNewsFeed": "Activer le fil d'actualités",
+  "EnableNewsFeedDesc": "Débloque l'onglet caché Fil d'actualités dans la barre de navigation inférieure de Telegram",
   "EnableSavingStories": "Activer l'enregistrement des stories",
   "EnableSavingStoriesDesc": "Permet d'enregistrer les stories directement sur votre appareil",
   "EnableVoiceMessageSaving": "Activer l'enregistrement des messages vocaux",
