@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "เก็บข้อความที่ผู้อื่นลบและทำเครื่องหมายว่าถูกลบ",
   "ShowDeletedPrivate": "แชทส่วนตัว",
   "ShowDeletedPrivateDesc": "เก็บข้อความที่ถูกลบในแชทส่วนตัว",
+  "ShowForwardedDate": "แสดงวันที่ส่งต่อ",
+  "ShowForwardedDateDesc": "แสดงวันที่และเวลาที่ส่งต้นฉบับในส่วนหัวของข้อความที่ส่งต่อ",
   "ShowMediaFileSize": "แสดงขนาดไฟล์มีเดีย",
   "ShowMediaFileSizeDesc": "แสดงขนาดไฟล์บนรูปภาพ วิดีโอ ข้อความวิดีโอ GIF เอกสาร เพลง และข้อความเสียง",
   "ShowMediaFileSizeDocument": "เอกสาร",

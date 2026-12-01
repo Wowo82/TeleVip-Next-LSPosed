@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Säilyttää muiden poistamat viestit ja merkitsee ne poistetuiksi",
   "ShowDeletedPrivate": "Yksityiset keskustelut",
   "ShowDeletedPrivateDesc": "Säilytä poistetut viestit yksityisissä keskusteluissa",
+  "ShowForwardedDate": "Näytä edelleenlähetyksen päivämäärä",
+  "ShowForwardedDateDesc": "Näyttää alkuperäisen lähetysajan ja -päivämäärän edelleenlähetetyn viestin otsikossa",
   "ShowMediaFileSize": "Näytä mediatiedoston koko",
   "ShowMediaFileSizeDesc": "Näyttää tiedostokoon kuvissa, videoissa, videoviesteissä, GIFeissä, asiakirjoissa, musiikissa ja ääniviesteissä",
   "ShowMediaFileSizeDocument": "Asiakirjat",

@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Păstrează mesajele șterse de alții și le marchează ca șterse",
   "ShowDeletedPrivate": "Conversații private",
   "ShowDeletedPrivateDesc": "Păstrează mesajele șterse în conversațiile private",
+  "ShowForwardedDate": "Afișează data redirecționării",
+  "ShowForwardedDateDesc": "Afișează data și ora inițială a trimiterii în antetul mesajului redirecționat",
   "ShowMediaFileSize": "Afișează dimensiunea fișierului media",
   "ShowMediaFileSizeDesc": "Afișează dimensiunea fișierului pe fotografii, videoclipuri, mesaje video, GIF-uri, documente, muzică și mesaje vocale",
   "ShowMediaFileSizeDocument": "Documente",

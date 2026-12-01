@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Menyimpan mesej yang dipadamkan oleh orang lain dan menandakannya sebagai dipadam",
   "ShowDeletedPrivate": "Sembang Peribadi",
   "ShowDeletedPrivateDesc": "Simpan mesej dipadam dalam sembang peribadi",
+  "ShowForwardedDate": "Tunjukkan Tarikh Dimajukan",
+  "ShowForwardedDateDesc": "Memaparkan tarikh dan masa penghantaran asal pada pengepala mesej yang dimajukan",
   "ShowMediaFileSize": "Tunjukkan saiz fail media",
   "ShowMediaFileSizeDesc": "Memaparkan saiz fail pada foto, video, mesej video, GIF, dokumen, muzik dan mesej suara",
   "ShowMediaFileSizeDocument": "Dokumen",

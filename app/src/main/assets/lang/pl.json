@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Zachowuje wiadomości usunięte przez innych i oznacza je jako usunięte",
   "ShowDeletedPrivate": "Czaty prywatne",
   "ShowDeletedPrivateDesc": "Zachowuje usunięte wiadomości na czatach prywatnych",
+  "ShowForwardedDate": "Pokaż datę przekazania",
+  "ShowForwardedDateDesc": "Pokazuje oryginalną datę i godzinę wysłania w nagłówku przekazanej wiadomości",
   "ShowMediaFileSize": "Pokaż rozmiar pliku multimediów",
   "ShowMediaFileSizeDesc": "Wyświetla rozmiar pliku na zdjęciach, filmach, wiadomościach wideo, GIF-ach, dokumentach, muzyce i wiadomościach głosowych",
   "ShowMediaFileSizeDocument": "Dokumenty",

@@ -31,6 +31,7 @@ public class ClassNames {
     public static final String TL_HELP_APP_UPDATE = "org.telegram.tgnet.TLRPC$TL_help_appUpdate";
     public static final String CHAT_MESSAGE_CELL = "org.telegram.ui.Cells.ChatMessageCell";
     public static final String MESSAGE = "org.telegram.tgnet.TLRPC$Message";
+    public static final String MESSAGE_FWD_HEADER = "org.telegram.tgnet.TLRPC$MessageFwdHeader";
     public static final String SECRET_MEDIA_VIEWER = "org.telegram.ui.SecretMediaViewer";
     public static final String PHOTO_VIEWER = "org.telegram.ui.PhotoViewer";
     public static final String PHOTO_VIEWER_PROVIDER = "org.telegram.ui.PhotoViewer$PhotoViewerProvider";

@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Behält von anderen gelöschte Nachrichten und markiert sie als gelöscht",
   "ShowDeletedPrivate": "Private Chats",
   "ShowDeletedPrivateDesc": "Behält gelöschte Nachrichten in privaten Chats",
+  "ShowForwardedDate": "Weiterleitungsdatum anzeigen",
+  "ShowForwardedDateDesc": "Zeigt das ursprüngliche Sendedatum und die Uhrzeit in der Kopfzeile weitergeleiteter Nachrichten an",
   "ShowMediaFileSize": "Mediendateigröße anzeigen",
   "ShowMediaFileSizeDesc": "Zeigt die Dateigröße bei Fotos, Videos, Videonachrichten, GIFs, Dokumenten, Musik und Sprachnachrichten an",
   "ShowMediaFileSizeDocument": "Dokumente",

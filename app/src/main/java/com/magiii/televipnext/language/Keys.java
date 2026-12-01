@@ -58,6 +58,8 @@ public class Keys {
     public static final String MediaSettings = "MediaSettings";
     public static final String OtherFeaturesSettings = "OtherFeaturesSettings";
     public static final String FixTLError = "FixTLError";
+    public static final String ShowForwardedDate = "ShowForwardedDate";
+    public static final String ShowForwardedDateDesc = "ShowForwardedDateDesc";
     public static final String ShowMessageID = "ShowMessageID";
     public static final String DownloadSpeed = "DownloadSpeed";
     public static final String UploadSpeed = "UploadSpeed";

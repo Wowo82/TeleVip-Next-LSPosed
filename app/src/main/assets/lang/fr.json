@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Conserve les messages que d'autres suppriment et les marque comme supprimés",
   "ShowDeletedPrivate": "Discussions privées",
   "ShowDeletedPrivateDesc": "Conserve les messages supprimés dans les discussions privées",
+  "ShowForwardedDate": "Afficher la date de transfert",
+  "ShowForwardedDateDesc": "Affiche la date et l'heure d'envoi d'origine dans l'en-tête du message transféré",
   "ShowMediaFileSize": "Afficher la taille des fichiers média",
   "ShowMediaFileSizeDesc": "Affiche la taille des fichiers sur les photos, vidéos, messages vidéo, GIFs, documents, musiques et messages vocaux",
   "ShowMediaFileSizeDocument": "Documents",

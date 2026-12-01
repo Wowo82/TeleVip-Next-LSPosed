@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Megőrzi a mások által törölt üzeneteket, és töröltként jelöli meg őket",
   "ShowDeletedPrivate": "Privát chatek",
   "ShowDeletedPrivateDesc": "Törölt üzenetek megtartása privát chatekben",
+  "ShowForwardedDate": "Továbbítás dátumának megjelenítése",
+  "ShowForwardedDateDesc": "Megjeleníti az eredeti küldési dátumot és időt a továbbított üzenet fejlécében",
   "ShowMediaFileSize": "Médiafájl méretének megjelenítése",
   "ShowMediaFileSizeDesc": "Megjeleníti a fájlméretet a fényképeken, videókon, videoüzeneteken, GIF-eken, dokumentumokon, zenéken és hangüzeneteken",
   "ShowMediaFileSizeDocument": "Dokumentumok",

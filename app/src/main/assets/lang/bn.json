@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "অন্যরা যে মেসেজ মুছে ফেলে সেগুলি রাখে এবং মুছে ফেলা হিসেবে মার্ক করে",
   "ShowDeletedPrivate": "প্রাইভেট চ্যাট",
   "ShowDeletedPrivateDesc": "প্রাইভেট চ্যাটে মুছে ফেলা মেসেজ রাখুন",
+  "ShowForwardedDate": "ফরওয়ার্ড করার তারিখ দেখান",
+  "ShowForwardedDateDesc": "ফরওয়ার্ড করা বার্তার শিরোনামে মূল পাঠানোর তারিখ ও সময় দেখায়",
   "ShowMediaFileSize": "মিডিয়া ফাইলের আকার দেখান",
   "ShowMediaFileSizeDesc": "ছবি, ভিডিও, ভিডিও বার্তা, GIF, নথি, সঙ্গীত এবং ভয়েস বার্তায় ফাইলের আকার দেখায়",
   "ShowMediaFileSizeDocument": "নথি",

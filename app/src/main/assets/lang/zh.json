@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "保留他人删除的消息并标记为已删除",
   "ShowDeletedPrivate": "私聊",
   "ShowDeletedPrivateDesc": "在私聊中保留已删除的消息",
+  "ShowForwardedDate": "显示转发原时间",
+  "ShowForwardedDateDesc": "在转发消息头部显示原始发送日期和时间",
   "ShowMediaFileSize": "显示媒体文件大小",
   "ShowMediaFileSizeDesc": "在照片、视频、视频消息、GIF、文件、音乐和语音消息上显示文件大小",
   "ShowMediaFileSizeDocument": "文件",

@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "پیام‌های حذف‌شده توسط دیگران را نگه می‌دارد و با برچسب حذف‌شده نشان می‌دهد",
   "ShowDeletedPrivate": "چت‌های خصوصی",
   "ShowDeletedPrivateDesc": "نگهداری پیام‌های حذف‌شده در چت‌های خصوصی",
+  "ShowForwardedDate": "نمایش تاریخ پیام فورواردی",
+  "ShowForwardedDateDesc": "تاریخ و زمان اصلی ارسال را در سربرگ پیام فورواردشده نمایش می‌دهد",
   "ShowMediaFileSize": "نمایش حجم فایل رسانه",
   "ShowMediaFileSizeDesc": "اندازه فایل را روی عکس‌ها، ویدیوها، پیام‌های ویدیویی، گیف‌ها، اسناد، موسیقی و پیام‌های صوتی نمایش می‌دهد",
   "ShowMediaFileSizeDocument": "اسناد",

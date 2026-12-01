@@ -33,6 +33,7 @@ import com.magiii.televipnext.features.media.SecretMediaSave;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.other.TelePremium;
 import com.magiii.televipnext.features.media.VoiceToMusicHook;
+import com.magiii.televipnext.features.messages.ForwardedMessageDate;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.features.otherFeatures.AlwaysSaveMedia;
@@ -84,6 +85,7 @@ public class ConfigManager {
     public static ConfigItem clearDeletedMessages;
     public static ConfigItem showDeletedMessages;
     public static ConfigItem showMessageId;
+    public static ConfigItem showForwardedDate;
     public static ConfigItem saveEditsHistory;
 
     // Connections
@@ -260,6 +262,9 @@ public class ConfigManager {
 
         showMessageId = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowMessageID, ConfigPreferences.getBoolean(Keys.ShowMessageID), MessageTimeModifier::init));
         items.add(showMessageId);
+
+        showForwardedDate = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowForwardedDate, ConfigPreferences.getBoolean(Keys.ShowForwardedDate), ForwardedMessageDate::init));
+        items.add(showForwardedDate);
 
         saveEditsHistory = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SaveEditsHistory, ConfigPreferences.getBoolean(Keys.SaveEditsHistory), SaveEditsHistory::init));
         items.add(saveEditsHistory);

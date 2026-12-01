@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Conserva los mensajes que otros eliminen y los marca como eliminados",
   "ShowDeletedPrivate": "Chats privados",
   "ShowDeletedPrivateDesc": "Conserva mensajes eliminados en chats privados",
+  "ShowForwardedDate": "Mostrar fecha de reenvío",
+  "ShowForwardedDateDesc": "Muestra la fecha y hora originales de envío en la cabecera del mensaje reenviado",
   "ShowMediaFileSize": "Mostrar tamaño del archivo multimedia",
   "ShowMediaFileSizeDesc": "Muestra el tamaño del archivo en fotos, videos, videomensajes, GIFs, documentos, música y mensajes de voz",
   "ShowMediaFileSizeDocument": "Documentos",

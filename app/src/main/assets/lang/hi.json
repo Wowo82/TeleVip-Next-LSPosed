@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "दूसरों द्वारा हटाए गए संदेश रखता है और उन्हें हटाया गया मार्क करता है",
   "ShowDeletedPrivate": "प्राइवेट चैट",
   "ShowDeletedPrivateDesc": "प्राइवेट चैट में हटाए गए संदेश रखें",
+  "ShowForwardedDate": "फ़ॉरवर्ड की तारीख दिखाएं",
+  "ShowForwardedDateDesc": "फ़ॉरवर्ड किए गए संदेश के हेडर में भेजने की मूल तारीख और समय दिखाता है",
   "ShowMediaFileSize": "मीडिया फ़ाइल का आकार दिखाएं",
   "ShowMediaFileSizeDesc": "फ़ोटो, वीडियो, वीडियो संदेश, GIF, दस्तावेज़, संगीत और वॉइस संदेशों पर फ़ाइल आकार दिखाता है",
   "ShowMediaFileSizeDocument": "दस्तावेज़",

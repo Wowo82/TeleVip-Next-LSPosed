@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Uchováva správy zmazané ostatnými a označí ich ako zmazané",
   "ShowDeletedPrivate": "Súkromné chaty",
   "ShowDeletedPrivateDesc": "Uchovávať zmazané správy v súkromných chatoch",
+  "ShowForwardedDate": "Zobraziť dátum preposlania",
+  "ShowForwardedDateDesc": "Zobrazí pôvodný dátum a čas odoslania v hlavičke preposlanej správy",
   "ShowMediaFileSize": "Zobraziť veľkosť súboru médií",
   "ShowMediaFileSizeDesc": "Zobrazuje veľkosť súboru pri fotografiách, videách, videosprávach, GIFoch, dokumentoch, hudbe a hlasových správach",
   "ShowMediaFileSizeDocument": "Dokumenty",

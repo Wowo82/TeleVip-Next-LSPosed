@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Pinapanatili ang mga mensaheng binura ng iba at minamarka silang binura",
   "ShowDeletedPrivate": "Mga Pribadong Chat",
   "ShowDeletedPrivateDesc": "Panatilihin ang mga binurang mensahe sa mga pribadong chat",
+  "ShowForwardedDate": "Ipakita ang Petsa ng Pag-forward",
+  "ShowForwardedDateDesc": "Ipinapakita ang orihinal na petsa at oras ng pagpapadala sa header ng na-forward na mensahe",
   "ShowMediaFileSize": "Ipakita ang laki ng media file",
   "ShowMediaFileSizeDesc": "Ipinapakita ang laki ng file sa mga larawan, video, video message, GIF, dokumento, musika, at voice message",
   "ShowMediaFileSizeDocument": "Mga Dokumento",

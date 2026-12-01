@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "상대가 삭제한 메시지를 보관하고 삭제됨으로 표시합니다",
   "ShowDeletedPrivate": "개인 채팅",
   "ShowDeletedPrivateDesc": "개인 채팅에서 삭제된 메시지를 유지합니다",
+  "ShowForwardedDate": "전달된 날짜 표시",
+  "ShowForwardedDateDesc": "전달된 메시지 헤더에 원래 전송 날짜와 시간을 표시합니다",
   "ShowMediaFileSize": "미디어 파일 크기 표시",
   "ShowMediaFileSizeDesc": "사진, 동영상, 영상 메시지, GIF, 문서, 음악 및 음성 메시지에 파일 크기를 표시합니다",
   "ShowMediaFileSizeDocument": "문서",

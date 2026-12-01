@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Boshqalar oʻchirgan xabarlarni saqlab, ularni oʻchirilgan deb belgilaydi",
   "ShowDeletedPrivate": "Shaxsiy suhbatlar",
   "ShowDeletedPrivateDesc": "Shaxsiy suhbatlarda oʻchirilgan xabarlarni saqlaydi",
+  "ShowForwardedDate": "Yo‘naltirilgan sanani ko‘rsatish",
+  "ShowForwardedDateDesc": "Yo‘naltirilgan xabar sarlavhasida asl yuborilgan sana va vaqtni ko‘rsatadi",
   "ShowMediaFileSize": "Media fayl hajmini koʻrsatish",
   "ShowMediaFileSizeDesc": "Rasmlar, videolar, video xabarlar, GIFlar, hujjatlar, musiqa va ovozli xabarlarda fayl hajmini ko'rsatadi",
   "ShowMediaFileSizeDocument": "Hujjatlar",

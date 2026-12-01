@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Behåller meddelanden som andra raderar och markerar dem som borttagna",
   "ShowDeletedPrivate": "Privata chattar",
   "ShowDeletedPrivateDesc": "Behåll borttagna meddelanden i privata chattar",
+  "ShowForwardedDate": "Visa vidarebefordringsdatum",
+  "ShowForwardedDateDesc": "Visar ursprungligt sändningsdatum och tid i huvudet för vidarebefordrade meddelanden",
   "ShowMediaFileSize": "Visa mediafilens storlek",
   "ShowMediaFileSizeDesc": "Visar filstorlek på foton, videor, videomeddelanden, GIF:er, dokument, musik och röstmeddelanden",
   "ShowMediaFileSizeDocument": "Dokument",

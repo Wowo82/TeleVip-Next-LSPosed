@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Keeps messages others delete and marks them as deleted",
   "ShowDeletedPrivate": "Private Chats",
   "ShowDeletedPrivateDesc": "Keep deleted messages in private chats",
+  "ShowForwardedDate": "Show Forwarded Date",
+  "ShowForwardedDateDesc": "Shows the original send date and time in the forwarded message header",
   "ShowMediaFileSize": "Show Media File Size",
   "ShowMediaFileSizeDesc": "Display file sizes on photos, videos, video messages, GIFs, documents, music, and voice messages",
   "ShowMediaFileSizeDocument": "Documents",

@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Pertahankan pesan yang dihapus pengguna lain dan tandai sebagai sudah dihapus.",
   "ShowDeletedPrivate": "Chat Pribadi",
   "ShowDeletedPrivateDesc": "Pertahankan pesan terhapus di chat pribadi.",
+  "ShowForwardedDate": "Tampilkan Tanggal Diteruskan",
+  "ShowForwardedDateDesc": "Menampilkan tanggal dan waktu pengiriman asli di header pesan yang diteruskan",
   "ShowMediaFileSize": "Tampilkan ukuran file media",
   "ShowMediaFileSizeDesc": "Menampilkan ukuran file pada foto, video, pesan video, GIF, dokumen, musik, dan pesan suara",
   "ShowMediaFileSizeDocument": "Dokumen",

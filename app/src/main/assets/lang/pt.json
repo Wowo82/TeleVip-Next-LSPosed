@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Mantém as mensagens que outras pessoas excluem e as marca como excluídas",
   "ShowDeletedPrivate": "Conversas privadas",
   "ShowDeletedPrivateDesc": "Mantém mensagens excluídas em conversas privadas",
+  "ShowForwardedDate": "Mostrar data de encaminhamento",
+  "ShowForwardedDateDesc": "Mostra a data e hora originais de envio no cabeçalho da mensagem encaminhada",
   "ShowMediaFileSize": "Mostrar tamanho do arquivo de mídia",
   "ShowMediaFileSizeDesc": "Exibe o tamanho do arquivo em fotos, vídeos, mensagens de vídeo, GIFs, documentos, músicas e mensagens de voz",
   "ShowMediaFileSizeDocument": "Documentos",

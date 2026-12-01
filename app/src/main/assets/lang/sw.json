@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Huhifadhi jumbe ambazo wengine wanazifuta na kuweka alama kama zimefutwa",
   "ShowDeletedPrivate": "Mazungumzo ya Kibinafsi",
   "ShowDeletedPrivateDesc": "Hifadhi jumbe zilizofutwa katika mazungumzo ya kibinafsi",
+  "ShowForwardedDate": "Onyesha Tarehe ya Kusambazwa",
+  "ShowForwardedDateDesc": "Huonyesha tarehe na saa halisi ya kutumwa kwenye kichwa cha ujumbe uliosambazwa",
   "ShowMediaFileSize": "Onyesha ukubwa wa faili la midia",
   "ShowMediaFileSizeDesc": "Huonyesha ukubwa wa faili kwenye picha, video, ujumbe wa video, GIF, hati, muziki na ujumbe wa sauti",
   "ShowMediaFileSizeDocument": "Hati",

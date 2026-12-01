@@ -205,7 +205,85 @@ final class TgnetMappingResolver {
                 if (ttlField != null) {
                     ctx.addField("TLRPC$Message", "ttl", ttlField);
                 }
+                resolveMessageFwdHeader(ctx, scanner, bestMsgDesc, tlObjectDesc, null, null);
             }
+        }
+    }
+
+    static void resolveMessageFwdHeader(
+            MappingContext ctx,
+            DexScanner scanner,
+            String msgDesc,
+            String tlObjectDesc,
+            String fwdFromFieldHint,
+            String fwdHeaderDescHint) {
+        if (msgDesc == null) return;
+        String resolvedFwdField = fwdFromFieldHint;
+        String resolvedFwdDesc = fwdHeaderDescHint;
+
+        if (resolvedFwdDesc == null) {
+            for (DexScanner.FieldInfo f : scanner.getFields(msgDesc)) {
+                if (f.isStatic) continue;
+                if (resolvedFwdField != null && resolvedFwdField.equals(f.name)) {
+                    resolvedFwdDesc = f.typeDesc;
+                    break;
+                }
+                if (tlObjectDesc != null && !scanner.isSubclassOf(f.typeDesc, tlObjectDesc)) continue;
+                List<DexScanner.FieldInfo> hfs = scanner.getFields(f.typeDesc);
+                int ints = 0, strs = 0, peers = 0, bools = 0;
+                for (DexScanner.FieldInfo hf : hfs) {
+                    if (hf.isStatic) continue;
+                    if ("I".equals(hf.typeDesc)) ints++;
+                    else if ("Ljava/lang/String;".equals(hf.typeDesc)) strs++;
+                    else if ("Z".equals(hf.typeDesc)) bools++;
+                    else peers++;
+                }
+                if (ints >= 3 && strs >= 2 && peers >= 2 && bools >= 2) {
+                    resolvedFwdField = f.name;
+                    resolvedFwdDesc = f.typeDesc;
+                    break;
+                }
+            }
+        }
+
+        if (resolvedFwdField != null) {
+            ctx.addField("TLRPC$Message", "fwd_from", resolvedFwdField);
+        }
+        if (resolvedFwdDesc == null) return;
+        ctx.addClass(ClassNames.MESSAGE_FWD_HEADER, resolvedFwdDesc);
+
+        final String fwdDescFinal = resolvedFwdDesc;
+        final String[] dateFieldHolder = new String[1];
+        scanner.findClassByPredicate(null, (sd, sfs, sms) -> {
+            if (!fwdDescFinal.equals(scanner.getSuperClass(sd))) return false;
+            for (DexScanner.MethodInfo sm : sms) {
+                if (!sm.isStatic && "V".equals(sm.returnDesc) && sm.paramDescs.length == 2
+                        && "Z".equals(sm.paramDescs[1]) && sm.getInsnsSize() > 30) {
+                    List<DexScanner.FieldInfo> wf = scanner.getWrittenFieldsInMethod(sd, sm.name, sm.paramDescs, fwdDescFinal);
+                    List<String> wInts = new ArrayList<>();
+                    for (DexScanner.FieldInfo wi : wf) {
+                        if ("I".equals(wi.typeDesc) && !wInts.contains(wi.name)) {
+                            wInts.add(wi.name);
+                        }
+                    }
+                    if (wInts.size() >= 2) {
+                        dateFieldHolder[0] = wInts.contains("date") ? "date" : wInts.get(1);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        });
+        if (dateFieldHolder[0] == null) {
+            for (DexScanner.FieldInfo hf : scanner.getFields(resolvedFwdDesc)) {
+                if (!hf.isStatic && "I".equals(hf.typeDesc) && "date".equals(hf.name)) {
+                    dateFieldHolder[0] = "date";
+                    break;
+                }
+            }
+        }
+        if (dateFieldHolder[0] != null) {
+            ctx.addField("TLRPC$MessageFwdHeader", "date", dateFieldHolder[0]);
         }
     }
 

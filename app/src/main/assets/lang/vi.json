@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Giữ lại tin nhắn người khác đã xóa và đánh dấu trạng thái đã xóa",
   "ShowDeletedPrivate": "Trò chuyện riêng tư",
   "ShowDeletedPrivateDesc": "Giữ lại tin nhắn đã xóa trong đoạn chat riêng tư",
+  "ShowForwardedDate": "Hiển thị ngày tin chuyển tiếp",
+  "ShowForwardedDateDesc": "Hiển thị ngày giờ gửi gốc ở tiêu đề tin nhắn được chuyển tiếp",
   "ShowMediaFileSize": "Hiển thị dung lượng media",
   "ShowMediaFileSizeDesc": "Hiển thị dung lượng tệp trên ảnh, video, tin nhắn video, GIF, tài liệu, nhạc và tin nhắn thoại",
   "ShowMediaFileSizeDocument": "Tài liệu",

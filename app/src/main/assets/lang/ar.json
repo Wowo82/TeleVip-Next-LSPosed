@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "الاحتفاظ بالرسائل التي يحذفها الآخرون وتمييزها كمحذوفة",
   "ShowDeletedPrivate": "المحادثات الخاصة",
   "ShowDeletedPrivateDesc": "الاحتفاظ بالرسائل المحذوفة في المحادثات الخاصة",
+  "ShowForwardedDate": "إظهار تاريخ إعادة التوجيه",
+  "ShowForwardedDateDesc": "يعرض تاريخ ووقت الإرسال الأصلي في رأس الرسالة المُعاد توجيهها",
   "ShowMediaFileSize": "عرض حجم ملف الوسائط",
   "ShowMediaFileSizeDesc": "يعرض حجم الملف الفعلي على الصور ومقاطع الفيديو ورسائل الفيديو وملفات GIF والمستندات والموسيقى والرسائل الصوتية",
   "ShowMediaFileSizeDocument": "المستندات",

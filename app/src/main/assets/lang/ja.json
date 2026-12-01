@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "相手が削除したメッセージを保持し、削除済みとして表示します",
   "ShowDeletedPrivate": "個人チャット",
   "ShowDeletedPrivateDesc": "個人チャットで削除されたメッセージを保持します",
+  "ShowForwardedDate": "転送元の日時を表示",
+  "ShowForwardedDateDesc": "転送されたメッセージのヘッダーに元の送信日時を表示します",
   "ShowMediaFileSize": "メディアのファイルサイズを表示",
   "ShowMediaFileSizeDesc": "写真、動画、ビデオメッセージ、GIF、ファイル、音楽、ボイスメッセージのファイルサイズを表示します",
   "ShowMediaFileSizeDocument": "ファイル",

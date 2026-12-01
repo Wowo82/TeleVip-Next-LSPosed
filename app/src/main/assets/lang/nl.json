@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Bewaart berichten die anderen verwijderen en markeert ze als verwijderd",
   "ShowDeletedPrivate": "Privéchats",
   "ShowDeletedPrivateDesc": "Bewaart verwijderde berichten in privéchats",
+  "ShowForwardedDate": "Datum van doorsturen tonen",
+  "ShowForwardedDateDesc": "Toont de oorspronkelijke verzenddatum en -tijd in de koptekst van doorgestuurde berichten",
   "ShowMediaFileSize": "Bestandsgrootte van media tonen",
   "ShowMediaFileSizeDesc": "Toont de bestandsgrootte op foto's, video's, videoberichten, GIF's, documenten, muziek en spraakberichten",
   "ShowMediaFileSizeDocument": "Documenten",

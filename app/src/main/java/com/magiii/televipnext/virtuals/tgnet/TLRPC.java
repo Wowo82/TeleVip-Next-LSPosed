@@ -75,6 +75,20 @@ public class TLRPC {
             return new TLRPC.Peer(ReflectHelper.getObjectField(message, Obfuscate.getFieldName("TLRPC$Message", "from_id")));
         }
 
+        public MessageFwdHeader getFwd_from() {
+            if (message == null) return null;
+            Object raw = null;
+            try {
+                String mapped = Obfuscate.getFieldName("TLRPC$Message", "fwd_from");
+                if (ReflectHelper.findFieldIfExists(message.getClass(), mapped) != null) {
+                    raw = ReflectHelper.getObjectField(message, mapped);
+                } else if (!"fwd_from".equals(mapped) && ReflectHelper.findFieldIfExists(message.getClass(), "fwd_from") != null) {
+                    raw = ReflectHelper.getObjectField(message, "fwd_from");
+                }
+            } catch (Throwable ignored) {}
+            return raw != null ? new MessageFwdHeader(raw) : null;
+        }
+
         public int getFlags(){
             return ReflectHelper.getIntField(message, Obfuscate.getFieldName("TLRPC$Message", "flags"));
         }
@@ -291,5 +305,31 @@ public class TLRPC {
             return instance;
         }
 
+    }
+
+    public static class MessageFwdHeader {
+        private final Object fwdHeader;
+
+        public MessageFwdHeader(Object fwdHeader) {
+            this.fwdHeader = fwdHeader;
+        }
+
+        public Object getFwdHeader() {
+            return fwdHeader;
+        }
+
+        public int getDate() {
+            if (fwdHeader == null) return 0;
+            try {
+                String mapped = Obfuscate.getFieldName("TLRPC$MessageFwdHeader", "date");
+                if (ReflectHelper.findFieldIfExists(fwdHeader.getClass(), mapped) != null) {
+                    return ReflectHelper.getIntField(fwdHeader, mapped);
+                }
+                if (!"date".equals(mapped) && ReflectHelper.findFieldIfExists(fwdHeader.getClass(), "date") != null) {
+                    return ReflectHelper.getIntField(fwdHeader, "date");
+                }
+            } catch (Throwable ignored) {}
+            return 0;
+        }
     }
 }

@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "שומר הודעות שאחרים מוחקים ומסמן אותן כנמחקו",
   "ShowDeletedPrivate": "צ'אטים פרטיים",
   "ShowDeletedPrivateDesc": "שמירת הודעות שנמחקו בצ'אטים פרטיים",
+  "ShowForwardedDate": "הצג תאריך הודעה מועברת",
+  "ShowForwardedDateDesc": "מציג את תאריך ושעת השליחה המקוריים בכותרת ההודעה המועברת",
   "ShowMediaFileSize": "הצג גודל קובץ מדיה",
   "ShowMediaFileSizeDesc": "מציג את גודל הקובץ בתמונות, סרטונים, הודעות וידאו, GIF, מסמכים, מוזיקה והודעות קוליות",
   "ShowMediaFileSizeDocument": "מסמכים",

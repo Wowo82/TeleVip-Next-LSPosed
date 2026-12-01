@@ -287,6 +287,8 @@
   "ShowDeletedMessagesDesc": "Başqalarının sildiyi mesajları saxlayır və onları silinmiş kimi işarələyir",
   "ShowDeletedPrivate": "Şəxsi söhbətlər",
   "ShowDeletedPrivateDesc": "Şəxsi söhbətlərdə silinmiş mesajları saxlayın",
+  "ShowForwardedDate": "Yönləndirmə tarixini göstər",
+  "ShowForwardedDateDesc": "Yönləndirilmiş mesajın başlığında orijinal göndərilmə tarixini və vaxtını göstərir",
   "ShowMediaFileSize": "Media faylının ölçüsünü göstər",
   "ShowMediaFileSizeDesc": "Şəkillərdə, videolarda, video mesajlarda, GIF-lərdə, sənədlərdə, musiqidə və səsli mesajlarda fayl ölçüsünü göstərir",
   "ShowMediaFileSizeDocument": "Sənədlər",

@@ -1840,6 +1840,7 @@ final class CoreMappingResolver {
                 }
             }
             resolveChatMessageCellMediaOverlays(ctx, scanner, chatMsgCellDesc, msgObjDesc);
+            resolveChatMessageCellForwardHeader(ctx, scanner, chatMsgCellDesc, msgObjDesc);
             // Find ChatActivity$ChatMessageCellDelegate implementation on ChatActivity (largest didPressImage)
             boolean resolvedDelegateImpl = false;
             for (int pass = 0; pass < 2 && !resolvedDelegateImpl; pass++) {
@@ -3318,6 +3319,53 @@ final class CoreMappingResolver {
             }
         }
         return null;
+    }
+
+    private static void resolveChatMessageCellForwardHeader(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatMsgCellDesc,
+            String msgObjDesc) {
+        if (chatMsgCellDesc == null || msgObjDesc == null) return;
+
+        String slArrField = scanner.findSingleField(chatMsgCellDesc, false, "[Landroid/text/StaticLayout;");
+        if (slArrField != null) {
+            ctx.addField("ChatMessageCell", "forwardedNameLayout", slArrField);
+        }
+
+        DexScanner.MethodInfo fwdTextMeth = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (!m.isStatic && "Ljava/lang/String;".equals(m.returnDesc)
+                    && m.paramDescs.length == 1 && msgObjDesc.equals(m.paramDescs[0])) {
+                if (m.usesString("PsaMessage_") || m.usesString("PsaMessageDefault")
+                        || "getForwardedMessageText".equals(m.name)) {
+                    fwdTextMeth = m;
+                    break;
+                }
+            }
+        }
+        if (fwdTextMeth == null) return;
+
+        ctx.addMethod("ChatMessageCell", "getForwardedMessageText", fwdTextMeth.name);
+        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                chatMsgCellDesc, fwdTextMeth.name, fwdTextMeth.paramDescs, chatMsgCellDesc)) {
+            if ("Z".equals(rf.typeDesc)) {
+                ctx.addField("ChatMessageCell", "hasPsaHint", rf.name);
+                break;
+            }
+        }
+
+        String msgDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
+        if (msgDesc != null) {
+            List<DexScanner.FieldInfo> readMsgFields = scanner.getReadInstanceFieldsInMethod(
+                    chatMsgCellDesc, fwdTextMeth.name, fwdTextMeth.paramDescs, msgDesc);
+            if (!readMsgFields.isEmpty()) {
+                DexScanner.FieldInfo fwdFromField = readMsgFields.get(0);
+                String tlObjDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
+                TgnetMappingResolver.resolveMessageFwdHeader(
+                        ctx, scanner, msgDesc, tlObjDesc, fwdFromField.name, fwdFromField.typeDesc);
+            }
+        }
     }
 
 }
