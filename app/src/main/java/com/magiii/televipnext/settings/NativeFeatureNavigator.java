@@ -267,7 +267,7 @@ public final class NativeFeatureNavigator {
     // Presenting on LaunchActivity
     // =========================================================================
 
-    private static boolean presentFragment(
+    public static boolean presentFragment(
             Activity activity, Object fragment, boolean removeLast, boolean forceWithoutAnimation) {
         Class<?> baseFragCls = resolveBaseFragmentClass();
         Class<?> actCls = activity.getClass();

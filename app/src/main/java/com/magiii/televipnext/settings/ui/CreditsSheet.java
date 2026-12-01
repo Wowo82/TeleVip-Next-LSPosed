@@ -36,7 +36,6 @@ import com.magiii.televipnext.Configs.ConfigPreferences;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.settings.controller.SettingsController;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.JsonAssetReader;
 import com.magiii.televipnext.utils.Utils;
@@ -191,11 +190,11 @@ public final class CreditsSheet {
         return new SheetScaffold(dialog, scrim, sheet, content);
     }
 
-    public static void show(Context ctx, SettingsController controller) {
-        show(ctx, controller, null);
+    public static void show(Context ctx) {
+        show(ctx, null);
     }
 
-    public static void show(Context ctx, SettingsController controller, Runnable onSettingsChanged) {
+    public static void show(Context ctx, Runnable onSettingsChanged) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null) return;
 
@@ -253,7 +252,7 @@ public final class CreditsSheet {
             content.addView(experimentalCard, expLp);
 
             // 3d. Language Card
-            View languageCard = buildLanguageCard(activity, p, mediumTf, dialog, controller, onSettingsChanged);
+            View languageCard = buildLanguageCard(activity, p, mediumTf, dialog, onSettingsChanged);
             LinearLayout.LayoutParams langLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             langLp.topMargin = dp(activity, 12);
@@ -280,7 +279,7 @@ public final class CreditsSheet {
                 for (int i = 0; i < sections.length(); i++) {
                     JSONObject sec = sections.optJSONObject(i);
                     if (sec == null) continue;
-                    View card = buildSectionCard(activity, p, mediumTf, boldTf, sec, dialog, null, controller);
+                    View card = buildSectionCard(activity, p, mediumTf, boldTf, sec, dialog, null);
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     lp.topMargin = dp(activity, 12);
@@ -291,12 +290,12 @@ public final class CreditsSheet {
             populateContributorsEntrySlot(
                     contribSlot, activity, p, mediumTf, boldTf,
                     ContributorsRepository.getCached(), contributorMeta, specialThanks,
-                    ContributorsRepository.isLoading(), dialog, controller);
+                    ContributorsRepository.isLoading(), dialog);
             contribListenerHolder[0] = (contributors, loading) -> {
                 if (dialog.isShowing()) {
                     populateContributorsEntrySlot(
                             contribSlot, activity, p, mediumTf, boldTf,
-                            contributors, contributorMeta, specialThanks, loading, dialog, controller);
+                            contributors, contributorMeta, specialThanks, loading, dialog);
                 }
             };
             ContributorsRepository.addListener(contribListenerHolder[0]);
@@ -533,7 +532,6 @@ public final class CreditsSheet {
             GlassDesign.Palette p,
             Typeface mediumTf,
             Dialog dialog,
-            SettingsController controller,
             Runnable onSettingsChanged) {
         return buildEntryNavigationCard(
                 activity, p, mediumTf,
@@ -541,7 +539,7 @@ public final class CreditsSheet {
                 Translator.get(Keys.Language),
                 Translator.get(Keys.Language + "Desc"),
                 Translator.getLanguageDisplayName(Translator.getSelectedLanguage()),
-                v -> showLanguagePicker(activity, dialog, controller, onSettingsChanged));
+                v -> showLanguagePicker(activity, dialog, onSettingsChanged));
     }
 
     private static View buildSupportedClientsCard(
@@ -783,7 +781,6 @@ public final class CreditsSheet {
     private static void showLanguagePicker(
             Activity activity,
             Dialog creditsDialog,
-            SettingsController controller,
             Runnable onLanguageChanged) {
         final String[] codes = Translator.SUPPORTED_LANGS;
         final String[] labels = new String[codes.length];
@@ -803,7 +800,7 @@ public final class CreditsSheet {
                 onLanguageChanged.run();
             }
             creditsDialog.dismiss();
-            show(activity, controller, onLanguageChanged);
+            show(activity, onLanguageChanged);
         });
     }
 
@@ -875,11 +872,10 @@ public final class CreditsSheet {
             Map<String, JSONObject> contributorMeta,
             List<JSONObject> specialThanks,
             boolean loading,
-            Dialog parentDialog,
-            SettingsController controller) {
+            Dialog parentDialog) {
         slot.removeAllViews();
         slot.addView(buildContributorsEntryCard(
-                activity, p, mediumTf, boldTf, ghContributors, contributorMeta, specialThanks, loading, parentDialog, controller));
+                activity, p, mediumTf, boldTf, ghContributors, contributorMeta, specialThanks, loading, parentDialog));
     }
 
     private static View buildContributorsEntryCard(
@@ -891,8 +887,7 @@ public final class CreditsSheet {
             Map<String, JSONObject> contributorMeta,
             List<JSONObject> specialThanks,
             boolean loading,
-            Dialog parentDialog,
-            SettingsController controller) {
+            Dialog parentDialog) {
 
         final boolean rtl = Translator.isRtl();
         LinearLayout card = new LinearLayout(activity);
@@ -1038,7 +1033,7 @@ public final class CreditsSheet {
         }
 
         card.setOnClickListener(v -> ContributorsSheet.show(
-                activity, p, mediumTf, boldTf, contributorMeta, specialThanks, parentDialog, controller));
+                activity, p, mediumTf, boldTf, contributorMeta, specialThanks, parentDialog));
         GlassDesign.attachPressScale(card);
         return card;
     }
@@ -1087,8 +1082,7 @@ public final class CreditsSheet {
             Typeface boldTf,
             JSONObject sec,
             Dialog dialog,
-            Dialog parentDialog,
-            SettingsController controller) {
+            Dialog parentDialog) {
 
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -1106,7 +1100,7 @@ public final class CreditsSheet {
                 JSONObject item = items.optJSONObject(i);
                 if (item == null) continue;
                 card.addView(createDivider(activity, p));
-                card.addView(buildItemRow(activity, p, mediumTf, boldTf, item, dialog, parentDialog, controller));
+                card.addView(buildItemRow(activity, p, mediumTf, boldTf, item, dialog, parentDialog));
             }
         }
         return card;
@@ -1119,9 +1113,8 @@ public final class CreditsSheet {
             Typeface boldTf,
             JSONObject item,
             Dialog dialog,
-            Dialog parentDialog,
-            SettingsController controller) {
-        return buildItemRow(activity, p, mediumTf, boldTf, item, dialog, parentDialog, controller, true);
+            Dialog parentDialog) {
+        return buildItemRow(activity, p, mediumTf, boldTf, item, dialog, parentDialog, true);
     }
 
     static View buildItemRow(
@@ -1132,7 +1125,6 @@ public final class CreditsSheet {
             JSONObject item,
             Dialog dialog,
             Dialog parentDialog,
-            SettingsController controller,
             boolean interactive) {
 
         String name = resolveLocalized(item, "nameKey", "name", "");
@@ -1248,7 +1240,7 @@ public final class CreditsSheet {
         if (clickable) {
             chev = new ImageView(activity);
             chev.setImageDrawable(GlassDesign.GlassIcons.chevronRight(p.textMuted, rtl));
-            row.setOnClickListener(v -> openUrl(activity, url, dialog, parentDialog, controller));
+            row.setOnClickListener(v -> openUrl(activity, url, dialog, parentDialog));
         }
 
         if (rtl) {
@@ -1275,12 +1267,11 @@ public final class CreditsSheet {
         return row;
     }
 
-    static void openUrl(Activity activity, String url, Dialog dialog, Dialog parentDialog, SettingsController controller) {
+    static void openUrl(Activity activity, String url, Dialog dialog, Dialog parentDialog) {
         try {
             if (dialog != null) dialog.dismiss();
             if (parentDialog != null) parentDialog.dismiss();
             if (url.contains("t.me/")) {
-                if (controller != null) controller.hide();
                 Browser.openUrl(activity, url);
                 return;
             }

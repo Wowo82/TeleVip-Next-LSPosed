@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -17,19 +18,17 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.ConfigItem;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.NativeFeatureTarget;
-import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
@@ -37,12 +36,9 @@ import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
-import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.controller.SettingsController;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.Utils;
@@ -53,8 +49,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class SettingsActivity {
-
-    public static boolean isSettings;
 
     private static final int TAB_PRIVACY = 0;
     private static final int TAB_CHATS = 1;
@@ -67,7 +61,6 @@ public class SettingsActivity {
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private FrameLayout rootView;
-    private SettingsController controller;
     private int currentTab = TAB_PRIVACY;
 
     private GlassDesign.SegmentedTabBar tabBar;
@@ -77,6 +70,7 @@ public class SettingsActivity {
     private boolean isRtl = false;
     private int lastHeaderPadTop = 0;
     private int lastNavPadBottom = 0;
+    private int appliedNavInsetBottom = -1;
     private UpdateManager.Listener updateListener;
 
     private GlassDesign.Palette currentPalette;
@@ -86,6 +80,8 @@ public class SettingsActivity {
     private Runnable hideToastRunnable;
     private final RestartChangeTracker restartTracker = new RestartChangeTracker();
     private ImageView headerRestartBtn;
+    private Runnable onBackClick;
+    private boolean lastLightTheme;
 
     public SettingsActivity(Context context) {
         this.context = context;
@@ -99,13 +95,6 @@ public class SettingsActivity {
             public void hideToastImmediate() {
                 hideFloatingToastImmediate();
             }
-
-            @Override
-            public void hideSettingsOverlay() {
-                if (controller != null) {
-                    controller.hide();
-                }
-            }
         });
     }
 
@@ -113,10 +102,66 @@ public class SettingsActivity {
         return restartTracker.hasPendingChanges(ConfigManager.getItems());
     }
 
-    public View createView(SettingsController settingsController) {
-        this.controller = settingsController;
+    public boolean isViewAttached() {
+        return rootView != null && rootView.isAttachedToWindow();
+    }
+
+    public boolean canSwipeBack(MotionEvent ev) {
+        if (currentTab == TAB_PRIVACY) {
+            return true;
+        }
+        if (ev == null || rootView == null) {
+            return false;
+        }
+        int width = rootView.getWidth();
+        float x = ev.getX();
+        float edgeSlop = dp(32);
+        return isRtl && width > 0 ? (x >= width - edgeSlop) : (x <= edgeSlop);
+    }
+
+    public void onHostResume() {
+        nativeChipController.refreshNativeChipStates();
+        updateHeaderRestartIndicator();
+        if (rootView != null && lastLightTheme != Theme.isLight()) {
+            rebuildUi();
+        }
+    }
+
+    public void onHostDestroy() {
+        clearTransientFeedback();
+        nativeChipController.clear();
+        if (updateListener != null) {
+            UpdateManager.removeListener(updateListener);
+            updateListener = null;
+        }
+    }
+
+    public View createView(Runnable onBackClick) {
+        this.onBackClick = onBackClick;
         restartTracker.captureBaseline(ConfigManager.getItems());
         rootView = new FrameLayout(context);
+        rootView.setClickable(true);
+        rootView.setFocusable(true);
+        rootView.setOnApplyWindowInsetsListener((v, insets) -> {
+            int navBottom = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    ? insets.getInsets(WindowInsets.Type.systemBars()).bottom
+                    : insets.getSystemWindowInsetBottom();
+            if (navBottom != appliedNavInsetBottom) {
+                appliedNavInsetBottom = navBottom;
+                lastNavPadBottom = navBottom + dp(28);
+                for (int i = 0; i < TAB_COUNT; i++) {
+                    if (tabScrollViews[i] != null) {
+                        tabScrollViews[i].setPadding(0, lastHeaderPadTop, 0, lastNavPadBottom);
+                    }
+                }
+                if (floatingToastView != null && floatingToastView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) floatingToastView.getLayoutParams();
+                    lp.bottomMargin = navBottom + dp(22);
+                    floatingToastView.setLayoutParams(lp);
+                }
+            }
+            return insets;
+        });
         final ViewTreeObserver.OnWindowFocusChangeListener focusListener = hasFocus -> {
             if (hasFocus) {
                 nativeChipController.refreshNativeChipStates();
@@ -145,10 +190,6 @@ public class SettingsActivity {
                 } catch (Throwable ignored) {
                 }
                 clearTransientFeedback();
-                if (updateListener != null) {
-                    UpdateManager.removeListener(updateListener);
-                    updateListener = null;
-                }
             }
         });
         rebuildUi();
@@ -196,6 +237,7 @@ public class SettingsActivity {
             tabContainers[i] = null;
         }
 
+        lastLightTheme = light;
         final GlassDesign.Palette p = GlassDesign.Palette.of(light);
         currentPalette = p;
         cachedClientName = ClientManager.getCurrentDisplayName(context);
@@ -204,7 +246,7 @@ public class SettingsActivity {
 
         try {
             int statusH = getDimenPx("status_bar_height");
-            int navH = getDimenPx("navigation_bar_height");
+            int navH = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getDimenPx("navigation_bar_height");
             lastHeaderPadTop = statusH + dp(116);
             lastNavPadBottom = navH + dp(28);
 
@@ -261,6 +303,9 @@ public class SettingsActivity {
             });
 
             tabPager.jumpToTab(currentTab);
+            if (rootView.isAttachedToWindow()) {
+                rootView.requestApplyInsets();
+            }
         } catch (Throwable e) {
             Logger.e(e);
         }
@@ -279,7 +324,7 @@ public class SettingsActivity {
 
         ImageView backBtn = createCircleIconButton(p, GlassDesign.GlassIcons.backArrow(p.textPrimary));
         backBtn.setOnClickListener(v -> {
-            if (controller != null) controller.requestClose();
+            if (onBackClick != null) onBackClick.run();
         });
         topBar.addView(backBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
@@ -297,7 +342,7 @@ public class SettingsActivity {
         brandPill.setBackground(GlassDesign.createGlassPillDrawable(p, dp(20)));
         brandPill.setForeground(GlassDesign.createPillRippleOverlay(p.ripple, dp(20)));
         GlassDesign.attachPressScale(brandPill);
-        brandPill.setOnClickListener(v -> CreditsSheet.show(context, controller, this::rebuildUi));
+        brandPill.setOnClickListener(v -> CreditsSheet.show(context, this::rebuildUi));
 
         ImageView emblemIv = new ImageView(context);
         emblemIv.setImageDrawable(GlassDesign.GlassIcons.brandEmblemDrawable(dp(8)));
@@ -1195,7 +1240,6 @@ public class SettingsActivity {
             if (isChannel) {
                 row.setOnClickListener(v -> {
                     try {
-                        if (controller != null) controller.hide();
                         Browser.openUrl(context, "https://t.me/televipnext");
                     } catch (Throwable t) {
                         Logger.e(t);
@@ -1834,46 +1878,6 @@ public class SettingsActivity {
                 recycleTracker();
             }
             return true;
-        }
-    }
-
-    public static void init(SettingsController settingsController) {
-        try {
-            HMethod.hookMethod(android.app.Activity.class, "onBackPressed", new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    if (isSettings && param.thisObject == Utils.getCurrentActivity()) {
-                        settingsController.requestClose();
-                        param.setResult(null);
-                    }
-                }
-            });
-
-            HMethod.hookMethod(android.app.Activity.class, "dispatchKeyEvent", android.view.KeyEvent.class, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    if (isSettings && param.thisObject == Utils.getCurrentActivity()) {
-                        android.view.KeyEvent ev = (android.view.KeyEvent) param.args[0];
-                        if (ev != null && ev.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
-                            if (ev.getAction() == android.view.KeyEvent.ACTION_UP && !ev.isCanceled()) {
-                                settingsController.requestClose();
-                            }
-                            param.setResult(true);
-                        }
-                    }
-                }
-            });
-
-            HMethod.hookMethod(ClassLoad.getClass(ClassNames.ANDROID_UTILITIES), Obfuscate.getMethodName("AndroidUtilities", "isTabletInternal"), new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    if (isSettings) {
-                        param.setResult(false);
-                    }
-                }
-            });
-        } catch (Throwable e) {
-            Logger.e(e);
         }
     }
 }

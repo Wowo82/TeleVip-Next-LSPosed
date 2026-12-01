@@ -138,6 +138,22 @@ final class CoreMappingResolver {
             }
             ctx.addMethod("BaseFragment", "getFragmentView", getFragView);
 
+            // BaseFragment#fragmentView: raw field or View field read by getFragmentView
+            String fragViewField = MappingContext.hasFieldNamed(scanner, baseFragmentDesc, "fragmentView")
+                    ? "fragmentView" : null;
+            if (fragViewField == null && getFragView != null) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        baseFragmentDesc, getFragView, new String[0], baseFragmentDesc)) {
+                    if ("Landroid/view/View;".equals(rf.typeDesc)) {
+                        fragViewField = rf.name;
+                        break;
+                    }
+                }
+            }
+            if (fragViewField != null) {
+                ctx.addField("BaseFragment", "fragmentView", fragViewField);
+            }
+
             // BaseFragment#presentFragment: (BaseFragment) -> Z
             String bfPresentFrag = null;
             DexScanner.MethodInfo smallestBfPresent = null;
@@ -159,16 +175,158 @@ final class CoreMappingResolver {
             }
             ctx.addMethod("BaseFragment", "presentFragment", bfPresentFrag);
 
-            // BaseFragment#createView: (Context) -> android.view.View
+            // BaseFragment#createView: (Context) -> android.view.View (smallest vs performCreateView)
             String bfCreateView = MappingContext.hasMethodNamed(scanner, baseFragmentDesc, "createView")
-                    ? "createView"
-                    : scanner.findSingleMethod(baseFragmentDesc, false, "Landroid/view/View;", "Landroid/content/Context;");
+                    ? "createView" : null;
+            if (bfCreateView == null) {
+                int minCreateInsns = Integer.MAX_VALUE;
+                for (DexScanner.MethodInfo m : scanner.getMethods(baseFragmentDesc)) {
+                    if (!m.isStatic && m.paramDescs.length == 1
+                            && "Landroid/content/Context;".equals(m.paramDescs[0])
+                            && "Landroid/view/View;".equals(m.returnDesc)) {
+                        int sz = m.getInsnsSize();
+                        if (sz > 0 && sz < minCreateInsns) {
+                            minCreateInsns = sz;
+                            bfCreateView = m.name;
+                        }
+                    }
+                }
+            }
             ctx.addMethod("BaseFragment", "createView", bfCreateView);
+
+            // BaseFragment#finishFragment ()V and finishFragment(Z)Z
+            String finish0 = MappingContext.hasZeroArgMethodNamed(scanner, baseFragmentDesc, "finishFragment")
+                    ? "finishFragment" : null;
+            String finish1 = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(baseFragmentDesc)) {
+                if (!m.isStatic && "finishFragment".equals(m.name) && m.paramDescs.length == 1
+                        && "Z".equals(m.paramDescs[0]) && "Z".equals(m.returnDesc)) {
+                    finish1 = m.name;
+                    break;
+                }
+            }
+            if (finish0 == null || finish1 == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(baseFragmentDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
+                            && m.getInsnsSize() >= 10 && m.getInsnsSize() <= 40) {
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                baseFragmentDesc, m.name, new String[0], baseFragmentDesc)) {
+                            if (ref.paramDescs.length == 1 && "Z".equals(ref.paramDescs[0]) && "Z".equals(ref.returnDesc)) {
+                                boolean writesBool = false;
+                                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                                        baseFragmentDesc, ref.name, ref.paramDescs, baseFragmentDesc)) {
+                                    if ("Z".equals(wf.typeDesc)) {
+                                        writesBool = true;
+                                        break;
+                                    }
+                                }
+                                if (writesBool) {
+                                    if (finish0 == null) finish0 = m.name;
+                                    if (finish1 == null) finish1 = ref.name;
+                                    break;
+                                }
+                            }
+                        }
+                        if (finish0 != null && finish1 != null) break;
+                    }
+                }
+            }
+            if (finish0 != null) ctx.addMethod("BaseFragment", "finishFragment", finish0);
+            if (finish1 != null) ctx.addMethod("BaseFragment", "finishFragmentBool", finish1);
+
+            // BaseFragment#onBackPressed(Z)Z
+            String bfOnBack = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(baseFragmentDesc)) {
+                if (!m.isStatic && "onBackPressed".equals(m.name) && m.paramDescs.length == 1
+                        && "Z".equals(m.paramDescs[0]) && "Z".equals(m.returnDesc)) {
+                    bfOnBack = m.name;
+                    break;
+                }
+            }
+            if (bfOnBack == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(baseFragmentDesc)) {
+                    if (!m.isStatic && m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0])
+                            && "Z".equals(m.returnDesc) && !m.name.equals(finish1)) {
+                        boolean callsZeroZ = false;
+                        boolean callsZeroV = false;
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                baseFragmentDesc, m.name, m.paramDescs, baseFragmentDesc)) {
+                            if (ref.paramDescs.length == 0 && "Z".equals(ref.returnDesc)) callsZeroZ = true;
+                            if (ref.paramDescs.length == 0 && "V".equals(ref.returnDesc)) callsZeroV = true;
+                        }
+                        if (callsZeroZ && callsZeroV) {
+                            bfOnBack = m.name;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (bfOnBack != null) ctx.addMethod("BaseFragment", "onBackPressed", bfOnBack);
+
+            // BaseFragment#onFragmentDestroy()V
+            String bfDestroy = MappingContext.hasZeroArgMethodNamed(scanner, baseFragmentDesc, "onFragmentDestroy")
+                    ? "onFragmentDestroy" : null;
+            if (bfDestroy == null) {
+                int bestDestroyInsns = 0;
+                for (DexScanner.MethodInfo m : scanner.getMethods(baseFragmentDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0 && m.getInsnsSize() >= 90) {
+                        boolean writesBool = false;
+                        boolean writesDialog = false;
+                        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                                baseFragmentDesc, m.name, new String[0], baseFragmentDesc)) {
+                            if ("Z".equals(wf.typeDesc)) writesBool = true;
+                            if ("Landroid/app/Dialog;".equals(wf.typeDesc)) writesDialog = true;
+                        }
+                        if (writesBool && !writesDialog && m.getInsnsSize() > bestDestroyInsns) {
+                            bestDestroyInsns = m.getInsnsSize();
+                            bfDestroy = m.name;
+                        }
+                    }
+                }
+            }
+            if (bfDestroy != null) ctx.addMethod("BaseFragment", "onFragmentDestroy", bfDestroy);
 
             // BaseFragment#isSwipeBackEnabled: (MotionEvent) -> Z
             String bfSwipeBack = scanner.findSingleMethod(baseFragmentDesc, false, "Z", "Landroid/view/MotionEvent;");
             if (bfSwipeBack != null) {
                 ctx.addMethod("BaseFragment", "isSwipeBackEnabled", bfSwipeBack);
+            }
+
+            // BaseFragment#isSupportEdgeToEdge()Z and drawEdgeNavigationBar()Z
+            String bfSupportEdgeToEdge = MappingContext.hasZeroArgMethodNamed(
+                    scanner, baseFragmentDesc, "isSupportEdgeToEdge") ? "isSupportEdgeToEdge" : null;
+            String bfDrawEdgeNavBar = MappingContext.hasZeroArgMethodNamed(
+                    scanner, baseFragmentDesc, "drawEdgeNavigationBar") ? "drawEdgeNavigationBar" : null;
+            if (bfSupportEdgeToEdge == null || bfDrawEdgeNavBar == null) {
+                Map<String, DexScanner.MethodInfo> zeroZMethods = new HashMap<>();
+                for (DexScanner.MethodInfo m : scanner.getMethods(baseFragmentDesc)) {
+                    if (!m.isStatic && m.paramDescs.length == 0 && "Z".equals(m.returnDesc)) {
+                        zeroZMethods.put(m.name, m);
+                    }
+                }
+                for (DexScanner.MethodInfo m : zeroZMethods.values()) {
+                    if (m.getInsnsSize() >= 4 && m.getInsnsSize() <= 8) {
+                        List<DexScanner.MethodRef> allCalls = scanner.getCalledMethodsInMethod(
+                                baseFragmentDesc, m.name, m.paramDescs, null);
+                        if (allCalls.size() == 1) {
+                            DexScanner.MethodRef ref = allCalls.get(0);
+                            DexScanner.MethodInfo target = zeroZMethods.get(ref.name);
+                            if (target != null && ref.paramDescs.length == 0 && "Z".equals(ref.returnDesc)
+                                    && !target.name.equals(m.name)
+                                    && target.getInsnsSize() >= 2 && target.getInsnsSize() <= 4) {
+                                if (bfDrawEdgeNavBar == null) bfDrawEdgeNavBar = m.name;
+                                if (bfSupportEdgeToEdge == null) bfSupportEdgeToEdge = target.name;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if (bfSupportEdgeToEdge != null) {
+                ctx.addMethod("BaseFragment", "isSupportEdgeToEdge", bfSupportEdgeToEdge);
+            }
+            if (bfDrawEdgeNavBar != null) {
+                ctx.addMethod("BaseFragment", "drawEdgeNavigationBar", bfDrawEdgeNavBar);
             }
 
             // BaseFragment#onResume / DialogsActivity#onResume
@@ -217,6 +375,7 @@ final class CoreMappingResolver {
 
             // Resolve ActionBar via BaseFragment method (Context) -> ActionBar (largest ActionBar/ non-SimpleActionBar return type)
             String bestActionBar = null;
+            String bestActionBarMeth = null;
             int bestAbMethods = 0;
             for (DexScanner.MethodInfo m : scanner.getMethods(baseFragmentDesc)) {
                 if (!m.isStatic && m.paramDescs.length == 1 && "Landroid/content/Context;".equals(m.paramDescs[0])
@@ -225,6 +384,7 @@ final class CoreMappingResolver {
                     if (mCnt > bestAbMethods) {
                         bestAbMethods = mCnt;
                         bestActionBar = m.returnDesc;
+                        bestActionBarMeth = m.name;
                     }
                 }
             }
@@ -238,6 +398,7 @@ final class CoreMappingResolver {
                         if (mCnt >= 30 && mCnt > bestAbMethods) {
                             bestAbMethods = mCnt;
                             bestActionBar = m.returnDesc;
+                            bestActionBarMeth = m.name;
                         }
                     }
                 }
@@ -245,6 +406,11 @@ final class CoreMappingResolver {
             if (bestActionBar != null) {
                 actionBarDesc = bestActionBar;
                 ctx.addClass("org.telegram.ui.ActionBar.ActionBar", bestActionBar);
+                if (MappingContext.hasMethodNamed(scanner, baseFragmentDesc, "createActionBar")) {
+                    ctx.addMethod("BaseFragment", "createActionBar", "createActionBar");
+                } else if (bestActionBarMeth != null) {
+                    ctx.addMethod("BaseFragment", "createActionBar", bestActionBarMeth);
+                }
                 String abField = MappingContext.hasFieldNamed(scanner, baseFragmentDesc, "actionBar")
                         ? "actionBar"
                         : scanner.findSingleField(baseFragmentDesc, false, bestActionBar);
@@ -1650,13 +1816,6 @@ final class CoreMappingResolver {
         String androidUtilsDesc = findAndroidUtilities(scanner);
         if (androidUtilsDesc != null) {
             ctx.addClass(ClassNames.ANDROID_UTILITIES, androidUtilsDesc);
-            for (DexScanner.MethodInfo m : scanner.getMethods(androidUtilsDesc)) {
-                if (m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0
-                        && !scanner.getReadStaticFieldsInMethod(androidUtilsDesc, m.name, new String[0], androidUtilsDesc).isEmpty()) {
-                    ctx.addMethod("AndroidUtilities", "isTabletInternal", m.name);
-                    break;
-                }
-            }
         }
 
         String abMenuClickDesc = UiMappingResolver.findActionBarMenuOnItemClick(scanner, actionBarDesc);

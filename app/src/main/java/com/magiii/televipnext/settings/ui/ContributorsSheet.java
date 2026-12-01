@@ -21,7 +21,6 @@ import android.widget.TextView;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.settings.controller.SettingsController;
 
 import org.json.JSONObject;
 
@@ -44,8 +43,7 @@ final class ContributorsSheet {
             Typeface boldTf,
             Map<String, JSONObject> contributorMeta,
             List<JSONObject> specialThanks,
-            Dialog parentDialog,
-            SettingsController controller) {
+            Dialog parentDialog) {
         try {
             CreditsSheet.SheetScaffold scaffold = CreditsSheet.createSheetScaffold(
                     activity, p, mediumTf, Translator.get(Keys.CreditsContributors), 0.84f, 680);
@@ -68,14 +66,14 @@ final class ContributorsSheet {
                     activity, p, mediumTf, boldTf, bodyContainer,
                     ContributorsRepository.getCached(), contributorMeta, specialThanks,
                     ContributorsRepository.isLoading(), activeFilter,
-                    scaffold.dialog, parentDialog, controller);
+                    scaffold.dialog, parentDialog);
 
             listenerHolder[0] = (contributors, loading) -> {
                 if (scaffold.dialog.isShowing()) {
                     renderBody(
                             activity, p, mediumTf, boldTf, bodyContainer,
                             contributors, contributorMeta, specialThanks, loading, activeFilter,
-                            scaffold.dialog, parentDialog, controller);
+                            scaffold.dialog, parentDialog);
                 }
             };
             ContributorsRepository.addListener(listenerHolder[0]);
@@ -99,8 +97,7 @@ final class ContributorsSheet {
             boolean loading,
             int[] activeFilter,
             Dialog subDialog,
-            Dialog parentDialog,
-            SettingsController controller) {
+            Dialog parentDialog) {
         bodyContainer.removeAllViews();
 
         if (activeFilter[0] == 1 && specialThanks.isEmpty()) {
@@ -139,7 +136,7 @@ final class ContributorsSheet {
                     renderBody(
                             activity, p, mediumTf, boldTf, bodyContainer,
                             ghContributors, contributorMeta, specialThanks, loading, activeFilter,
-                            subDialog, parentDialog, controller);
+                            subDialog, parentDialog);
                 });
                 LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -194,7 +191,7 @@ final class ContributorsSheet {
                 ghCard.addView(buildContributionShareBar(activity, p, ghContributors, rtl));
                 ghCard.addView(CreditsSheet.createDivider(activity, p));
                 ghCard.addView(buildContributorsBentoGrid(
-                        activity, p, mediumTf, boldTf, ghContributors, contributorMeta, subDialog, parentDialog, controller));
+                        activity, p, mediumTf, boldTf, ghContributors, contributorMeta, subDialog, parentDialog));
             } else {
                 ghCard.addView(headerRow);
                 if (loading) {
@@ -220,7 +217,7 @@ final class ContributorsSheet {
                         fallback.put("url", ContributorsRepository.CONTRIBUTORS_WEB_URL);
                     } catch (Throwable ignored) {}
                     ghCard.addView(CreditsSheet.buildItemRow(
-                            activity, p, mediumTf, boldTf, fallback, subDialog, parentDialog, controller));
+                            activity, p, mediumTf, boldTf, fallback, subDialog, parentDialog));
                 }
             }
 
@@ -242,7 +239,7 @@ final class ContributorsSheet {
             for (JSONObject item : specialThanks) {
                 specialCard.addView(CreditsSheet.createDivider(activity, p));
                 specialCard.addView(CreditsSheet.buildItemRow(
-                        activity, p, mediumTf, boldTf, item, subDialog, parentDialog, controller, false));
+                        activity, p, mediumTf, boldTf, item, subDialog, parentDialog, false));
             }
             LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -312,8 +309,7 @@ final class ContributorsSheet {
             List<ContributorsRepository.Contributor> contributors,
             Map<String, JSONObject> contributorMeta,
             Dialog dialog,
-            Dialog parentDialog,
-            SettingsController controller) {
+            Dialog parentDialog) {
         final boolean rtl = Translator.isRtl();
         int totalCommits = 0;
         for (ContributorsRepository.Contributor c : contributors) {
@@ -332,11 +328,11 @@ final class ContributorsSheet {
             row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
             View firstTile = buildBentoContributorCard(
-                    activity, p, mediumTf, boldTf, contributors.get(i), contributorMeta, i, totalCommits, dialog, parentDialog, controller);
+                    activity, p, mediumTf, boldTf, contributors.get(i), contributorMeta, i, totalCommits, dialog, parentDialog);
             View secondTile;
             if (i + 1 < contributors.size()) {
                 secondTile = buildBentoContributorCard(
-                        activity, p, mediumTf, boldTf, contributors.get(i + 1), contributorMeta, i + 1, totalCommits, dialog, parentDialog, controller);
+                        activity, p, mediumTf, boldTf, contributors.get(i + 1), contributorMeta, i + 1, totalCommits, dialog, parentDialog);
             } else {
                 secondTile = new View(activity);
                 secondTile.setVisibility(View.INVISIBLE);
@@ -374,8 +370,7 @@ final class ContributorsSheet {
             int index,
             int totalCommits,
             Dialog dialog,
-            Dialog parentDialog,
-            SettingsController controller) {
+            Dialog parentDialog) {
         final boolean rtl = Translator.isRtl();
         int avatarColor = CreditsSheet.resolveAutoAvatarColor(contributor.login, p.accentBlue);
         int rank = index + 1;
@@ -525,7 +520,7 @@ final class ContributorsSheet {
         botLp.topMargin = CreditsSheet.dp(activity, 6);
         tile.addView(bottomRow, botLp);
 
-        tile.setOnClickListener(v -> CreditsSheet.openUrl(activity, contributor.url, dialog, parentDialog, controller));
+        tile.setOnClickListener(v -> CreditsSheet.openUrl(activity, contributor.url, dialog, parentDialog));
         return tile;
     }
 

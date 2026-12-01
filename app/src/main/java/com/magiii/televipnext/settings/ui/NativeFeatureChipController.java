@@ -38,8 +38,6 @@ final class NativeFeatureChipController {
         void showToast(String text, long durationMs);
 
         void hideToastImmediate();
-
-        void hideSettingsOverlay();
     }
 
     private final Context context;
@@ -273,7 +271,6 @@ final class NativeFeatureChipController {
         }
         host.hideToastImmediate();
         Activity act = Utils.getCurrentActivity();
-        host.hideSettingsOverlay();
         NativeFeatureNavigator.navigate(act, target, clientName);
     }
 
