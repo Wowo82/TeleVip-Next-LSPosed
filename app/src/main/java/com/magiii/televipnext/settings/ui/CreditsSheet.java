@@ -1383,20 +1383,14 @@ public final class CreditsSheet {
 
     private static String resolveClientVersion(Activity activity) {
         String pkg = !TextUtils.isEmpty(Utils.pkgName) ? Utils.pkgName : activity.getPackageName();
-        String ver = resolveInstalledVersion(activity, pkg, true);
-        return ver.isEmpty() ? "" : ("v" + ver);
-    }
-
-    static String resolveInstalledVersion(Context ctx, String pkg, boolean includeVersionCode) {
-        if (ctx == null || TextUtils.isEmpty(pkg)) return "";
+        if (TextUtils.isEmpty(pkg)) return "";
         try {
-            PackageInfo pi = ctx.getPackageManager().getPackageInfo(pkg, 0);
+            PackageInfo pi = activity.getPackageManager().getPackageInfo(pkg, 0);
             if (pi == null || pi.versionName == null) return "";
             String vn = ClientManager.normalizeVersion(pi.versionName);
             if (vn.isEmpty()) return "";
-            if (!includeVersionCode) return vn;
             long code = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? pi.getLongVersionCode() : pi.versionCode;
-            return code > 0 ? (vn + " (" + code + ")") : vn;
+            return code > 0 ? ("v" + vn + " (" + code + ")") : ("v" + vn);
         } catch (Throwable ignored) {
             return "";
         }

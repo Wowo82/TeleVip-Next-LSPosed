@@ -298,9 +298,4 @@ public class Keys {
     public static final String SupportedClientsThirdParty = "SupportedClientsThirdParty";
     public static final String SupportedClientsAuto = "SupportedClientsAuto";
     public static final String SupportedClientsUpTo = "SupportedClientsUpTo";
-    public static final String SupportedClientsFilterAll = "SupportedClientsFilterAll";
-    public static final String SupportedClientsFilterOfficial = "SupportedClientsFilterOfficial";
-    public static final String SupportedClientsFilterThirdParty = "SupportedClientsFilterThirdParty";
-    public static final String SupportedClientsFilterInstalled = "SupportedClientsFilterInstalled";
-    public static final String SupportedClientsEmptyInstalled = "SupportedClientsEmptyInstalled";
 }
