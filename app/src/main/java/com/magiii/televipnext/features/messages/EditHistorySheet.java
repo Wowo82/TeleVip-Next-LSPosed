@@ -1,14 +1,12 @@
 package com.magiii.televipnext.features.messages;
 
 import android.app.Activity;
-import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
-import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
@@ -30,17 +28,13 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
-import android.view.Window;
-import android.view.animation.DecelerateInterpolator;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.settings.ui.GlassBottomSheet;
 import com.magiii.televipnext.settings.ui.GlassDesign;
 import com.magiii.televipnext.virtuals.ActionBar.Theme;
 
@@ -93,7 +87,6 @@ final class EditHistorySheet {
         final int delText;
         final int addBg;
         final int addText;
-        final int handle;
 
         DiffColors(boolean light) {
             if (light) {
@@ -103,7 +96,6 @@ final class EditHistorySheet {
                 delText = Color.parseColor("#94A3B8");
                 addBg = Color.argb(36, 33, 133, 213);
                 addText = Color.parseColor("#1469B0");
-                handle = Color.argb(42, 15, 23, 42);
             } else {
                 copyBg = Color.argb(36, 75, 163, 227);
                 copyText = Color.parseColor("#6BB8F0");
@@ -111,7 +103,6 @@ final class EditHistorySheet {
                 delText = Color.parseColor("#7E8B9B");
                 addBg = Color.argb(56, 75, 163, 227);
                 addText = Color.parseColor("#7CC4F8");
-                handle = Color.argb(56, 255, 255, 255);
             }
         }
     }
@@ -122,147 +113,17 @@ final class EditHistorySheet {
         if (activity == null || chronologicalEntries == null || chronologicalEntries.isEmpty()) return;
 
         final boolean light = Theme.isLight();
-        final int[] tabState = new int[]{0}; // 0 = History, 1 = Changes
-        final boolean[] showUnchangedDiff = new boolean[]{true};
-        final Handler mainHandler = new Handler(Looper.getMainLooper());
-        final Runnable[] hideToastHolder = new Runnable[1];
-
-        final Dialog dialog = new Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        final FrameLayout scrim = new FrameLayout(activity);
-        scrim.setLayoutDirection(Translator.isRtl() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        scrim.setLayoutParams(new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        scrim.setOnClickListener(v -> dialog.dismiss());
-
-        final int screenH = activity.getResources().getDisplayMetrics().heightPixels;
-        final int maxSheetH = Math.min((int) (screenH * 0.84f), dp(activity, 700));
-        final float topRadius = dp(activity, 28);
-
-        final LinearLayout sheet = new LinearLayout(activity) {
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                int mode = MeasureSpec.getMode(heightMeasureSpec);
-                int size = MeasureSpec.getSize(heightMeasureSpec);
-                int capped = (mode == MeasureSpec.UNSPECIFIED) ? maxSheetH : Math.min(size, maxSheetH);
-                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(capped, MeasureSpec.AT_MOST));
-            }
-        };
-        sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setClickable(true);
-        sheet.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + Math.round(topRadius), topRadius);
-            }
-        });
-        sheet.setClipToOutline(true);
-        scrim.addView(sheet, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
-
-        // Floating pill toast overlay
-        final TextView toastView = new TextView(activity);
-        toastView.setTextColor(Color.WHITE);
-        toastView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        toastView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        toastView.setPadding(dp(activity, 16), dp(activity, 9), dp(activity, 16), dp(activity, 9));
-        GradientDrawable toastBg = new GradientDrawable();
-        toastBg.setColor(Color.argb(235, 20, 27, 38));
-        toastBg.setCornerRadius(dp(activity, 20));
-        toastView.setBackground(toastBg);
-        toastView.setElevation(dp(activity, 6));
-        toastView.setAlpha(0f);
-        toastView.setVisibility(View.GONE);
-        FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        toastLp.bottomMargin = getNavBarHeight(activity) + dp(activity, 20);
-        scrim.addView(toastView, toastLp);
-
-        buildSheetContents(
-                activity, dialog, sheet, title, msgId, chronologicalEntries,
-                light, tabState, showUnchangedDiff, mainHandler, toastView,
-                hideToastHolder);
-
-        dialog.setContentView(scrim);
-        GlassDesign.configureEdgeToEdgeSheetDialog(dialog, light);
-
-        sheet.setTranslationY(dp(activity, 44));
-        sheet.setAlpha(0f);
-        dialog.show();
-        GlassDesign.applySheetSystemBarAppearance(dialog, light);
-        sheet.animate()
-                .translationY(0f)
-                .alpha(1f)
-                .setDuration(220)
-                .setInterpolator(new DecelerateInterpolator(2.2f))
-                .start();
-    }
-
-    private static void buildSheetContents(
-            final Activity activity,
-            final Dialog dialog,
-            final LinearLayout sheet,
-            final String title,
-            final int msgId,
-            final List<VersionEntry> chronologicalEntries,
-            final boolean light,
-            final int[] tabState,
-            final boolean[] showUnchangedDiff,
-            final Handler mainHandler,
-            final TextView toastView,
-            final Runnable[] hideToastHolder) {
-
         final GlassDesign.Palette p = GlassDesign.Palette.of(light);
         final DiffColors dc = new DiffColors(light);
         final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
         final Typeface boldTf = Typeface.DEFAULT_BOLD;
 
-        sheet.setBackground(GlassDesign.createAuroraBackground(p));
+        final int[] tabState = new int[]{0}; // 0 = History, 1 = Changes
+        final boolean[] showUnchangedDiff = new boolean[]{true};
+        final Handler mainHandler = new Handler(Looper.getMainLooper());
+        final Runnable[] hideToastHolder = new Runnable[1];
 
-        // 1. Grab handle
-        View handle = new View(activity);
-        GradientDrawable handleBg = new GradientDrawable();
-        handleBg.setColor(dc.handle);
-        handleBg.setCornerRadius(dp(activity, 2));
-        handle.setBackground(handleBg);
-        LinearLayout.LayoutParams handleLp = new LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 4));
-        handleLp.gravity = Gravity.CENTER_HORIZONTAL;
-        handleLp.topMargin = dp(activity, 10);
-        handleLp.bottomMargin = dp(activity, 10);
-        sheet.addView(handle, handleLp);
-
-        // 2. Frosted Top Bar: [36dp Spacer]  [Title + Subtitle]  [Close Glass Circle]
-        LinearLayout topBar = new LinearLayout(activity);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams topBarLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        topBarLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, 12));
-        sheet.addView(topBar, topBarLp);
-
-        topBar.addView(new View(activity), new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32)));
-
-        LinearLayout titleCol = new LinearLayout(activity);
-        titleCol.setOrientation(LinearLayout.VERTICAL);
-        titleCol.setGravity(Gravity.CENTER_HORIZONTAL);
-        LinearLayout.LayoutParams titleColLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        titleColLp.leftMargin = dp(activity, 8);
-        titleColLp.rightMargin = dp(activity, 8);
-        topBar.addView(titleCol, titleColLp);
-
-        TextView titleTv = new TextView(activity);
-        titleTv.setText(!TextUtils.isEmpty(title) ? title : Translator.get(Keys.EditsHistory));
-        titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f);
-        titleTv.setTypeface(mediumTf);
-        titleTv.setGravity(Gravity.CENTER);
-        titleTv.setSingleLine(true);
-        titleTv.setEllipsize(TextUtils.TruncateAt.END);
-        titleCol.addView(titleTv);
-
+        String headerTitle = !TextUtils.isEmpty(title) ? title : Translator.get(Keys.EditsHistory);
         int total = chronologicalEntries.size();
         String subStr;
         if (msgId > 0) {
@@ -272,19 +133,19 @@ final class EditHistorySheet {
             String fmtKey = total == 1 ? Keys.VersionsCountOne : Keys.VersionsCountMany;
             subStr = String.format(Translator.get(fmtKey), total);
         }
-        TextView subTv = new TextView(activity);
-        subTv.setText(subStr);
-        subTv.setTextColor(p.textMuted);
-        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        subTv.setTypeface(mediumTf);
-        subTv.setGravity(Gravity.CENTER);
-        subTv.setSingleLine(true);
-        titleCol.addView(subTv);
 
-        ImageView closeBtn = GlassDesign.createCloseCircleButton(activity, p, dialog::dismiss);
-        topBar.addView(closeBtn, new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32)));
+        GlassBottomSheet bottomSheet = GlassBottomSheet.create(
+                activity, p, mediumTf, headerTitle, subStr, 0.84f, 700);
+        bottomSheet.dialog.setOnDismissListener(d -> {
+            if (hideToastHolder[0] != null) {
+                mainHandler.removeCallbacks(hideToastHolder[0]);
+                hideToastHolder[0] = null;
+            }
+        });
 
-        // 3. Segmented Pill Tabs ("History" | "Changes")
+        final TextView toastView = bottomSheet.attachToastOverlay();
+
+        // Segmented Pill Tabs ("History" | "Changes") pinned above ScrollView
         GlassDesign.SegmentedTabBar tabBar = null;
         if (total >= 2) {
             tabBar = new GlassDesign.SegmentedTabBar(
@@ -297,23 +158,10 @@ final class EditHistorySheet {
             LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 40));
             tabLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, 12));
-            sheet.addView(tabBar, tabLp);
+            bottomSheet.addPinnedHeader(tabBar, tabLp);
         }
 
-        // 4. Scrollable Cards Stack
-        ScrollView scrollView = new ScrollView(activity);
-        scrollView.setVerticalScrollBarEnabled(false);
-        scrollView.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
-        scrollView.setClipToPadding(false);
-        int navH = getNavBarHeight(activity);
-        scrollView.setPadding(dp(activity, 14), 0, dp(activity, 14), navH + dp(activity, 18));
-        sheet.addView(scrollView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        final LinearLayout cardsStack = new LinearLayout(activity);
-        cardsStack.setOrientation(LinearLayout.VERTICAL);
-        scrollView.addView(cardsStack, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final LinearLayout cardsStack = bottomSheet.content;
 
         final Runnable renderCards = new Runnable() {
             @Override
@@ -332,6 +180,8 @@ final class EditHistorySheet {
                 renderCards.run();
             });
         }
+
+        bottomSheet.present(light);
     }
 
     private static void renderCardsStack(
@@ -450,7 +300,7 @@ final class EditHistorySheet {
         final String copyLabel = Translator.get(Keys.CopyAction);
         View ccCopy = buildCopyPillButton(activity, dc, p.ripple, copyLabel, copyGlyph(dc.copyText), v -> {
             copyToClipboard(activity, currentEntry.text);
-            showFloatingToast(mainHandler, toastView, hideToastHolder,
+            GlassBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                     Translator.get(Keys.CopiedCurrent));
         });
         ccHeader.addView(ccCopy);
@@ -537,7 +387,7 @@ final class EditHistorySheet {
                     all.append("]\n").append(e.text);
                 }
                 copyToClipboard(activity, all.toString());
-                showFloatingToast(mainHandler, toastView, hideToastHolder,
+                GlassBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                         String.format(Translator.get(Keys.CopiedAllVersions), total));
             });
             pcHeader.addView(copyAllBtn);
@@ -589,7 +439,7 @@ final class EditHistorySheet {
 
                 View rowCopy = buildCopyPillButton(activity, dc, p.ripple, copyLabel, copyGlyph(dc.copyText), v -> {
                     copyToClipboard(activity, entry.text);
-                    showFloatingToast(mainHandler, toastView, hideToastHolder,
+                    GlassBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                             String.format(Translator.get(Keys.CopiedItem), rowLabel));
                 });
                 metaRow.addView(rowCopy);
@@ -673,32 +523,6 @@ final class EditHistorySheet {
                 cm.setPrimaryClip(ClipData.newPlainText("Edit History", text));
             }
         } catch (Throwable ignored) {}
-    }
-
-    private static void showFloatingToast(
-            Handler handler, TextView toastView, Runnable[] hideHolder, String message) {
-        if (hideHolder[0] != null) {
-            handler.removeCallbacks(hideHolder[0]);
-        }
-        toastView.setText(message);
-        toastView.setVisibility(View.VISIBLE);
-        toastView.animate().cancel();
-        toastView.setTranslationY(dp(toastView.getContext(), 12));
-        toastView.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(180)
-                .setInterpolator(new DecelerateInterpolator(1.6f))
-                .start();
-
-        Runnable hide = () -> toastView.animate()
-                .alpha(0f)
-                .translationY(dp(toastView.getContext(), 12))
-                .setDuration(180)
-                .withEndAction(() -> toastView.setVisibility(View.GONE))
-                .start();
-        hideHolder[0] = hide;
-        handler.postDelayed(hide, 1800);
     }
 
     /**
@@ -1039,16 +863,6 @@ final class EditHistorySheet {
         @Override public void setAlpha(int alpha) {}
         @Override public void setColorFilter(ColorFilter colorFilter) {}
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
-    }
-
-    private static int getNavBarHeight(Context ctx) {
-        try {
-            int resId = ctx.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
-            if (resId > 0) {
-                return ctx.getResources().getDimensionPixelSize(resId);
-            }
-        } catch (Throwable ignored) {}
-        return 0;
     }
 
     private static int dp(Context ctx, float dp) {

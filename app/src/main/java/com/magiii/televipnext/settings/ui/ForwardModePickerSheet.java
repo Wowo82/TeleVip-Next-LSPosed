@@ -58,15 +58,19 @@ public final class ForwardModePickerSheet {
                 title = title + " (" + messageCount + ")";
             }
 
-            CreditsSheet.SheetScaffold scaffold = CreditsSheet.createSheetScaffold(
+            GlassBottomSheet sheet = GlassBottomSheet.create(
                     activity, p, mediumTf, title, 0.56f, 520);
 
             AtomicBoolean handled = new AtomicBoolean(false);
-            if (scaffold.dialog != null && (onDismiss != null || onCancel != null)) {
-                scaffold.dialog.setOnDismissListener(d -> {
-                    if (onDismiss != null) {
-                        onDismiss.run();
-                    }
+            AtomicBoolean dismissNotified = new AtomicBoolean(false);
+            Runnable notifyDismissOnce = () -> {
+                if (dismissNotified.compareAndSet(false, true) && onDismiss != null) {
+                    onDismiss.run();
+                }
+            };
+            if (onDismiss != null || onCancel != null) {
+                sheet.dialog.setOnDismissListener(d -> {
+                    notifyDismissOnce.run();
                     if (!handled.get() && onCancel != null) {
                         onCancel.run();
                     }
@@ -86,7 +90,7 @@ public final class ForwardModePickerSheet {
                         Translator.get(Keys.CopyAttrPickerNativeDesc),
                         false,
                         Color.rgb(52, 199, 89),
-                        makeChoiceAction(handled, scaffold, callback, CHOICE_NATIVE));
+                        makeChoiceAction(handled, notifyDismissOnce, sheet, callback, CHOICE_NATIVE));
                 hasRows = true;
             }
 
@@ -98,7 +102,7 @@ public final class ForwardModePickerSheet {
                     Translator.get(Keys.CopyAttrPickerMessageOnlyDesc),
                     false,
                     Color.rgb(175, 82, 222),
-                    makeChoiceAction(handled, scaffold, callback, CHOICE_HIDE_SENDER));
+                    makeChoiceAction(handled, notifyDismissOnce, sheet, callback, CHOICE_HIDE_SENDER));
 
             card.addView(CreditsSheet.createDivider(activity, p));
             addChoiceRow(activity, p, mediumTf, rtl, card,
@@ -106,11 +110,11 @@ public final class ForwardModePickerSheet {
                     Translator.get(Keys.CopyAttrPickerWithInfoDesc),
                     true,
                     Color.rgb(42, 133, 255),
-                    makeChoiceAction(handled, scaffold, callback, CHOICE_SOURCE));
+                    makeChoiceAction(handled, notifyDismissOnce, sheet, callback, CHOICE_SOURCE));
 
-            scaffold.content.addView(card, new LinearLayout.LayoutParams(
+            sheet.content.addView(card, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            scaffold.present(activity, p.light);
+            sheet.present(p.light);
             return true;
         } catch (Throwable t) {
             Logger.e(t);
@@ -120,21 +124,24 @@ public final class ForwardModePickerSheet {
 
     private static Runnable makeChoiceAction(
             AtomicBoolean handled,
-            CreditsSheet.SheetScaffold scaffold,
+            Runnable notifyDismissOnce,
+            GlassBottomSheet sheet,
             Callback callback,
             int choice) {
         return () -> {
             if (handled.compareAndSet(false, true)) {
-                safeDismiss(scaffold);
+                // Clear pending picker batch synchronously before starting animated dismiss + dispatch.
+                notifyDismissOnce.run();
+                safeDismiss(sheet);
                 callback.onSelected(choice);
             }
         };
     }
 
-    private static void safeDismiss(CreditsSheet.SheetScaffold scaffold) {
+    private static void safeDismiss(GlassBottomSheet sheet) {
         try {
-            if (scaffold.dialog != null && scaffold.dialog.isShowing()) {
-                scaffold.dialog.dismiss();
+            if (sheet != null && sheet.dialog.isShowing()) {
+                sheet.dismiss();
             }
         } catch (Throwable ignored) {}
     }

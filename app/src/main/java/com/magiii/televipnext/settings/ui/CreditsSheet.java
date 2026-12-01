@@ -8,7 +8,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.graphics.Color;
-import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -20,13 +19,9 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
-import android.view.Window;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.magiii.televipnext.BuildConfig;
@@ -71,125 +66,6 @@ public final class CreditsSheet {
 
     private CreditsSheet() {}
 
-    static final class SheetScaffold {
-        final Dialog dialog;
-        final FrameLayout scrim;
-        final LinearLayout sheet;
-        final LinearLayout content;
-
-        SheetScaffold(Dialog dialog, FrameLayout scrim, LinearLayout sheet, LinearLayout content) {
-            this.dialog = dialog;
-            this.scrim = scrim;
-            this.sheet = sheet;
-            this.content = content;
-        }
-
-        void present(Activity activity, boolean light) {
-            dialog.setContentView(scrim);
-            GlassDesign.configureEdgeToEdgeSheetDialog(dialog, light);
-            sheet.setTranslationY(dp(activity, 44));
-            sheet.setAlpha(0f);
-            dialog.show();
-            GlassDesign.applySheetSystemBarAppearance(dialog, light);
-            sheet.animate()
-                    .translationY(0f)
-                    .alpha(1f)
-                    .setDuration(220)
-                    .setInterpolator(new DecelerateInterpolator(2.2f))
-                    .start();
-        }
-    }
-
-    static SheetScaffold createSheetScaffold(
-            Activity activity,
-            GlassDesign.Palette p,
-            Typeface mediumTf,
-            String title,
-            float maxHeightRatio,
-            int maxHeightDp) {
-        Dialog dialog = new Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        FrameLayout scrim = new FrameLayout(activity);
-        scrim.setLayoutDirection(Translator.isRtl() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        scrim.setLayoutParams(new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        scrim.setOnClickListener(v -> dialog.dismiss());
-
-        int screenH = activity.getResources().getDisplayMetrics().heightPixels;
-        int maxSheetH = Math.min((int) (screenH * maxHeightRatio), dp(activity, maxHeightDp));
-        float topRadius = dp(activity, 28);
-
-        LinearLayout sheet = new LinearLayout(activity) {
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                int mode = MeasureSpec.getMode(heightMeasureSpec);
-                int size = MeasureSpec.getSize(heightMeasureSpec);
-                int capped = (mode == MeasureSpec.UNSPECIFIED) ? maxSheetH : Math.min(size, maxSheetH);
-                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(capped, MeasureSpec.AT_MOST));
-            }
-        };
-        sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setClickable(true);
-        sheet.setBackground(GlassDesign.createAuroraBackground(p));
-        sheet.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + Math.round(topRadius), topRadius);
-            }
-        });
-        sheet.setClipToOutline(true);
-        scrim.addView(sheet, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
-
-        View handle = new View(activity);
-        GradientDrawable handleBg = new GradientDrawable();
-        handleBg.setColor(p.light ? Color.argb(42, 15, 23, 42) : Color.argb(56, 255, 255, 255));
-        handleBg.setCornerRadius(dp(activity, 2));
-        handle.setBackground(handleBg);
-        LinearLayout.LayoutParams handleLp = new LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 4));
-        handleLp.gravity = Gravity.CENTER_HORIZONTAL;
-        handleLp.topMargin = dp(activity, 10);
-        handleLp.bottomMargin = dp(activity, 10);
-        sheet.addView(handle, handleLp);
-
-        LinearLayout topBar = new LinearLayout(activity);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams topBarLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        topBarLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, 10));
-        sheet.addView(topBar, topBarLp);
-
-        topBar.addView(new View(activity), new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32)));
-
-        TextView titleTv = new TextView(activity);
-        titleTv.setText(title);
-        titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
-        titleTv.setTypeface(mediumTf);
-        titleTv.setGravity(Gravity.CENTER);
-        titleTv.setSingleLine(true);
-        topBar.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        ImageView closeBtn = GlassDesign.createCloseCircleButton(activity, p, dialog::dismiss);
-        topBar.addView(closeBtn, new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32)));
-
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
-        sheet.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(activity, 14), dp(activity, 2), dp(activity, 14), getNavBarHeight(activity) + dp(activity, 22));
-        scroll.addView(content, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        return new SheetScaffold(dialog, scrim, sheet, content);
-    }
-
     public static void show(Context ctx) {
         show(ctx, null);
     }
@@ -208,9 +84,9 @@ public final class CreditsSheet {
             UpdateManager.Listener[] updateListenerHolder = new UpdateManager.Listener[1];
             ContributorsRepository.Listener[] contribListenerHolder = new ContributorsRepository.Listener[1];
 
-            SheetScaffold scaffold = createSheetScaffold(
+            GlassBottomSheet sheet = GlassBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.CreditsTitle), 0.86f, 720);
-            Dialog dialog = scaffold.dialog;
+            Dialog dialog = sheet.dialog;
             dialog.setOnDismissListener(d -> {
                 if (updateListenerHolder[0] != null) {
                     UpdateManager.removeListener(updateListenerHolder[0]);
@@ -227,9 +103,9 @@ public final class CreditsSheet {
             });
 
             // Floating toast overlay
-            TextView toastView = attachToastOverlay(activity, scaffold.scrim);
+            TextView toastView = sheet.attachToastOverlay();
 
-            LinearLayout content = scaffold.content;
+            LinearLayout content = sheet.content;
             JSONObject json = loadCreditsData();
             String appName = json.optString("name", "TeleVip Next");
             String tagline = resolveLocalized(json, "taglineKey", "tagline", Translator.get(Keys.CreditsTagline));
@@ -252,7 +128,7 @@ public final class CreditsSheet {
             content.addView(experimentalCard, expLp);
 
             // 3d. Language Card
-            View languageCard = buildLanguageCard(activity, p, mediumTf, dialog, onSettingsChanged);
+            View languageCard = buildLanguageCard(activity, p, mediumTf, sheet, onSettingsChanged);
             LinearLayout.LayoutParams langLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             langLp.topMargin = dp(activity, 12);
@@ -301,7 +177,7 @@ public final class CreditsSheet {
             ContributorsRepository.addListener(contribListenerHolder[0]);
             ContributorsRepository.refreshIfNeeded();
 
-            scaffold.present(activity, light);
+            sheet.present(light);
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -434,7 +310,7 @@ public final class CreditsSheet {
             if (cm != null) {
                 cm.setPrimaryClip(ClipData.newPlainText("TeleVip Info", copyText));
             }
-            showToast(toastView, mainHandler, hideToastHolder, Translator.get(Keys.CreditsCopiedInfo));
+            GlassBottomSheet.showToast(toastView, mainHandler, hideToastHolder, Translator.get(Keys.CreditsCopiedInfo));
         });
 
         return hero;
@@ -531,7 +407,7 @@ public final class CreditsSheet {
             Activity activity,
             GlassDesign.Palette p,
             Typeface mediumTf,
-            Dialog dialog,
+            GlassBottomSheet creditsSheet,
             Runnable onSettingsChanged) {
         return buildEntryNavigationCard(
                 activity, p, mediumTf,
@@ -539,7 +415,7 @@ public final class CreditsSheet {
                 Translator.get(Keys.Language),
                 Translator.get(Keys.Language + "Desc"),
                 Translator.getLanguageDisplayName(Translator.getSelectedLanguage()),
-                v -> showLanguagePicker(activity, dialog, onSettingsChanged));
+                v -> showLanguagePicker(activity, creditsSheet, onSettingsChanged));
     }
 
     private static View buildSupportedClientsCard(
@@ -780,7 +656,7 @@ public final class CreditsSheet {
 
     private static void showLanguagePicker(
             Activity activity,
-            Dialog creditsDialog,
+            GlassBottomSheet creditsSheet,
             Runnable onLanguageChanged) {
         final String[] codes = Translator.SUPPORTED_LANGS;
         final String[] labels = new String[codes.length];
@@ -799,7 +675,7 @@ public final class CreditsSheet {
             if (onLanguageChanged != null) {
                 onLanguageChanged.run();
             }
-            creditsDialog.dismiss();
+            creditsSheet.dismissImmediate();
             show(activity, onLanguageChanged);
         });
     }
@@ -1421,42 +1297,6 @@ public final class CreditsSheet {
             }
         }
         return "T";
-    }
-
-    static TextView attachToastOverlay(Activity activity, FrameLayout scrim) {
-        TextView toastView = new TextView(activity);
-        toastView.setTextColor(Color.WHITE);
-        toastView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        toastView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        toastView.setPadding(dp(activity, 16), dp(activity, 9), dp(activity, 16), dp(activity, 9));
-        GradientDrawable toastBg = new GradientDrawable();
-        toastBg.setColor(Color.argb(235, 20, 27, 38));
-        toastBg.setCornerRadius(dp(activity, 20));
-        toastView.setBackground(toastBg);
-        toastView.setElevation(dp(activity, 6));
-        toastView.setAlpha(0f);
-        toastView.setVisibility(View.GONE);
-        FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        toastLp.bottomMargin = getNavBarHeight(activity) + dp(activity, 20);
-        scrim.addView(toastView, toastLp);
-        return toastView;
-    }
-
-    static void showToast(TextView tv, Handler handler, Runnable[] hideHolder, String text) {
-        if (hideHolder[0] != null) handler.removeCallbacks(hideHolder[0]);
-        tv.setText(text);
-        tv.setVisibility(View.VISIBLE);
-        tv.animate().cancel();
-        tv.animate().alpha(1f).setDuration(150).start();
-        hideHolder[0] = () -> tv.animate().alpha(0f).setDuration(220).withEndAction(() -> tv.setVisibility(View.GONE)).start();
-        handler.postDelayed(hideHolder[0], 1800);
-    }
-
-    private static int getNavBarHeight(Context ctx) {
-        int id = ctx.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
-        return id > 0 ? ctx.getResources().getDimensionPixelSize(id) : 0;
     }
 
     static int dp(Context ctx, float v) {

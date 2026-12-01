@@ -69,10 +69,10 @@ final class CopyAttributionSheet {
         try {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
-            CreditsSheet.SheetScaffold scaffold = CreditsSheet.createSheetScaffold(
+            GlassBottomSheet sheet = GlassBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.SayWhereCopyCameFrom), 0.88f, 740);
 
-            LinearLayout content = scaffold.content;
+            LinearLayout content = sheet.content;
 
             // 1. Live Preview Card
             TextView previewText = new TextView(activity);
@@ -264,7 +264,7 @@ final class CopyAttributionSheet {
             content.addView(styleCard, styleLp);
 
             refreshAll.run();
-            scaffold.present(activity, p.light);
+            sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }

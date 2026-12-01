@@ -37,19 +37,19 @@ final class SupportedClientsSheet {
     static void show(Activity activity, GlassDesign.Palette p, Typeface mediumTf, Typeface boldTf) {
         if (activity == null) return;
         try {
-            CreditsSheet.SheetScaffold scaffold = CreditsSheet.createSheetScaffold(
+            GlassBottomSheet sheet = GlassBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.SupportedClientsTitle), 0.86f, 700);
 
             Handler mainHandler = new Handler(Looper.getMainLooper());
             Runnable[] hideToastHolder = new Runnable[1];
-            scaffold.dialog.setOnDismissListener(d -> {
+            sheet.dialog.setOnDismissListener(d -> {
                 if (hideToastHolder[0] != null) {
                     mainHandler.removeCallbacks(hideToastHolder[0]);
                     hideToastHolder[0] = null;
                 }
             });
 
-            TextView toastView = CreditsSheet.attachToastOverlay(activity, scaffold.scrim);
+            TextView toastView = sheet.attachToastOverlay();
 
             String currentPkg = !TextUtils.isEmpty(Utils.pkgName) ? Utils.pkgName : activity.getPackageName();
             List<ClientManager.Client> officialClients = ClientManager.getSupportedClients(true);
@@ -61,7 +61,7 @@ final class SupportedClientsSheet {
                     Translator.get(Keys.SupportedClientsOfficial),
                     Color.rgb(42, 133, 255),
                     officialClients, currentPkg, mainHandler, toastView, hideToastHolder);
-            scaffold.content.addView(officialCard, new LinearLayout.LayoutParams(
+            sheet.content.addView(officialCard, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             View thirdPartyCard = buildCategoryCard(
@@ -72,9 +72,9 @@ final class SupportedClientsSheet {
             LinearLayout.LayoutParams tpLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             tpLp.topMargin = CreditsSheet.dp(activity, 12);
-            scaffold.content.addView(thirdPartyCard, tpLp);
+            sheet.content.addView(thirdPartyCard, tpLp);
 
-            scaffold.present(activity, p.light);
+            sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -260,7 +260,7 @@ final class SupportedClientsSheet {
             if (cm != null) {
                 cm.setPrimaryClip(ClipData.newPlainText("Client Package", pkg));
             }
-            CreditsSheet.showToast(toastView, mainHandler, hideToastHolder,
+            GlassBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                     String.format(Translator.get(Keys.CopiedItem), pkg));
         });
         return row;

@@ -59,9 +59,9 @@ final class MediaFileSizeSheet {
         try {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
-            CreditsSheet.SheetScaffold scaffold = CreditsSheet.createSheetScaffold(
+            GlassBottomSheet sheet = GlassBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.ShowMediaFileSize), 0.88f, 640);
-            LinearLayout content = scaffold.content;
+            LinearLayout content = sheet.content;
 
             // 1. Live Preview Card
             LinearLayout previewCard = new LinearLayout(activity);
@@ -184,7 +184,7 @@ final class MediaFileSizeSheet {
             content.addView(typesCard, typesLp);
 
             refreshAll.run();
-            scaffold.present(activity, p.light);
+            sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }

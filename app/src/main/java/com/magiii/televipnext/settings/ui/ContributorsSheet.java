@@ -45,11 +45,11 @@ final class ContributorsSheet {
             List<JSONObject> specialThanks,
             Dialog parentDialog) {
         try {
-            CreditsSheet.SheetScaffold scaffold = CreditsSheet.createSheetScaffold(
+            GlassBottomSheet sheet = GlassBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.CreditsContributors), 0.84f, 680);
 
             ContributorsRepository.Listener[] listenerHolder = new ContributorsRepository.Listener[1];
-            scaffold.dialog.setOnDismissListener(d -> {
+            sheet.dialog.setOnDismissListener(d -> {
                 if (listenerHolder[0] != null) {
                     ContributorsRepository.removeListener(listenerHolder[0]);
                     listenerHolder[0] = null;
@@ -58,7 +58,7 @@ final class ContributorsSheet {
 
             final LinearLayout bodyContainer = new LinearLayout(activity);
             bodyContainer.setOrientation(LinearLayout.VERTICAL);
-            scaffold.content.addView(bodyContainer, new LinearLayout.LayoutParams(
+            sheet.content.addView(bodyContainer, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             final int[] activeFilter = {-1};
@@ -66,20 +66,20 @@ final class ContributorsSheet {
                     activity, p, mediumTf, boldTf, bodyContainer,
                     ContributorsRepository.getCached(), contributorMeta, specialThanks,
                     ContributorsRepository.isLoading(), activeFilter,
-                    scaffold.dialog, parentDialog);
+                    sheet.dialog, parentDialog);
 
             listenerHolder[0] = (contributors, loading) -> {
-                if (scaffold.dialog.isShowing()) {
+                if (sheet.dialog.isShowing()) {
                     renderBody(
                             activity, p, mediumTf, boldTf, bodyContainer,
                             contributors, contributorMeta, specialThanks, loading, activeFilter,
-                            scaffold.dialog, parentDialog);
+                            sheet.dialog, parentDialog);
                 }
             };
             ContributorsRepository.addListener(listenerHolder[0]);
             ContributorsRepository.refreshIfNeeded();
 
-            scaffold.present(activity, p.light);
+            sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
