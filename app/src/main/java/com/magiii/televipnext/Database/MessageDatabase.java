@@ -22,7 +22,10 @@ public class MessageDatabase extends SQLiteOpenHelper {
     private final String COLUMN_MSG_COUNT = "msg_count";
 
     public MessageDatabase(Context context) {
-        super(context, getDataBasePath(), null, 1);
+        super(context, getDataBasePath(), null, 2);
+        try {
+            setWriteAheadLoggingEnabled(true);
+        } catch (Throwable ignored) {}
     }
 
     public static String getDataBasePath() {
@@ -39,30 +42,38 @@ public class MessageDatabase extends SQLiteOpenHelper {
                 COLUMN_MESSAGE_DATE + " LONG " +
                 ");";
         db.execSQL(TABLE_CREATE);
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_messages_id_msg_id ON " + TABLE_MESSAGES
+                + " (" + COLUMN_ID + ", " + COLUMN_MSG_ID + ");");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_MESSAGES);
-        onCreate(db);
+        if (oldVersion < 2) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_messages_id_msg_id ON " + TABLE_MESSAGES
+                    + " (" + COLUMN_ID + ", " + COLUMN_MSG_ID + ");");
+        }
     }
 
     public void addMessage(long id, int msgID, String message) {
         try {
             MessageStorage.getStorage().post(() -> {
-                SQLiteDatabase database = getWritableDatabase();
-                if (!searchMessage(id, msgID, message)) {
-                    ContentValues values = new ContentValues();
-                    values.put(COLUMN_ID, id);
-                    values.put(COLUMN_MSG_ID, msgID);
-                    values.put(COLUMN_MESSAGE, message);
+                try {
+                    SQLiteDatabase database = getWritableDatabase();
+                    if (!searchMessage(id, msgID, message)) {
+                        ContentValues values = new ContentValues();
+                        values.put(COLUMN_ID, id);
+                        values.put(COLUMN_MSG_ID, msgID);
+                        values.put(COLUMN_MESSAGE, message);
 
-                    int maxMsgCount = getMaxMessageCount(id, msgID);
-                    values.put(COLUMN_MSG_COUNT, maxMsgCount + 1);
+                        int maxMsgCount = getMaxMessageCount(id, msgID);
+                        values.put(COLUMN_MSG_COUNT, maxMsgCount + 1);
 
-                    values.put(COLUMN_MESSAGE_DATE, Calendar.getInstance().getTimeInMillis());
+                        values.put(COLUMN_MESSAGE_DATE, Calendar.getInstance().getTimeInMillis());
 
-                    database.insert(TABLE_MESSAGES, null, values);
+                        database.insert(TABLE_MESSAGES, null, values);
+                    }
+                } catch (Throwable t) {
+                    Logger.e(t);
                 }
             });
         } catch (Throwable t) {

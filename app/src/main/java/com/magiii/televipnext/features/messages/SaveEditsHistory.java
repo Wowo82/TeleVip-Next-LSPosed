@@ -6,7 +6,6 @@ import android.text.TextUtils;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Database.MessageDatabase;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
@@ -42,6 +41,20 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 public class SaveEditsHistory {
 
     private static final int OPTION_EDIT_HISTORY = 8353847;
+
+    private static final class PendingEditSnapshot {
+        final long dialogId;
+        final int msgId;
+        final String newText;
+        final boolean isChannel;
+
+        PendingEditSnapshot(long dialogId, int msgId, String newText, boolean isChannel) {
+            this.dialogId = dialogId;
+            this.msgId = msgId;
+            this.newText = newText;
+            this.isChannel = isChannel;
+        }
+    }
 
     private static final ConcurrentHashMap<String, String> pendingSelfEdits = new ConcurrentHashMap<>();
     private static MessageDatabase messageDatabase;
@@ -143,7 +156,7 @@ public class SaveEditsHistory {
 
                             items.add(Translator.get(Keys.EditsHistory));
                             options.add(OPTION_EDIT_HISTORY);
-                            if (icons != null && !ClientManager.is(ClientManager.Client.Nagram)) {
+                            if (icons != null) {
                                 int iconId = resolveHistoryIconResId();
                                 if (iconId == 0) {
                                     for (Integer existing : icons) {
@@ -259,7 +272,7 @@ public class SaveEditsHistory {
                             if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
                                 return;
                             }
-                            if (param.args == null) return;
+                            if (param.args == null || param.thisObject == null) return;
 
                             boolean hasEditLoadType = false;
                             Object messagesObj = null;
@@ -276,24 +289,36 @@ public class SaveEditsHistory {
                             ArrayList<Object> msgList = new TLRPC.messages_Messages(messagesObj).getMessages();
                             if (msgList == null || msgList.isEmpty()) return;
 
-                            SQLiteDatabase sqLiteDatabase = new MessagesStorage(param.thisObject).getDatabase();
-                            if (sqLiteDatabase == null) return;
-
+                            List<PendingEditSnapshot> snapshots = new ArrayList<>(msgList.size());
                             for (Object rawMsg : msgList) {
                                 if (rawMsg == null) continue;
                                 int msgId = getMsgId(rawMsg);
                                 long dialogId = resolveDialogId(rawMsg);
                                 if (msgId <= 0 || dialogId == 0L) continue;
-
-                                String newText = getMsgText(rawMsg);
-                                String oldText = readPreviousMessageText(sqLiteDatabase, dialogId, msgId, isChannelMessage(rawMsg));
-                                if (oldText != null && !oldText.isEmpty() && !oldText.equals(newText)) {
-                                    MessageDatabase db = getDatabase();
-                                    if (db != null) {
-                                        db.addMessage(dialogId, msgId, oldText);
-                                    }
-                                }
+                                snapshots.add(new PendingEditSnapshot(
+                                        dialogId, msgId, getMsgText(rawMsg), isChannelMessage(rawMsg)));
                             }
+                            if (snapshots.isEmpty()) return;
+
+                            final MessagesStorage messagesStorage = new MessagesStorage(param.thisObject);
+                            postStorageTask(messagesStorage, () -> {
+                                try {
+                                    SQLiteDatabase sqLiteDatabase = messagesStorage.getDatabase();
+                                    if (sqLiteDatabase == null) return;
+                                    for (PendingEditSnapshot s : snapshots) {
+                                        String oldText = readPreviousMessageText(
+                                                sqLiteDatabase, s.dialogId, s.msgId, s.isChannel);
+                                        if (oldText != null && !oldText.isEmpty() && !oldText.equals(s.newText)) {
+                                            MessageDatabase db = getDatabase();
+                                            if (db != null) {
+                                                db.addMessage(s.dialogId, s.msgId, oldText);
+                                            }
+                                        }
+                                    }
+                                } catch (Throwable t) {
+                                    Logger.e(t);
+                                }
+                            });
                         } catch (Throwable t) {
                             Logger.e(t);
                         }

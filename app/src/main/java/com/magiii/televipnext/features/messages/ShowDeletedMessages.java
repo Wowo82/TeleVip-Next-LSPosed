@@ -11,7 +11,6 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
@@ -475,7 +474,7 @@ public class ShowDeletedMessages {
                         redLabel.setSpan(new ForegroundColorSpan(RED_DELETE_COLOR), 0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         items.add(redLabel);
                         options.add(OPTION_LOCAL_DELETE);
-                        if (icons != null && !ClientManager.is(ClientManager.Client.Nagram)) {
+                        if (icons != null) {
                             icons.add(resolveDeleteIconResId(icons));
                         }
                     } catch (Throwable t) {
