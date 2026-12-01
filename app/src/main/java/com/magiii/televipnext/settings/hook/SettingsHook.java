@@ -27,7 +27,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -35,6 +35,8 @@ import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 public class SettingsHook {
+
+    static final int MAX_BUILTIN_VIEW_TYPE = 1000;
 
     private Constructor<?> itemConstructor;
 
@@ -158,7 +160,7 @@ public class SettingsHook {
 
                                 int insertPos = snapToCardStart(arrayList, UItemClass, adapter, targetIdx);
                                 arrayList.add(insertPos, uItem);
-                                Object shadowItem = createShadowItem(arrayList, UItemClass);
+                                Object shadowItem = createShadowItem(arrayList, UItemClass, insertPos);
                                 int insertedCount = 1;
                                 if (shadowItem != null) {
                                     arrayList.add(insertPos + 1, shadowItem);
@@ -207,7 +209,7 @@ public class SettingsHook {
         return "\u200F\u2066" + title + "\u2069";
     }
 
-    private static Object createShadowItem(ArrayList<Object> arrayList, Class<?> uItemClass) {
+    private static Object createShadowItem(ArrayList<Object> arrayList, Class<?> uItemClass, int insertPos) {
         if (uItemClass == null) return null;
         String idFieldName = Obfuscate.getFieldName("UItem", "id");
         try {
@@ -226,7 +228,7 @@ public class SettingsHook {
             Field viewTypeField = findViewTypeField(uItemClass, idFieldName);
             if (viewTypeField == null) return null;
 
-            Integer shadowViewType = findShadowViewType(arrayList, uItemClass, viewTypeField);
+            Integer shadowViewType = findShadowViewType(arrayList, uItemClass, viewTypeField, insertPos);
             if (shadowViewType == null) return null;
 
             Object shadow;
@@ -279,29 +281,69 @@ public class SettingsHook {
         return firstNonStaticInt;
     }
 
-    private static Integer findShadowViewType(ArrayList<Object> arrayList, Class<?> uItemClass, Field viewTypeField) {
+    private static Integer findShadowViewType(
+            ArrayList<Object> arrayList, Class<?> uItemClass, Field viewTypeField, int insertPos) {
         if (arrayList == null) return null;
-        Map<Integer, Integer> counts = new HashMap<>();
-        for (Object raw : arrayList) {
+        Integer precedingViewType = null;
+        if (insertPos > 0 && insertPos - 1 < arrayList.size()) {
+            Object rawPrev = arrayList.get(insertPos - 1);
+            if (rawPrev != null && uItemClass.isInstance(rawPrev)) {
+                try {
+                    UItem prev = new UItem(rawPrev);
+                    if (prev.getText() == null && prev.getSubtext() == null && prev.getID() == 0) {
+                        int vt = viewTypeField.getInt(rawPrev);
+                        if (vt > 0 && vt < MAX_BUILTIN_VIEW_TYPE) {
+                            precedingViewType = vt;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+
+        List<Integer> candidates = new ArrayList<>();
+        for (int i = 0; i < arrayList.size(); i++) {
+            if (i == insertPos) continue;
+            Object raw = arrayList.get(i);
             if (raw == null || !uItemClass.isInstance(raw)) continue;
             UItem item = new UItem(raw);
             if (item.getText() == null && item.getSubtext() == null) {
                 try {
-                    int vt = viewTypeField.getInt(raw);
-                    if (vt <= 0) continue;
-                    Integer prev = counts.get(vt);
-                    counts.put(vt, prev == null ? 1 : prev + 1);
+                    candidates.add(viewTypeField.getInt(raw));
                 } catch (Throwable ignored) {}
             }
         }
+        return pickShadowViewType(candidates, precedingViewType);
+    }
+
+    static Integer pickShadowViewType(List<Integer> candidateViewTypes, Integer precedingViewType) {
+        if (candidateViewTypes == null) return null;
+        Map<Integer, Integer> counts = new LinkedHashMap<>();
+        for (Integer vt : candidateViewTypes) {
+            if (vt == null || vt <= 0 || vt >= MAX_BUILTIN_VIEW_TYPE) continue;
+            Integer prev = counts.get(vt);
+            counts.put(vt, prev == null ? 1 : prev + 1);
+        }
+        if (counts.isEmpty()) return null;
+
+        boolean validPreceding = precedingViewType != null
+                && precedingViewType > 0
+                && precedingViewType < MAX_BUILTIN_VIEW_TYPE;
         Integer bestVt = null;
         int bestCount = 0;
         for (Map.Entry<Integer, Integer> entry : counts.entrySet()) {
             int vt = entry.getKey();
             int count = entry.getValue();
-            if (count > bestCount || (count == bestCount && vt > 0 && (bestVt == null || bestVt <= 0))) {
+            if (bestVt == null || count > bestCount) {
                 bestVt = vt;
                 bestCount = count;
+            } else if (count == bestCount) {
+                boolean vtIsPreceding = validPreceding && vt == precedingViewType;
+                boolean bestIsPreceding = validPreceding && bestVt.equals(precedingViewType);
+                if (vtIsPreceding && !bestIsPreceding) {
+                    bestVt = vt;
+                } else if (!bestIsPreceding && vt < bestVt) {
+                    bestVt = vt;
+                }
             }
         }
         return bestVt;
