@@ -1094,8 +1094,11 @@ final class CoreMappingResolver {
                     }
                 }
                 String tlChatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
-                ctx.addMethod("MessagesController", "isChatNoForwards",
-                        scanner.findSingleMethod(msgCtrlDesc, false, "Z", tlChatDesc));
+                String isChatNoForwardsM = scanner.findSingleMethod(msgCtrlDesc, false, "Z", tlChatDesc);
+                if (isChatNoForwardsM == null) {
+                    isChatNoForwardsM = resolveIsChatNoForwards(scanner, msgCtrlDesc, tlChatDesc);
+                }
+                ctx.addMethod("MessagesController", "isChatNoForwards", isChatNoForwardsM);
                 if (!ctx.methodMap.containsKey("MessagesController#getChat")) {
                     String getChatBoxed = scanner.findSingleMethod(msgCtrlDesc, false, tlChatDesc, "Ljava/lang/Long;");
                     if (getChatBoxed != null) {
@@ -1116,13 +1119,17 @@ final class CoreMappingResolver {
                         ctx.addMethod("MessagesController", "getUser", getUserPrim);
                     }
                 }
-                String userFullDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$UserFull");
+                String userFullDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER_FULL);
                 if (MappingContext.hasClass(scanner, userFullDesc)) {
                     String getUserFullM = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getUserFull")
                             ? "getUserFull"
                             : scanner.findSingleMethod(msgCtrlDesc, false, userFullDesc, "J");
                     if (getUserFullM != null) {
                         ctx.addMethod("MessagesController", "getUserFull", getUserFullM);
+                    }
+                    String isUserNoForwardsM = resolveIsUserNoForwards(scanner, msgCtrlDesc, userFullDesc);
+                    if (isUserNoForwardsM != null) {
+                        ctx.addMethod("MessagesController", "isUserNoForwards", isUserNoForwardsM);
                     }
                 }
                 ctx.addMethod("MessagesController", "processUpdateArray",
@@ -3366,6 +3373,37 @@ final class CoreMappingResolver {
                         ctx, scanner, msgDesc, tlObjDesc, fwdFromField.name, fwdFromField.typeDesc);
             }
         }
+    }
+
+    private static String resolveIsChatNoForwards(DexScanner scanner, String msgCtrlDesc, String tlChatDesc) {
+        if (msgCtrlDesc == null || tlChatDesc == null) return null;
+        String namedMatch = null;
+        int namedCount = 0;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 1
+                    && tlChatDesc.equals(m.paramDescs[0]) && m.readsFieldNamed("noforwards")) {
+                if ("isChatNoForwards".equals(m.name)) return m.name;
+                namedMatch = m.name;
+                namedCount++;
+            }
+        }
+        return namedCount == 1 ? namedMatch : null;
+    }
+
+    private static String resolveIsUserNoForwards(DexScanner scanner, String msgCtrlDesc, String userFullDesc) {
+        if (msgCtrlDesc == null || userFullDesc == null) return null;
+        String match = null;
+        int count = 0;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if ("Z".equals(m.returnDesc) && m.paramDescs.length == 1
+                    && userFullDesc.equals(m.paramDescs[0])
+                    && (m.readsFieldNamed("noforwards_peer_enabled") || m.readsFieldNamed("noforwards_my_enabled"))) {
+                if ("isUserNoForwards".equals(m.name)) return m.name;
+                match = m.name;
+                count++;
+            }
+        }
+        return count == 1 ? match : null;
     }
 
 }

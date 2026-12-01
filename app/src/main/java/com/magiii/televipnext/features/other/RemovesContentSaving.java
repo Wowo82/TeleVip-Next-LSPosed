@@ -10,6 +10,10 @@ import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.xposed.ReflectHelper;
+
+import java.lang.reflect.Method;
 
 public class RemovesContentSaving {
 
@@ -20,14 +24,30 @@ public class RemovesContentSaving {
             if (!isEnable) {
                 isEnable = true;
 
-                if (ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER) != null) {
-                    HMethod.hookMethod(ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER), Obfuscate.getMethodName("MessagesController", "isChatNoForwards"), ArgsResolver.merge("isChatNoForwards", new Class[]{ClassLoad.getClass(ClassNames.TLRPC_CHAT)}, new BaseMethodHook() {
+                Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
+                if (mcCls != null) {
+                    HMethod.hookMethod(mcCls, Obfuscate.getMethodName("MessagesController", "isChatNoForwards"), ArgsResolver.merge("isChatNoForwards", new Class[]{ClassLoad.getClass(ClassNames.TLRPC_CHAT)}, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
                             if (ConfigManager.removesContentSaving.isEnable())
                                 param.setResult(false);
                         }
                     }));
+
+                    Class<?> userFullCls = ClassLoad.getClass(ClassNames.TLRPC_USER_FULL, Utils.classLoader, false);
+                    String userNfMethod = Obfuscate.getMethodName("MessagesController", "isUserNoForwards");
+                    Method userNf = (userFullCls != null && userNfMethod != null)
+                            ? ReflectHelper.findMethodExactIfExists(mcCls, userNfMethod, userFullCls)
+                            : null;
+                    if (userNf != null) {
+                        HMethod.hookMethod(userNf, new BaseMethodHook() {
+                            @Override
+                            protected void beforeMethod(MethodHookParam param) {
+                                if (ConfigManager.removesContentSaving.isEnable())
+                                    param.setResult(false);
+                            }
+                        });
+                    }
                 }
 
                 if (ClassLoad.getClass(ClassNames.CHAT_ACTIVITY) != null && !ClientManager.is(ClientManager.Client.NagramXF)) {
