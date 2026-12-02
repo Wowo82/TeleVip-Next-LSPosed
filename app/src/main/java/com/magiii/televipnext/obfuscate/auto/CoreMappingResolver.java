@@ -1573,7 +1573,7 @@ final class CoreMappingResolver {
         String sharedConfigDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", null, "mainconfig", "saveIncomingPhotos");
         if (sharedConfigDesc != null) {
             ctx.addClass(ClassNames.SHARED_CONFIG, sharedConfigDesc);
-            resolveSharedConfigUpdate(ctx, scanner, sharedConfigDesc);
+            resolveSharedConfigUpdate(ctx, scanner, sharedConfigDesc, launchActDesc);
         }
         resolveLiquidGlass(ctx, scanner, sharedConfigDesc);
 
@@ -2239,9 +2239,13 @@ final class CoreMappingResolver {
         return best != null ? best.name : null;
     }
 
-    static void resolveSharedConfigUpdate(MappingContext ctx, DexScanner scanner, String sharedConfigDesc) {
+    static void resolveSharedConfigUpdate(
+            MappingContext ctx, DexScanner scanner, String sharedConfigDesc, String launchActDesc) {
         String tlAppUpdateDesc = ctx.resolvedDescOrRaw(ClassNames.TL_HELP_APP_UPDATE);
         String appUpdateField = scanner.findSingleField(sharedConfigDesc, true, tlAppUpdateDesc);
+        if (appUpdateField != null) {
+            ctx.addField("SharedConfig", "pendingAppUpdate", appUpdateField);
+        }
 
         String setVer = null;
         if (MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "setNewAppVersionAvailable")) {
@@ -2280,18 +2284,117 @@ final class CoreMappingResolver {
 
         if (MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "isAppUpdateAvailable")) {
             ctx.addMethod("SharedConfig", "isAppUpdateAvailable", "isAppUpdateAvailable");
-            return;
-        }
-        if (appUpdateField != null) {
+        } else if (appUpdateField != null) {
             for (DexScanner.MethodInfo m : scanner.getMethods(sharedConfigDesc)) {
                 if (!m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
                 for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(sharedConfigDesc, m.name, new String[0], sharedConfigDesc)) {
                     if (appUpdateField.equals(rf.name)) {
                         ctx.addMethod("SharedConfig", "isAppUpdateAvailable", m.name);
-                        return;
+                        break;
                     }
                 }
             }
+        }
+
+        resolveAppUpdateHooks(ctx, scanner, launchActDesc, tlAppUpdateDesc);
+    }
+
+    private static void resolveAppUpdateHooks(
+            MappingContext ctx, DexScanner scanner, String launchActDesc, String tlAppUpdateDesc) {
+        String betaUpdaterDesc = MappingContext.hasClass(scanner, "Lorg/telegram/messenger/BetaUpdater;")
+                ? "Lorg/telegram/messenger/BetaUpdater;"
+                : scanner.findClassByStrings(null, "Ljava/lang/Object;",
+                        "https://telegram.org/dl/android/apk-public-beta.json", "beta", "lastCheck");
+        if (betaUpdaterDesc != null) {
+            ctx.addClass(ClassNames.BETA_UPDATER, betaUpdaterDesc);
+            String instField = scanner.findSingleField(betaUpdaterDesc, true, betaUpdaterDesc);
+            if (instField != null) {
+                ctx.addField("BetaUpdater", "instance", instField);
+            }
+            String verCodeField = MappingContext.hasFieldNamed(scanner, betaUpdaterDesc, "versionCode")
+                    ? "versionCode"
+                    : scanner.findSingleField(betaUpdaterDesc, false, "I");
+            if (verCodeField != null) {
+                ctx.addField("BetaUpdater", "versionCode", verCodeField);
+            }
+            String checkForUpdate = MappingContext.hasMethodNamed(scanner, betaUpdaterDesc, "checkForUpdate")
+                    ? "checkForUpdate" : null;
+            if (checkForUpdate == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(betaUpdaterDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc)
+                            && m.usesString("https://telegram.org/dl/android/apk-public-beta.json")) {
+                        checkForUpdate = m.name;
+                        break;
+                    }
+                }
+            }
+            if (checkForUpdate != null) {
+                ctx.addMethod("BetaUpdater", "checkForUpdate", checkForUpdate);
+            }
+            String downloadUpdate = MappingContext.hasMethodNamed(scanner, betaUpdaterDesc, "downloadUpdate")
+                    ? "downloadUpdate" : null;
+            if (downloadUpdate == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(betaUpdaterDesc)) {
+                    if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            betaUpdaterDesc, m.name, m.paramDescs, "Lorg/telegram/ui/web/HttpGetFileTask;")) {
+                        downloadUpdate = m.name;
+                        break;
+                    }
+                    if (downloadUpdate != null) break;
+                }
+            }
+            if (downloadUpdate == null) {
+                downloadUpdate = scanner.findSingleMethod(betaUpdaterDesc, false, "V", "Z");
+            }
+            if (downloadUpdate != null) {
+                ctx.addMethod("BetaUpdater", "downloadUpdate", downloadUpdate);
+            }
+        }
+
+        if (launchActDesc == null) return;
+
+        String showUpd = MappingContext.hasMethodNamed(scanner, launchActDesc, "showUpdateActivity")
+                ? "showUpdateActivity"
+                : scanner.findSingleMethod(launchActDesc, false, "V", "I", tlAppUpdateDesc, "Z");
+        if (showUpd != null) {
+            ctx.addMethod("LaunchActivity", "showUpdateActivity", showUpd);
+        }
+
+        String checkUpd = MappingContext.hasMethodNamed(scanner, launchActDesc, "checkAppUpdate")
+                ? "checkAppUpdate" : null;
+        if (checkUpd == null) {
+            String match = null;
+            boolean ambiguous = false;
+            for (DexScanner.MethodInfo m : scanner.getMethods(launchActDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+                if ((m.paramDescs.length != 1 && m.paramDescs.length != 2)
+                        || !"Z".equals(m.paramDescs[0])) {
+                    continue;
+                }
+                boolean triggersUpdate = false;
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        launchActDesc, m.name, m.paramDescs, null)) {
+                    if ("Lorg/telegram/tgnet/TLRPC$TL_help_getAppUpdate;".equals(ref.ownerDesc)
+                            || (betaUpdaterDesc != null && betaUpdaterDesc.equals(ref.ownerDesc))) {
+                        triggersUpdate = true;
+                        break;
+                    }
+                }
+                if (triggersUpdate) {
+                    if (match != null && !match.equals(m.name)) {
+                        ambiguous = true;
+                        break;
+                    }
+                    match = m.name;
+                }
+            }
+            if (!ambiguous) {
+                checkUpd = match;
+            }
+        }
+        if (checkUpd != null) {
+            ctx.addMethod("LaunchActivity", "checkAppUpdate", checkUpd);
         }
     }
 
