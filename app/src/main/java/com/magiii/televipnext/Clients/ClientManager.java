@@ -32,7 +32,8 @@ public class ClientManager {
         Turrit("org.telegram.group", "Turrit", false, com.magiii.televipnext.Clients.Turrit.class, false, "", ""),
         NagramXF("fork.risin42.nagramx", "Nagram X Fork", false, null, false, "", "12.10.1"),
         Mercurygram("it.belloworld.mercurygram", "Mercurygram", false, null, false, "", "13.2.2.1"),
-        ExteraGram("com.exteragram.messenger", "exteraGram", false, null, false, "", "13.2.2");
+        ExteraGram("com.exteragram.messenger", "exteraGram", false, null, false, "", "13.2.2"),
+        EntinyGram("ua.entaytion.entinygram", "entinyGram", false, null, false, "", "13.2.2");
 
         private final boolean tgnetObfuscated;
         private final String pkg;

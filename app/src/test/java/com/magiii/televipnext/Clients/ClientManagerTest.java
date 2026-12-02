@@ -64,5 +64,7 @@ public class ClientManagerTest {
         assertEquals("12.10.1", ClientManager.Client.NagramXF.getMaxTestedVersion());
         assertEquals("1.64.1", ClientManager.Client.Nicegram.getMaxTestedVersion());
         assertEquals("", ClientManager.Client.Turrit.getMaxTestedVersion());
+        assertEquals("13.2.2", ClientManager.Client.EntinyGram.getMaxTestedVersion());
+        assertEquals("ua.entaytion.entinygram", ClientManager.Client.EntinyGram.getPackageName());
     }
 }

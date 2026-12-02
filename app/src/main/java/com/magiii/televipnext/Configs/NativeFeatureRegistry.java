@@ -20,6 +20,8 @@ public final class NativeFeatureRegistry {
     private static final String NA_CONFIG = "xyz.nextalone.nagram.NaConfig";
     private static final String AYU_GHOST_CONFIG = "com.radolyn.ayugram.AyuGhostConfig";
     private static final String MOMO_CONFIG = "moe.hx030.momogram.MomoConfig";
+    private static final String INU_CONFIG = "desu.inugram.InuConfig";
+    private static final String ENTINY_SETTINGS_ROOT = "desu.inugram.ui.settings.InuSettingsActivity";
 
     private static final Map<ClientManager.Client, Map<String, NativeFeatureTarget>> REGISTRY =
             new EnumMap<>(ClientManager.Client.class);
@@ -35,6 +37,7 @@ public final class NativeFeatureRegistry {
         registerTelegraph();
         registerIMeFamily();
         registerMercurygram();
+        registerEntinyGram();
         // Official Telegram, Nicegram (legacy HidePhoneNumber toggle does not affect Telegram 13.x SettingsActivity#setInfo),
         // and unlisted forks have 0 native entries.
         for (Map.Entry<ClientManager.Client, Map<String, NativeFeatureTarget>> entry : REGISTRY.entrySet()) {
@@ -781,5 +784,153 @@ public final class NativeFeatureRegistry {
                         .withStaticCache(NativeMappingKeys.MG_REMOVE_ADS_AND_PROXY_SPONSOR))
                 .build();
         putAll(c, mgRemoveAds, Keys.HideSponsoredAds, Keys.HideProxySponsor);
+    }
+
+    // =========================================================================
+    // 11. entinyGram (ua.entaytion.entinygram)
+    // =========================================================================
+    private static NativeConfigBinding inuBool(String prefKey) {
+        return NativeConfigBinding.inuConfigItem(INU_CONFIG, prefKey);
+    }
+
+    private static NativeFeatureTarget entiny(
+            String slug, String hint, NativeConfigBinding binding) {
+        return entiny(slug, ENTINY_SETTINGS_ROOT, hint, binding);
+    }
+
+    private static NativeFeatureTarget entiny(
+            String slug, String fallbackFragment, String hint, NativeConfigBinding binding) {
+        NativeFeatureTarget directFallback = NativeFeatureTarget.fragment(fallbackFragment)
+                .hint(hint)
+                .nativeConfig(binding)
+                .build();
+        return NativeFeatureTarget.entinyRegistry(slug)
+                .hint(hint)
+                .fallback(directFallback)
+                .nativeConfig(binding)
+                .build();
+    }
+
+    private static void registerEntinyGram() {
+        final ClientManager.Client c = ClientManager.Client.EntinyGram;
+        final String ghost = "desu.inugram.ui.settings.GhostModeSettingsActivity";
+        final String antiDel = "desu.inugram.ui.settings.AntiDeletionSettingsActivity";
+        final String msgDesign = "desu.inugram.ui.settings.MessageDesignSettingsActivity";
+        final String about = "desu.inugram.ui.settings.AdditionalSettingsActivity";
+
+        // Ghost Mode
+        put(c, Keys.HideSeenPrivateChat, entiny("ghost-hide-read", ghost,
+                "entinyGram > Ghost Mode",
+                inuBool("ghost_hide_read").withGate("ghost_mode_enabled", false)));
+        put(c, Keys.HideSeenChannel, entiny("ghost-hide-post-views", ghost,
+                "entinyGram > Ghost Mode",
+                inuBool("ghost_hide_post_views").withGate("ghost_mode_enabled", false)));
+        put(c, Keys.MarkReadAfterSend, entiny("ghost-read-on-send", ghost,
+                "entinyGram > Ghost Mode",
+                inuBool("ghost_read_on_send").withGate("ghost_mode_enabled", false)));
+        put(c, Keys.HideTyping, entiny("ghost-hide-typing", ghost,
+                "entinyGram > Ghost Mode",
+                inuBool("ghost_hide_typing").withGate("ghost_mode_enabled", false)));
+        put(c, Keys.HideStoryView, entiny("ghost-hide-story-read", ghost,
+                "entinyGram > Ghost Mode",
+                inuBool("ghost_hide_story_read").withGate("ghost_mode_enabled", false)));
+        put(c, Keys.HideOnline, entiny("ghost-presence-mode", ghost,
+                "entinyGram > Ghost Mode", null));
+
+        // Privacy
+        put(c, Keys.HidePhone, entiny("hide-my-phone-number",
+                "entinyGram > Privacy & Freedom",
+                inuBool("hide_my_phone_number")));
+
+        // Stories
+        put(c, Keys.HideStoriesChatList, entiny("hide-stories",
+                "entinyGram > Hide the Clutter",
+                inuBool("hide_stories")));
+        put(c, Keys.HideStoriesRings, entiny("hide-stories",
+                "entinyGram > Hide the Clutter",
+                inuBool("hide_story_avatars")));
+        put(c, Keys.HideStoriesProfile, entiny("hide-stories",
+                "entinyGram > Hide the Clutter",
+                inuBool("hide_profile_stories_tab")));
+        put(c, Keys.DisableStoriesPosting, entiny("hide-stories",
+                "entinyGram > Hide the Clutter",
+                inuBool("hide_profile_story_button")));
+
+        // Messages
+        putAll(c, entiny("save-deleted-messages", antiDel,
+                "entinyGram > Anti-Deletion",
+                inuBool("save_deleted_messages")),
+                Keys.ShowDeletedPrivate,
+                Keys.ShowDeletedGroups,
+                Keys.ShowDeletedChannels);
+        put(c, Keys.ClearDeletedMessages, entiny("anti-deletion", antiDel,
+                "entinyGram > Anti-Deletion", null));
+        put(c, Keys.ShowForwardedDate, entiny("show-forward-time", msgDesign,
+                "entinyGram > Message Design",
+                inuBool("show_forward_time")));
+        put(c, Keys.SaveEditsHistory, entiny("save-edited-messages", antiDel,
+                "entinyGram > Anti-Deletion",
+                inuBool("save_edited_messages")));
+
+        // Connections
+        put(c, Keys.DownloadSpeed, entiny("faster-downloads",
+                "entinyGram > Network & Notifications",
+                inuBool("faster_downloads")));
+        put(c, Keys.UploadSpeed, entiny("faster-uploads",
+                "entinyGram > Network & Notifications",
+                inuBool("faster_uploads")));
+
+        // Media
+        put(c, Keys.SecretMediaSave, entiny("save-self-destruct-media", antiDel,
+                "entinyGram > Anti-Deletion",
+                inuBool("save_self_destruct_media")));
+        put(c, Keys.PreventMedia, entiny("save-view-once-media", antiDel,
+                "entinyGram > Anti-Deletion",
+                inuBool("save_view_once_media")));
+        put(c, Keys.EnableSavingStories, entiny("save-any-story",
+                "entinyGram > Restricted Features",
+                inuBool("save_any_story")));
+
+        // UI
+        putAll(c, entiny("bottom-tabs",
+                "entinyGram > Bottom Tabs", null),
+                Keys.HideBottomBarTabs,
+                Keys.HideBottomTabContacts,
+                Keys.HideBottomTabSettingsCalls,
+                Keys.HideBottomTabProfile);
+        put(c, Keys.HideNewChatButton, entiny("dialogs-fab-hide",
+                "entinyGram > Chat List",
+                inuBool("dialogs_fab_hide")));
+        put(c, Keys.HidePinnedMessages, entiny("hide-bottom-bar",
+                "entinyGram > Hide the Clutter",
+                inuBool("hide_bottom_bar_pinned")));
+        put(c, Keys.HideProxySponsor, entiny("hide-proxy-sponsor-chat",
+                "entinyGram > Restricted Features",
+                inuBool("hide_proxy_sponsor_chat")));
+        put(c, Keys.HideSponsoredAds, entiny("hide-sponsored-messages",
+                "entinyGram > Restricted Features",
+                inuBool("hide_sponsored_messages")));
+        put(c, Keys.ShowUserID, entiny("profile-id-mode",
+                "entinyGram > Profile & Accounts", null));
+        put(c, Keys.ShowTimeSeconds, entiny("show-seconds",
+                "entinyGram > Chats & Messages",
+                inuBool("show_seconds")));
+        put(c, Keys.DisableNumberRounding, entiny("disable-rounding",
+                "entinyGram > Chats & Messages",
+                inuBool("disable_rounding")));
+        put(c, Keys.AlwaysShowDownloads, entiny("always-show-downloads",
+                "entinyGram > Chat List",
+                inuBool("always_show_downloads")));
+
+        // Premium & Other
+        put(c, Keys.LocalPremiumStatus, entiny("local-premium",
+                "entinyGram > Restricted Features",
+                inuBool("local_premium")));
+        put(c, Keys.RemovesContentSaving, entiny("allow-forward-restricted",
+                "entinyGram > Restricted Features",
+                inuBool("allow_forward_restricted")));
+        put(c, Keys.HideUpdateApp, entiny("auto-update-check", about,
+                "entinyGram > About",
+                inuBool("updates_enabled").inverted()));
     }
 }

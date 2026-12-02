@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -117,6 +118,14 @@ public final class NativeFeatureNavigator {
                 return;
             }
 
+            if (target.launchMode == LaunchMode.ENTINY_REGISTRY) {
+                if (tryEntinyRegistryLaunch(activity, target)) {
+                    return;
+                }
+                handleFailure(activity, target, clientName, depth);
+                return;
+            }
+
             if (target.launchMode == LaunchMode.ANDROID_ACTIVITY) {
                 if (tryActivityLaunch(activity, target)) {
                     return;
@@ -199,6 +208,29 @@ public final class NativeFeatureNavigator {
             if (handleLink == null) return false;
             handleLink.invoke(instance, target.nativeScrollKey, null);
             return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    private static boolean tryEntinyRegistryLaunch(Activity activity, NativeFeatureTarget target) {
+        try {
+            if (activity == null || target.nativeScrollKey == null || target.nativeScrollKey.isEmpty()) {
+                return false;
+            }
+            Class<?> registryCls = resolveClass(target.targetClassName, target.fallbackClassNames);
+            Class<?> launchActCls = ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY, Utils.classLoader, false);
+            if (registryCls == null || launchActCls == null || !launchActCls.isInstance(activity)) {
+                return false;
+            }
+            Method handle = ReflectHelper.findMethodInHierarchy(
+                    registryCls, "tryHandleDeepLink", true, launchActCls, Intent.class);
+            if (handle == null) return false;
+            Intent intent = new Intent(
+                    Intent.ACTION_VIEW, Uri.parse("tg://entinySettings/" + target.nativeScrollKey));
+            Object res = handle.invoke(null, activity, intent);
+            return Boolean.TRUE.equals(res);
         } catch (Throwable t) {
             Logger.e(t);
             return false;

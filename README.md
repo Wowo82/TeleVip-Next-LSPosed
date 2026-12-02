@@ -63,22 +63,23 @@ A dual-API Xposed module (native **libxposed API 101–102** with **Legacy API 9
 
 ---
 
-## 📱 Supported Clients (18 Active)
+## 📱 Supported Clients (19 Active)
 
 | Official & Base | Third-Party Clients |
 |---|---|
-| Telegram (`org.telegram.messenger`) | exteraGram (`com.exteragram.messenger`) |
-| Telegram Beta (`org.telegram.messenger.beta`) | Mercurygram (`it.belloworld.mercurygram`) |
-| Telegram Web (`org.telegram.messenger.web`) | Nagram (`xyz.nextalone.nagram`) |
-| Plus Messenger (`org.telegram.plus`) | Nagram XF (`fork.risin42.nagramx`) |
-| iMe (`com.iMe.android`) | Nekogram (`tw.nekomimi.nekogram`) |
-| iMe Web (`com.iMe.android.web`) | Cherrygram (`uz.unnarsx.cherrygram`) |
-| Forkgram (`org.forkgram.messenger`) | Nicegram (`app.nicegram`) |
-| X Plus (`com.xplus.messenger`) | Telegraph (`ir.ilmili.telegraph`) |
+| Telegram (`org.telegram.messenger`) | entinyGram (`ua.entaytion.entinygram`) |
+| Telegram Beta (`org.telegram.messenger.beta`) | exteraGram (`com.exteragram.messenger`) |
+| Telegram Web (`org.telegram.messenger.web`) | Mercurygram (`it.belloworld.mercurygram`) |
+| Plus Messenger (`org.telegram.plus`) | Nagram (`xyz.nextalone.nagram`) |
+| iMe (`com.iMe.android`) | Nagram XF (`fork.risin42.nagramx`) |
+| iMe Web (`com.iMe.android.web`) | Nekogram (`tw.nekomimi.nekogram`) |
+| Forkgram (`org.forkgram.messenger`) | Cherrygram (`uz.unnarsx.cherrygram`) |
+| X Plus (`com.xplus.messenger`) | Nicegram (`app.nicegram`) |
+| | Telegraph (`ir.ilmili.telegraph`) |
 | | Momogram (`momo.gram`) |
 | | Turrit (`org.telegram.group`) |
 
-> Note: Runtime DEX `AutoMappingResolver` supports fully obfuscated, partially obfuscated, and root-repackaged (`tgnet`-obfuscated) builds automatically — keeping official Telegram, Plus Messenger, exteraGram, Mercurygram, Nagram, Nagram XF, Nekogram, Cherrygram, Telegraph, Momogram, Forkgram, Nicegram, iMe, X Plus, and Turrit working across updates without hardcoded JSON mapping tables.
+> Note: Runtime DEX `AutoMappingResolver` supports fully obfuscated, partially obfuscated, and root-repackaged (`tgnet`-obfuscated) builds automatically — keeping official Telegram, Plus Messenger, entinyGram, exteraGram, Mercurygram, Nagram, Nagram XF, Nekogram, Cherrygram, Telegraph, Momogram, Forkgram, Nicegram, iMe, X Plus, and Turrit working across updates without hardcoded JSON mapping tables.
 
 ---
 

@@ -137,4 +137,32 @@ public class ConfigItemNativeOverrideTest {
         assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.CustomDefaultFolder));
         assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.TelegramPremium));
     }
+
+    @Test
+    public void entinyGramMarksNativeDuplicatesAndKeepsExclusiveFeaturesActive() {
+        String[] nativeKeys = {
+                Keys.HideSeenPrivateChat, Keys.HideSeenChannel,
+                Keys.ShowDeletedPrivate, Keys.HideUpdateApp,
+                Keys.LocalPremiumStatus, Keys.RemovesContentSaving,
+                Keys.HideBottomBarTabs, Keys.AlwaysShowDownloads
+        };
+        for (String key : nativeKeys) {
+            NativeFeatureTarget target = NativeFeatureRegistry.resolve(ClientManager.Client.EntinyGram, key);
+            assertNotNull("Expected entinyGram target for " + key, target);
+            assertEquals(NativeFeatureTarget.LaunchMode.ENTINY_REGISTRY, target.launchMode);
+            assertNotNull(target.fallbackTarget);
+        }
+
+        String[] exclusiveKeys = {
+                Keys.ShowMediaFileSize, Keys.ShowMessageID,
+                Keys.DisableChannelSwipeBack, Keys.DisableProfileSwipeBack,
+                Keys.AlwaysShowProxy, Keys.Calendar,
+                Keys.SayWhereCopyCameFrom, Keys.FixTLError,
+                Keys.CustomDefaultFolder
+        };
+        for (String key : exclusiveKeys) {
+            assertNull("Expected TeleVip-exclusive feature active for " + key,
+                    NativeFeatureRegistry.resolve(ClientManager.Client.EntinyGram, key));
+        }
+    }
 }

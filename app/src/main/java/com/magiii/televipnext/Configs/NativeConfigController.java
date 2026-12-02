@@ -21,17 +21,19 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Unified runtime bridge to read and update client-native boolean settings across
  * supported client config architectures (static accessors, per-account static accessors,
- * Neko ConfigItems, Kotlin property delegates, and SharedPreferences with optional static
- * boolean caches), including polarity inversion when native naming is negated.
+ * Neko ConfigItems, InuConfig items, Kotlin property delegates, and SharedPreferences with
+ * optional static boolean caches), including polarity inversion when native naming is negated.
  */
 public final class NativeConfigController {
 
     private static final ConcurrentHashMap<String, Object> NEKO_ITEM_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Object> INU_ITEM_CACHE = new ConcurrentHashMap<>();
 
     private NativeConfigController() {}
 
     static void clearCaches() {
         NEKO_ITEM_CACHE.clear();
+        INU_ITEM_CACHE.clear();
     }
 
     public static Boolean getNativeEnabled(Context context, NativeFeatureTarget target) {
@@ -93,6 +95,9 @@ public final class NativeConfigController {
                 case SHARED_PREFS_BOOL:
                     raw = readSharedPrefsBool(prefsLookup, binding, loader);
                     break;
+                case INU_CONFIG_ITEM:
+                    raw = readInuConfigItem(binding, loader);
+                    break;
                 default:
                     raw = null;
                     break;
@@ -138,6 +143,8 @@ public final class NativeConfigController {
                     return writeCherrygramDelegate(binding, effectiveValue, loader);
                 case SHARED_PREFS_BOOL:
                     return writeSharedPrefsBool(prefsLookup, binding, effectiveValue, loader);
+                case INU_CONFIG_ITEM:
+                    return writeInuConfigItem(binding, effectiveValue, loader);
                 default:
                     return false;
             }
@@ -410,6 +417,130 @@ public final class NativeConfigController {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    private static Boolean readInuConfigItem(NativeConfigBinding b, ClassLoader loader) throws Throwable {
+        if (!isEmpty(b.gateKey)) {
+            Object gateItem = findInuConfigItem(b.className, b.gateKey, loader);
+            Boolean gate = readInuBoolValue(gateItem);
+            if (gate == null) return null;
+            if (!gate) return Boolean.FALSE;
+        }
+        Object item = findInuConfigItem(b.className, b.prefKey, loader);
+        return readInuBoolValue(item);
+    }
+
+    private static boolean writeInuConfigItem(
+            NativeConfigBinding b, boolean value, ClassLoader loader) throws Throwable {
+        Object item = findInuConfigItem(b.className, b.prefKey, loader);
+        if (item == null || !writeInuBoolValue(item, value)) {
+            return false;
+        }
+        if (value && !isEmpty(b.gateKey)) {
+            Object gateItem = findInuConfigItem(b.className, b.gateKey, loader);
+            if (gateItem != null) {
+                writeInuBoolValue(gateItem, true);
+            }
+        }
+        return true;
+    }
+
+    private static Object findInuConfigItem(String configClassName, String key, ClassLoader loader) throws Throwable {
+        Class<?> cfgCls = resolveClass(configClassName, loader);
+        if (cfgCls == null || isEmpty(key)) return null;
+        String cacheKey = cfgCls.getName() + "#" + key;
+        Object cached = INU_ITEM_CACHE.get(cacheKey);
+        if (cached != null) return cached;
+
+        Object instance = findSingletonInstance(cfgCls);
+        Method getItemsMethod = instance != null
+                ? findInstanceMethodInHierarchy(cfgCls, "getItems")
+                : null;
+        if (getItemsMethod == null) {
+            getItemsMethod = ReflectHelper.findMethodInHierarchy(cfgCls, "getItems", true);
+        }
+        if (getItemsMethod != null) {
+            Object itemsObj = getItemsMethod.invoke(instance);
+            if (itemsObj instanceof Collection<?>) {
+                Object[] snapshot = null;
+                try {
+                    snapshot = ((Collection<?>) itemsObj).toArray();
+                } catch (Throwable ignored) {
+                }
+                if (snapshot != null) {
+                    for (Object item : snapshot) {
+                        if (item != null && key.equals(getInuItemKey(item))) {
+                            INU_ITEM_CACHE.putIfAbsent(cacheKey, item);
+                            return item;
+                        }
+                    }
+                }
+            }
+        }
+
+        for (Field f : cfgCls.getDeclaredFields()) {
+            Class<?> ft = f.getType();
+            if (!Modifier.isStatic(f.getModifiers())
+                    || ft.isPrimitive()
+                    || ft == String.class
+                    || ft.isArray()
+                    || Collection.class.isAssignableFrom(ft)) {
+                continue;
+            }
+            Object val = readStaticField(f);
+            if (val != null && key.equals(getInuItemKey(val))) {
+                INU_ITEM_CACHE.putIfAbsent(cacheKey, val);
+                return val;
+            }
+        }
+        return null;
+    }
+
+    private static String getInuItemKey(Object item) {
+        Method getKeyMethod = findInstanceMethodInHierarchy(item.getClass(), "getKey");
+        if (getKeyMethod != null) {
+            try {
+                Object res = getKeyMethod.invoke(item);
+                if (res instanceof String) {
+                    return (String) res;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        for (Class<?> cur = item.getClass(); cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+            try {
+                Field f = cur.getDeclaredField("key");
+                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == String.class) {
+                    f.setAccessible(true);
+                    Object val = f.get(item);
+                    if (val instanceof String) {
+                        return (String) val;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static Boolean readInuBoolValue(Object item) throws Throwable {
+        if (item == null) return null;
+        Method getMethod = findInstanceMethodInHierarchy(item.getClass(), "getValue");
+        if (getMethod == null) return null;
+        Object res = getMethod.invoke(item);
+        return (res instanceof Boolean) ? (Boolean) res : null;
+    }
+
+    private static boolean writeInuBoolValue(Object item, boolean value) throws Throwable {
+        if (item == null) return false;
+        Class<?> itemCls = item.getClass();
+        Method setMethod = findInstanceMethodInHierarchy(itemCls, "setValue", Object.class);
+        if (setMethod == null) {
+            setMethod = findInstanceMethodInHierarchy(itemCls, "setValue", boolean.class);
+        }
+        if (setMethod == null) return false;
+        setMethod.invoke(item, Boolean.valueOf(value));
+        return true;
     }
 
     private static Boolean readSharedPrefsBool(

@@ -13,7 +13,8 @@ public final class NativeConfigBinding {
         ACCOUNT_STATIC_ACCESSOR,
         NEKO_CONFIG_ITEM,
         CHERRYGRAM_DELEGATE,
-        SHARED_PREFS_BOOL
+        SHARED_PREFS_BOOL,
+        INU_CONFIG_ITEM
     }
 
     public final Kind kind;
@@ -110,9 +111,19 @@ public final class NativeConfigBinding {
                 defaultValue, null, false, false);
     }
 
+    public static NativeConfigBinding inuConfigItem(String configClassName, String prefKey) {
+        return new NativeConfigBinding(
+                Kind.INU_CONFIG_ITEM,
+                requireNonBlank(configClassName, "configClassName"),
+                null, null, null, null, null,
+                requireNonBlank(prefKey, "prefKey"),
+                false, null, false, false);
+    }
+
     public NativeConfigBinding withGate(String gateKey, boolean gateDefault) {
-        if (kind != Kind.SHARED_PREFS_BOOL) {
-            throw new IllegalStateException("withGate is only valid for SHARED_PREFS_BOOL bindings");
+        if (kind != Kind.SHARED_PREFS_BOOL && kind != Kind.INU_CONFIG_ITEM) {
+            throw new IllegalStateException(
+                    "withGate is only valid for SHARED_PREFS_BOOL and INU_CONFIG_ITEM bindings");
         }
         if (inverted) {
             throw new IllegalStateException("gateKey cannot be combined with inverted()");

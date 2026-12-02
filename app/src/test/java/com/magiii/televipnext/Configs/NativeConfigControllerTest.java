@@ -220,6 +220,43 @@ public class NativeConfigControllerTest {
         public static boolean disableStatusUpdate = false;
     }
 
+    @SuppressWarnings("unused")
+    public static final class FakeInuBoolItem {
+        private final String key;
+        private Object value;
+
+        FakeInuBoolItem(String key, boolean value) {
+            this.key = key;
+            this.value = Boolean.valueOf(value);
+        }
+
+        public String getKey() {
+            return key;
+        }
+
+        public Object getValue() {
+            return value;
+        }
+
+        public void setValue(Object value) {
+            this.value = value;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static final class FakeInuConfig {
+        public static final FakeInuConfig INSTANCE = new FakeInuConfig();
+        static final FakeInuBoolItem GHOST_MASTER = new FakeInuBoolItem("ghost_mode_enabled", false);
+        static final FakeInuBoolItem GHOST_HIDE_READ = new FakeInuBoolItem("ghost_hide_read", true);
+        static final FakeInuBoolItem UPDATES_ENABLED = new FakeInuBoolItem("updates_enabled", true);
+        private static final List<FakeInuBoolItem> ITEMS =
+                Arrays.asList(GHOST_MASTER, GHOST_HIDE_READ, UPDATES_ENABLED);
+
+        public List<FakeInuBoolItem> getItems() {
+            return ITEMS;
+        }
+    }
+
     private static SharedPreferences fakeSharedPrefs(Map<String, Object> data) {
         return (SharedPreferences) Proxy.newProxyInstance(
                 NativeConfigControllerTest.class.getClassLoader(),
@@ -604,6 +641,46 @@ public class NativeConfigControllerTest {
     }
 
     @Test
+    public void inuConfigItemReadsWritesInvertsAndRespectsGate() {
+        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
+        String cls = FakeInuConfig.class.getName();
+
+        FakeInuConfig.GHOST_MASTER.setValue(false);
+        FakeInuConfig.GHOST_HIDE_READ.setValue(true);
+        FakeInuConfig.UPDATES_ENABLED.setValue(true);
+
+        // Un-gated inverted binding (like HideUpdateApp -> !updates_enabled)
+        NativeConfigBinding invertedUpdates = NativeConfigBinding.inuConfigItem(cls, "updates_enabled")
+                .inverted();
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, invertedUpdates, cl));
+        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, invertedUpdates, true, cl));
+        assertEquals(Boolean.FALSE, FakeInuConfig.UPDATES_ENABLED.getValue());
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, invertedUpdates, cl));
+
+        // Gated binding: returns FALSE when ghost_mode_enabled gate is off even if item is true
+        NativeConfigBinding gatedRead = NativeConfigBinding.inuConfigItem(cls, "ghost_hide_read")
+                .withGate("ghost_mode_enabled", false);
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, gatedRead, cl));
+
+        // Writing true enables both item and gate
+        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, gatedRead, true, cl));
+        assertEquals(Boolean.TRUE, FakeInuConfig.GHOST_HIDE_READ.getValue());
+        assertEquals(Boolean.TRUE, FakeInuConfig.GHOST_MASTER.getValue());
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, gatedRead, cl));
+
+        // Writing false turns off only the item while preserving the gate for siblings
+        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, gatedRead, false, cl));
+        assertEquals(Boolean.FALSE, FakeInuConfig.GHOST_HIDE_READ.getValue());
+        assertEquals(Boolean.TRUE, FakeInuConfig.GHOST_MASTER.getValue());
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, gatedRead, cl));
+
+        // Missing key returns null on read and false on write
+        NativeConfigBinding missing = NativeConfigBinding.inuConfigItem(cls, "non_existent_key");
+        assertNull(NativeConfigController.readBinding((android.content.Context) null, missing, cl));
+        assertFalse(NativeConfigController.writeBinding((android.content.Context) null, missing, true, cl));
+    }
+
+    @Test
     public void registryBindingsHaveValidNonNullKeysAndImmutableClientMaps() {
         Map<ClientManager.Client, Map<String, NativeFeatureTarget>> all = NativeFeatureRegistry.allEntries();
         assertFalse(all.isEmpty());
@@ -623,7 +700,9 @@ public class NativeConfigControllerTest {
                 assertFalse(featEntry.getKey().isEmpty());
                 NativeFeatureTarget target = featEntry.getValue();
                 assertNotNull(target);
-                if (clientEntry.getKey() == ClientManager.Client.ExteraGram && target.fallbackTarget != null) {
+                if ((clientEntry.getKey() == ClientManager.Client.ExteraGram
+                        || clientEntry.getKey() == ClientManager.Client.EntinyGram)
+                        && target.fallbackTarget != null) {
                     assertEquals(target.nativeConfigBinding, target.fallbackTarget.nativeConfigBinding);
                 }
                 NativeConfigBinding b = target.nativeConfigBinding;
@@ -646,6 +725,11 @@ public class NativeConfigControllerTest {
                         break;
                     case SHARED_PREFS_BOOL:
                         assertNonEmpty(b.prefsName);
+                        assertNonEmpty(b.prefKey);
+                        assertFalse("gateKey + inverted must not coexist", b.gateKey != null && b.inverted);
+                        break;
+                    case INU_CONFIG_ITEM:
+                        assertNonEmpty(b.className);
                         assertNonEmpty(b.prefKey);
                         assertFalse("gateKey + inverted must not coexist", b.gateKey != null && b.inverted);
                         break;

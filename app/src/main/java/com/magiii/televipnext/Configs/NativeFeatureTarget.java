@@ -18,6 +18,8 @@ public final class NativeFeatureTarget {
         STATIC_FACTORY,
         /** ExteraGram SettingsRegistry.getInstance().handleLink(alias, null). */
         EXTERA_REGISTRY,
+        /** entinyGram SearchRegistry.tryHandleDeepLink(LaunchActivity, Intent). */
+        ENTINY_REGISTRY,
         /** Standalone android.app.Activity launched via Intent. */
         ANDROID_ACTIVITY,
         /** Feature is built-in with no navigable settings screen. */
@@ -34,6 +36,8 @@ public final class NativeFeatureTarget {
 
     private static final String EXTERA_SETTINGS_REGISTRY =
             "com.exteragram.messenger.preferences.utils.SettingsRegistry";
+    private static final String ENTINY_SEARCH_REGISTRY =
+            "desu.inugram.SearchRegistry";
     private static final String[] EMPTY_STRINGS = new String[0];
     private static final Object[] EMPTY_OBJECTS = new Object[0];
     private static final int[] EMPTY_INTS = new int[0];
@@ -115,6 +119,12 @@ public final class NativeFeatureTarget {
     public static Builder exteraRegistry(String alias) {
         Builder b = new Builder(LaunchMode.EXTERA_REGISTRY, EXTERA_SETTINGS_REGISTRY);
         b.nativeScrollKey = alias;
+        return b;
+    }
+
+    public static Builder entinyRegistry(String slug) {
+        Builder b = new Builder(LaunchMode.ENTINY_REGISTRY, ENTINY_SEARCH_REGISTRY);
+        b.nativeScrollKey = slug;
         return b;
     }
 

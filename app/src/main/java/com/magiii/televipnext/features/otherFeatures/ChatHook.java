@@ -46,7 +46,8 @@ public class ChatHook {
 
     public static void init() {
         if (initialized || ClientManager.is(ClientManager.Client.Nagram)
-                || ClientManager.is(ClientManager.Client.TelegramPlus)) {
+                || ClientManager.is(ClientManager.Client.TelegramPlus)
+                || ClientManager.is(ClientManager.Client.EntinyGram)) {
             return;
         }
         initialized = true;
