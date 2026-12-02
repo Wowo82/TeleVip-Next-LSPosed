@@ -125,6 +125,7 @@ public class ForwardAsCopyHelper {
                     Object replyToTopMsg = extractReplyToTopMsg(param.args);
 
                     boolean copyNormalFallback = attrEnabled && !forwardFromMyName;
+                    int account = resolveAccount(param.thisObject);
 
                     ArrayList<Object> restrictedMsgs = new ArrayList<>();
                     ArrayList<Object> normalMsgs = new ArrayList<>();
@@ -133,7 +134,7 @@ public class ForwardAsCopyHelper {
                     ArrayList<Object> passthrough = new ArrayList<>();
                     for (Object msgObj : messages) {
                         if (msgObj == null) continue;
-                        if (isRestrictedMessage(msgObj)) {
+                        if (isRestrictedMessage(msgObj, account)) {
                             restrictedMsgs.add(msgObj);
                             if (removeSaving) {
                                 restrictedCopy.add(msgObj);
@@ -181,10 +182,192 @@ public class ForwardAsCopyHelper {
                     }
                 }
             });
+            initForwardFromMyNameHook(smhClass);
+            initPlusShareForwardHook(smhClass);
             initChatForwardPanelHook();
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    /**
+     * Intercepts Plus Messenger's custom {@code processForwardFromMyName(ArrayList, long)} path
+     * ("Forward without quote") only for restricted ({@code noforwards}) messages so they are
+     * copied and re-uploaded locally, while leaving non-restricted messages on the native fast path.
+     */
+    private static void initForwardFromMyNameHook(Class<?> smhClass) {
+        try {
+            String mapped = Obfuscate.getMethodName("SendMessagesHelper", "processForwardFromMyName");
+            String methodName = TextUtils.isEmpty(mapped) ? "processForwardFromMyName" : mapped;
+            Method target = ReflectHelper.findMethodExactIfExists(
+                    smhClass, methodName, ArrayList.class, long.class);
+            if (target == null && !"processForwardFromMyName".equals(methodName)) {
+                target = ReflectHelper.findMethodExactIfExists(
+                        smhClass, "processForwardFromMyName", ArrayList.class, long.class);
+            }
+            if (target == null || Modifier.isStatic(target.getModifiers())
+                    || target.getReturnType() != void.class) {
+                return;
+            }
+
+            XposedCompat.hookMethod(target, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (param.args == null || param.args.length < 2) {
+                        return;
+                    }
+                    interceptRestrictedCopyForward(param, smhClass, true, true, 0, null);
+                }
+            });
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    /**
+     * Intercepts Plus Messenger's {@code ShareAlert} copy-forward helper
+     * ({@code PlusForwardHelper.processForwardFromMyName(ArrayList, long, boolean, int, MessageObject)})
+     * triggered whenever Quote is unchecked or Edit is checked, routing restricted messages through
+     * {@link #sendCopies} while keeping non-restricted messages on the native path.
+     */
+    private static void initPlusShareForwardHook(final Class<?> smhClass) {
+        try {
+            Class<?> helperCls = ClassLoad.getClass(ClassNames.PLUS_FORWARD_HELPER, Utils.classLoader, false);
+            if (helperCls == null) return;
+            String methodName = Obfuscate.getMethodName("PlusForwardHelper", "processForwardFromMyName");
+            if (TextUtils.isEmpty(methodName)) return;
+
+            Method target = null;
+            for (Method m : helperCls.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+                if (!m.getName().equals(methodName)) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length == 5 && pt[0] == ArrayList.class && pt[1] == long.class
+                        && pt[2] == boolean.class && pt[3] == int.class && !pt[4].isPrimitive()) {
+                    target = m;
+                    break;
+                }
+            }
+            if (target == null) return;
+
+            XposedCompat.hookMethod(target, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (param.args == null || param.args.length < 5) {
+                        return;
+                    }
+                    boolean notify = !(param.args[2] instanceof Boolean) || (Boolean) param.args[2];
+                    int scheduleDate = param.args[3] instanceof Integer ? (Integer) param.args[3] : 0;
+                    Object replyToTopMsg = isMessageObjectInstance(param.args[4]) ? param.args[4] : null;
+                    interceptRestrictedCopyForward(param, smhClass, false, notify, scheduleDate, replyToTopMsg);
+                }
+            });
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void interceptRestrictedCopyForward(
+            BaseMethodHook.MethodHookParam param,
+            Class<?> smhClass,
+            boolean useThisAsSmh,
+            boolean notify,
+            int scheduleDate,
+            Object replyToTopMsg) {
+        if (Boolean.TRUE.equals(BYPASS_INTERCEPT.get())) {
+            return;
+        }
+        boolean removeSaving = ConfigManager.removesContentSaving != null
+                && ConfigManager.removesContentSaving.isEnable();
+        if (!removeSaving) {
+            return;
+        }
+        if (param.args == null || param.args.length < 2
+                || !(param.args[0] instanceof ArrayList)
+                || !(param.args[1] instanceof Long)) {
+            return;
+        }
+
+        @SuppressWarnings("unchecked")
+        ArrayList<Object> messages = (ArrayList<Object>) param.args[0];
+        if (messages == null || messages.isEmpty()) {
+            return;
+        }
+
+        int account = resolveAccount(param.thisObject);
+        ArrayList<Object> restrictedCopy = new ArrayList<>();
+        ArrayList<Object> passthrough = new ArrayList<>();
+        partitionRestrictedMessages(messages, account, restrictedCopy, passthrough);
+        if (restrictedCopy.isEmpty()) {
+            return;
+        }
+
+        Object smh = useThisAsSmh
+                ? param.thisObject
+                : getSendMessagesHelperInstance(smhClass, account);
+        if (smh == null) {
+            return;
+        }
+
+        long peer = (Long) param.args[1];
+        sendCopies(smh, restrictedCopy, peer, true, false,
+                notify, scheduleDate, 0, replyToTopMsg, false, null);
+
+        if (passthrough.isEmpty()) {
+            param.setResult(null);
+        } else {
+            param.args[0] = passthrough;
+        }
+    }
+
+    private static int resolveAccount(Object controllerObj) {
+        if (controllerObj != null) {
+            try {
+                Field f = ReflectHelper.findFieldIfExists(controllerObj.getClass(), "currentAccount");
+                if (f != null && f.getType() == int.class) {
+                    f.setAccessible(true);
+                    int acc = f.getInt(controllerObj);
+                    if (acc >= 0) {
+                        return acc;
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        return UserConfig.getSelectedAccount();
+    }
+
+    private static void partitionRestrictedMessages(
+            ArrayList<Object> messages,
+            int account,
+            ArrayList<Object> restrictedOut,
+            ArrayList<Object> passthroughOut) {
+        for (Object msgObj : messages) {
+            if (msgObj == null) continue;
+            if (isRestrictedMessage(msgObj, account)) {
+                restrictedOut.add(msgObj);
+            } else {
+                passthroughOut.add(msgObj);
+            }
+        }
+    }
+
+    private static Object getSendMessagesHelperInstance(Class<?> smhClass, int account) {
+        if (smhClass == null) return null;
+        String getInst = Obfuscate.getMethodName("SendMessagesHelper", "getInstance");
+        String methodName = TextUtils.isEmpty(getInst) ? "getInstance" : getInst;
+        try {
+            Method m = ReflectHelper.findMethodExactIfExists(smhClass, methodName, int.class);
+            if (m == null && !"getInstance".equals(methodName)) {
+                m = ReflectHelper.findMethodExactIfExists(smhClass, "getInstance", int.class);
+            }
+            if (m != null && Modifier.isStatic(m.getModifiers())) {
+                m.setAccessible(true);
+                return m.invoke(null, account);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+        return null;
     }
 
     private static void initChatForwardPanelHook() {
@@ -528,7 +711,7 @@ public class ForwardAsCopyHelper {
         return arg.getClass().getName().contains("MessageObject");
     }
 
-    private static boolean isRestrictedMessage(Object msgObj) {
+    private static boolean isRestrictedMessage(Object msgObj, int account) {
         try {
             Object owner = getOwner(msgObj);
             if (owner != null) {
@@ -537,7 +720,8 @@ public class ForwardAsCopyHelper {
                 } catch (Throwable ignored) {}
             }
             long dialogId = getMessageDialogId(msgObj, owner);
-            Object mc = MessagesController.getMessagesController().getMessagesControllerObject();
+            MessagesController mcWrapper = MessagesController.getInstance(account);
+            Object mc = mcWrapper != null ? mcWrapper.getMessagesControllerObject() : null;
             if (dialogId < 0) {
                 Object chat = getChatById(mc, -dialogId);
                 if (chat != null && getBooleanField(chat, "noforwards")) {
@@ -696,7 +880,7 @@ public class ForwardAsCopyHelper {
         List<List<Object>> orderedBuckets = new ArrayList<>(albumBuckets.values());
         if (orderedBuckets.isEmpty()) return;
 
-        int account = UserConfig.getSelectedAccount();
+        int account = resolveAccount(smh);
 
         int idx = 0;
         boolean missingMediaNotified = false;

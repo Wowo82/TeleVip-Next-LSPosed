@@ -86,6 +86,7 @@ public class ClassNames {
     public static final String SEND_MESSAGE_PARAMS = "org.telegram.messenger.SendMessagesHelper$SendMessageParams";
     public static final String SENDING_MEDIA_INFO = "org.telegram.messenger.SendMessagesHelper$SendingMediaInfo";
     public static final String ACCOUNT_INSTANCE = "org.telegram.messenger.AccountInstance";
+    public static final String PLUS_FORWARD_HELPER = "org.telegram.plus.PlusForwardHelper";
     public static final String DIALOGS_ACTIVITY = "org.telegram.ui.DialogsActivity";
     public static final String DOWNLOAD_PROGRESS_ICON = "org.telegram.ui.DownloadProgressIcon";
     public static final String PROXY_DRAWABLE = "org.telegram.ui.Components.ProxyDrawable";

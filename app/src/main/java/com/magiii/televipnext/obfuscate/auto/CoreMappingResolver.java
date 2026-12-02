@@ -888,39 +888,7 @@ final class CoreMappingResolver {
                 }
                 String getInstName = scanner.findSingleMethod(userConfigDesc, true, userConfigDesc, "I");
                 ctx.addMethod("UserConfig", "getInstance", getInstName);
-                String selectedAccField = null;
-                if (getInstName != null) {
-                    for (DexScanner.FieldInfo f : scanner.getReadStaticFieldsInMethod(userConfigDesc, getInstName, new String[]{"I"}, userConfigDesc)) {
-                        if ("I".equals(f.typeDesc)) {
-                            selectedAccField = f.name;
-                            break;
-                        }
-                    }
-                }
-                if (selectedAccField == null) {
-                    selectedAccField = scanner.findSingleField(userConfigDesc, true, "I");
-                }
-                if (selectedAccField == null) {
-                    for (DexScanner.MethodInfo m : scanner.getMethods(userConfigDesc)) {
-                        if (m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 0) {
-                            String candidate = null;
-                            boolean valid = true;
-                            for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(userConfigDesc, m.name, new String[0], userConfigDesc)) {
-                                if ("I".equals(rf.typeDesc)) {
-                                    if (candidate == null) candidate = rf.name;
-                                    else if (!candidate.equals(rf.name)) {
-                                        valid = false;
-                                        break;
-                                    }
-                                }
-                            }
-                            if (valid && candidate != null) {
-                                selectedAccField = candidate;
-                                break;
-                            }
-                        }
-                    }
-                }
+                String selectedAccField = resolveSelectedAccountField(scanner, userConfigDesc, getInstName);
                 ctx.addField("UserConfig", "selectedAccount", selectedAccField);
                 if (tgnetObfuscated && tlObjectDesc != null) {
                     for (DexScanner.MethodInfo m : scanner.getMethods(userConfigDesc)) {
@@ -2756,6 +2724,7 @@ final class CoreMappingResolver {
         if (getInst != null) ctx.addMethod("SendMessagesHelper", "getInstance", getInst);
 
         DexScanner.MethodInfo fwdMethod = null;
+        DexScanner.MethodInfo fwdNoQuoteMethod = null;
         DexScanner.MethodInfo sendParamsMethod = null;
         DexScanner.MethodInfo prepPhoto = null;
         DexScanner.MethodInfo prepDoc = null;
@@ -2768,6 +2737,13 @@ final class CoreMappingResolver {
                     && "Z".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3])) {
                 if (fwdMethod == null || m.getInsnsSize() > fwdMethod.getInsnsSize()) {
                     fwdMethod = m;
+                }
+            } else if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                    && "Ljava/util/ArrayList;".equals(m.paramDescs[0]) && "J".equals(m.paramDescs[1])
+                    && m.getInsnsSize() > 100
+                    && (m.readsFieldNamed("grouped_id") || m.readsFieldNamed("media"))) {
+                if (fwdNoQuoteMethod == null || m.getInsnsSize() > fwdNoQuoteMethod.getInsnsSize()) {
+                    fwdNoQuoteMethod = m;
                 }
             } else if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
                     && m.paramDescs[0].startsWith("L")
@@ -2801,6 +2777,7 @@ final class CoreMappingResolver {
         }
 
         if (fwdMethod != null) ctx.addMethod("SendMessagesHelper", "sendMessageForward", fwdMethod.name);
+        if (fwdNoQuoteMethod != null) ctx.addMethod("SendMessagesHelper", "processForwardFromMyName", fwdNoQuoteMethod.name);
         if (prepPhoto != null) ctx.addMethod("SendMessagesHelper", "prepareSendingPhoto", prepPhoto.name);
         if (prepDoc != null) ctx.addMethod("SendMessagesHelper", "prepareSendingDocument", prepDoc.name);
         if (prepMedia != null) ctx.addMethod("SendMessagesHelper", "prepareSendingMedia", prepMedia.name);
@@ -2959,6 +2936,49 @@ final class CoreMappingResolver {
             if (isVideoField != null) {
                 ctx.addField("SendingMediaInfo", "isVideo", isVideoField);
             }
+        }
+
+        resolvePlusForwardHelper(ctx, scanner, baseControllerDesc);
+    }
+
+    /**
+     * Resolves Plus Messenger's custom {@code ShareAlert} copy-forward helper subclassing
+     * {@code BaseController} (e.g., {@code Lsm/h;} on 13.2.2.2) and its
+     * {@code processForwardFromMyName} entry point.
+     */
+    private static void resolvePlusForwardHelper(
+            MappingContext ctx, DexScanner scanner, String baseControllerDesc) {
+        final String[] plusHelperMethod = new String[1];
+        String plusHelperDesc = scanner.findClassByPredicate(null, (cls, flds, mths) -> {
+            if (baseControllerDesc != null && !baseControllerDesc.equals(scanner.getSuperClass(cls))) {
+                return false;
+            }
+            DexScanner.MethodInfo best = null;
+            for (DexScanner.MethodInfo m : mths) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 5
+                        && "Ljava/util/ArrayList;".equals(m.paramDescs[0])
+                        && "J".equals(m.paramDescs[1])
+                        && "Z".equals(m.paramDescs[2])
+                        && "I".equals(m.paramDescs[3])
+                        && m.paramDescs[4].startsWith("L")
+                        && m.getInsnsSize() > 200
+                        && m.readsFieldNamed("grouped_id")
+                        && m.readsFieldNamed("media")
+                        && m.usesString("groupId")) {
+                    if (best == null || m.getInsnsSize() > best.getInsnsSize()) {
+                        best = m;
+                    }
+                }
+            }
+            if (best != null) {
+                plusHelperMethod[0] = best.name;
+                return true;
+            }
+            return false;
+        });
+        if (plusHelperDesc != null && plusHelperMethod[0] != null) {
+            ctx.addClass(ClassNames.PLUS_FORWARD_HELPER, plusHelperDesc);
+            ctx.addMethod("PlusForwardHelper", "processForwardFromMyName", plusHelperMethod[0]);
         }
     }
 
@@ -3563,6 +3583,85 @@ final class CoreMappingResolver {
             }
         }
         return count == 1 ? match : null;
+    }
+
+    /**
+     * Resolves {@code UserConfig.selectedAccount} while avoiding {@code MAX_ACCOUNT_COUNT} on forks
+     * such as Plus Messenger where {@code MAX_ACCOUNT_COUNT} is a non-final static int read by
+     * {@code getInstance(int)}.
+     */
+    private static String resolveSelectedAccountField(
+            DexScanner scanner, String userConfigDesc, String getInstName) {
+        if (scanner == null || userConfigDesc == null) return null;
+
+        for (DexScanner.FieldInfo f : scanner.getFields(userConfigDesc)) {
+            if (f.isStatic && "I".equals(f.typeDesc) && "selectedAccount".equals(f.name)) {
+                return f.name;
+            }
+        }
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(userConfigDesc)) {
+            if (m.codeOff != 0 && m.usesString("selectedAccount")) {
+                for (DexScanner.FieldInfo wf : scanner.getWrittenStaticFieldsInMethod(
+                        userConfigDesc, m.name, m.paramDescs, userConfigDesc)) {
+                    if ("I".equals(wf.typeDesc)) {
+                        return wf.name;
+                    }
+                }
+            }
+        }
+
+        String single = scanner.findSingleField(userConfigDesc, true, "I");
+        if (single != null) {
+            return single;
+        }
+
+        Set<String> excludedMaxFields = new HashSet<>();
+        String firstInstRead = null;
+        if (getInstName != null) {
+            for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                    userConfigDesc, getInstName, new String[]{"I"}, userConfigDesc)) {
+                if ("I".equals(rf.typeDesc)) {
+                    excludedMaxFields.add(rf.name);
+                    if (firstInstRead == null) {
+                        firstInstRead = rf.name;
+                    }
+                }
+            }
+        }
+
+        String launchActDesc = DexScanner.javaToDesc(ClassNames.LAUNCH_ACTIVITY);
+        for (DexScanner.MethodInfo m : scanner.getMethods(launchActDesc)) {
+            if (m.codeOff == 0) continue;
+            for (DexScanner.FieldInfo wf : scanner.getWrittenStaticFieldsInMethod(
+                    launchActDesc, m.name, m.paramDescs, userConfigDesc)) {
+                if ("I".equals(wf.typeDesc) && !excludedMaxFields.contains(wf.name)) {
+                    return wf.name;
+                }
+            }
+        }
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(userConfigDesc)) {
+            if (!m.isStatic || !"I".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            String candidate = null;
+            boolean valid = true;
+            for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                    userConfigDesc, m.name, new String[0], userConfigDesc)) {
+                if ("I".equals(rf.typeDesc) && !excludedMaxFields.contains(rf.name)) {
+                    if (candidate == null) {
+                        candidate = rf.name;
+                    } else if (!candidate.equals(rf.name)) {
+                        valid = false;
+                        break;
+                    }
+                }
+            }
+            if (valid && candidate != null) {
+                return candidate;
+            }
+        }
+
+        return firstInstRead;
     }
 
 }
