@@ -684,10 +684,7 @@ final class CoreMappingResolver {
             if (chatSwipeBack == null) chatSwipeBack = ctx.methodMap.get("BaseFragment#isSwipeBackEnabled");
             if (chatSwipeBack != null) ctx.addMethod("ChatActivity", "isSwipeBackEnabled", chatSwipeBack);
 
-            String scrollToMsg = scanner.findSingleMethod(chatActDesc, false, "V", "I", "I", "Z", "I", "Z", "I");
-            if (scrollToMsg == null) {
-                scrollToMsg = scanner.findSingleMethod(chatActDesc, false, "V", "I", "I", "I", "I", "Z", "Z");
-            }
+            String scrollToMsg = resolveScrollToMessageIdMethod(scanner, chatActDesc);
             if (scrollToMsg != null) {
                 ctx.addMethod("ChatActivity", "scrollToMessageId", scrollToMsg);
             }
@@ -1335,6 +1332,12 @@ final class CoreMappingResolver {
                 TgnetMappingResolver.resolveDialogMessageField(ctx, scanner, msgCtrlDesc, deleteMeth);
 
                 TgnetMappingResolver.resolveMessagesControllerExtras(ctx, scanner, msgCtrlDesc);
+                if (chatActDesc != null) {
+                    String jumpToDate = resolveJumpToDateMethod(scanner, chatActDesc, msgCtrlDesc);
+                    if (jumpToDate != null) {
+                        ctx.addMethod("ChatActivity", "jumpToDate", jumpToDate);
+                    }
+                }
             }
 
             String fileLoaderDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", baseControllerDesc, "create load operation fileName=");
@@ -1801,6 +1804,12 @@ final class CoreMappingResolver {
                         : scanner.findSingleMethod(actionBarDesc, false, "V", abMenuClickDesc);
                 if (setCb != null) {
                     ctx.addMethod("ActionBar", "setActionBarMenuOnItemClick", setCb);
+                }
+                String cbField = MappingContext.hasFieldNamed(scanner, actionBarDesc, "actionBarMenuOnItemClick")
+                        ? "actionBarMenuOnItemClick"
+                        : scanner.findSingleField(actionBarDesc, false, abMenuClickDesc);
+                if (cbField != null) {
+                    ctx.addField("ActionBar", "actionBarMenuOnItemClick", cbField);
                 }
             }
         }
@@ -3662,6 +3671,79 @@ final class CoreMappingResolver {
         }
 
         return firstInstRead;
+    }
+
+    private static String resolveScrollToMessageIdMethod(DexScanner scanner, String chatActDesc) {
+        if (MappingContext.hasMethodNamed(scanner, chatActDesc, "scrollToMessageId")) {
+            return "scrollToMessageId";
+        }
+        String sixArg = scanner.findSingleMethod(chatActDesc, false, "V", "I", "I", "Z", "I", "Z", "I");
+        if (sixArg != null) return sixArg;
+
+        String reorderedSixArg = scanner.findSingleMethod(chatActDesc, false, "V", "I", "I", "I", "I", "Z", "Z");
+        if (reorderedSixArg != null) return reorderedSixArg;
+
+        DexScanner.MethodInfo coreNineArg = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 9
+                    && "I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
+                    && "Z".equals(m.paramDescs[2]) && "I".equals(m.paramDescs[3])
+                    && "Z".equals(m.paramDescs[4]) && "I".equals(m.paramDescs[5])
+                    && "Ljava/lang/Integer;".equals(m.paramDescs[6])
+                    && "[B".equals(m.paramDescs[7])
+                    && "Ljava/lang/Runnable;".equals(m.paramDescs[8])) {
+                if (coreNineArg == null || m.getInsnsSize() > coreNineArg.getInsnsSize()) {
+                    coreNineArg = m;
+                }
+            }
+        }
+        if (coreNineArg == null) return null;
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 6) continue;
+            boolean sixShape = ("I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
+                    && "Z".equals(m.paramDescs[2]) && "I".equals(m.paramDescs[3])
+                    && "Z".equals(m.paramDescs[4]) && "I".equals(m.paramDescs[5]))
+                    || ("I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
+                    && "I".equals(m.paramDescs[2]) && "I".equals(m.paramDescs[3])
+                    && "Z".equals(m.paramDescs[4]) && "Z".equals(m.paramDescs[5]));
+            if (!sixShape) continue;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    chatActDesc, m.name, m.paramDescs, chatActDesc)) {
+                if (coreNineArg.name.equals(ref.name) && ref.paramDescs.length == 9) {
+                    return m.name;
+                }
+            }
+        }
+        return coreNineArg.name;
+    }
+
+    private static String resolveJumpToDateMethod(DexScanner scanner, String chatActDesc, String msgCtrlDesc) {
+        if (MappingContext.hasMethodNamed(scanner, chatActDesc, "jumpToDate")) {
+            return "jumpToDate";
+        }
+        String match = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !"I".equals(m.paramDescs[0])) {
+                continue;
+            }
+            boolean callsLoadMessages = false;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    chatActDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                if ("V".equals(ref.returnDesc) && ref.paramDescs.length >= 10) {
+                    callsLoadMessages = true;
+                    break;
+                }
+            }
+            if (callsLoadMessages) {
+                if (match != null && !match.equals(m.name)) {
+                    return null;
+                }
+                match = m.name;
+            }
+        }
+        return match;
     }
 
 }

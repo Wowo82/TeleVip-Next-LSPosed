@@ -41,7 +41,7 @@ import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.features.otherFeatures.AlwaysSaveMedia;
 import com.magiii.televipnext.features.otherFeatures.CopyNameHook;
 import com.magiii.televipnext.features.otherFeatures.EditOnlineTextView;
-import com.magiii.televipnext.features.otherFeatures.FeatureInitializer;
+import com.magiii.televipnext.features.otherFeatures.ChatHook;
 import com.magiii.televipnext.features.otherFeatures.ShowProfileIdDc;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.logging.Logger;
@@ -503,7 +503,7 @@ public class ConfigManager {
             if (!ClientManager.is(ClientManager.Client.Telegraph)
                     && !ClientManager.is(ClientManager.Client.Nekogram)
                     && !ClientManager.is(ClientManager.Client.Cherrygram)) {
-                FeatureInitializer.init();
+                ChatHook.init();
                 CopyNameHook.init();
                 EditOnlineTextView.init();
             }
