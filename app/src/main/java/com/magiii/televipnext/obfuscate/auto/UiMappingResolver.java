@@ -1965,7 +1965,13 @@ final class UiMappingResolver {
 
         if (fadeViewField != null) ctx.addField("MainTabsActivity", "fadeView", fadeViewField);
         if (checkCallTabMethod != null) ctx.addMethod("MainTabsActivity", "checkUi_callTabVisible", checkCallTabMethod);
-        if (selectTabMethod != null) ctx.addMethod("MainTabsActivity", "selectTab", selectTabMethod);
+        if (selectTabMethod != null) {
+            ctx.addMethod("MainTabsActivity", "selectTab", selectTabMethod);
+            String indexToPosMethod = resolveMainTabsIndexToPosition(scanner, mainTabsDesc, selectTabMethod);
+            if (indexToPosMethod != null) {
+                ctx.addMethod("MainTabsActivity", "indexToPosition", indexToPosMethod);
+            }
+        }
         if (tabsPosMethod != null) ctx.addMethod("MainTabsActivity", "checkUi_tabsPosition", tabsPosMethod);
         if (fadeViewMethod != null) ctx.addMethod("MainTabsActivity", "checkUi_fadeView", fadeViewMethod);
 
@@ -2674,23 +2680,141 @@ final class UiMappingResolver {
         if (availMethod == null) return;
         ctx.addMethod("MessagesController", "isNewsFeedAvailable", availMethod);
 
-        String enabledMethod = null;
+        String callsTabShownMethod = resolveCallsTabShownMethod(
+                ctx, scanner, msgCtrlDesc, calledBoolMethods, availMethod);
+        if (callsTabShownMethod != null) {
+            ctx.addMethod("MessagesController", "callsTabShown", callsTabShownMethod);
+        }
+
+        String checkOptionalTabsMethod = resolveMainTabsCheckOptionalTabsMethod(
+                ctx, scanner, mainTabsDesc, msgCtrlDesc, availMethod, callsTabShownMethod);
+        if (checkOptionalTabsMethod != null) {
+            ctx.addMethod("MainTabsActivity", "checkOptionalTabs", checkOptionalTabsMethod);
+        }
+    }
+
+    private static String resolveCallsTabShownMethod(
+            MappingContext ctx,
+            DexScanner scanner,
+            String msgCtrlDesc,
+            Set<String> calledBoolMethods,
+            String availMethod) {
         for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
-            if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0
-                    && !availMethod.equals(m.name) && calledBoolMethods.contains(m.name)) {
-                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                        msgCtrlDesc, m.name, m.paramDescs, msgCtrlDesc)) {
-                    if (availMethod.equals(ref.name) && "Z".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
-                        enabledMethod = m.name;
+            if (!m.isStatic && "callsTabShown".equals(m.name)
+                    && m.paramDescs.length == 0 && "Z".equals(m.returnDesc)) {
+                return m.name;
+            }
+        }
+        String userConfigDesc = ctx.resolvedDescOrRaw(ClassNames.USER_CONFIG);
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0
+                    || availMethod.equals(m.name) || !calledBoolMethods.contains(m.name)) {
+                continue;
+            }
+            boolean callsAvail = false;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    msgCtrlDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                if (availMethod.equals(ref.name) && ref.paramDescs.length == 0
+                        && "Z".equals(ref.returnDesc)) {
+                    callsAvail = true;
+                    break;
+                }
+            }
+            if (!callsAvail) continue;
+            if (userConfigDesc != null) {
+                boolean readsUserConfigBool = false;
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        msgCtrlDesc, m.name, m.paramDescs, userConfigDesc)) {
+                    if ("Z".equals(rf.typeDesc)) {
+                        readsUserConfigBool = true;
                         break;
                     }
                 }
-                if (enabledMethod != null) break;
+                if (!readsUserConfigBool) continue;
+            }
+            return m.name;
+        }
+        return null;
+    }
+
+    private static String resolveMainTabsCheckOptionalTabsMethod(
+            MappingContext ctx,
+            DexScanner scanner,
+            String mainTabsDesc,
+            String msgCtrlDesc,
+            String availMethod,
+            String callsTabShownMethod) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(mainTabsDesc)) {
+            if (!m.isStatic && "checkOptionalTabs".equals(m.name)
+                    && m.paramDescs.length == 0 && "V".equals(m.returnDesc)) {
+                return m.name;
             }
         }
-        if (enabledMethod != null) {
-            ctx.addMethod("MessagesController", "isNewsFeedEnabled", enabledMethod);
+        String mappedOnResume = ctx.methodMap.get("MainTabsActivity#onResume");
+        String mappedTabsPos = ctx.methodMap.get("MainTabsActivity#checkUi_tabsPosition");
+        String mappedFadeView = ctx.methodMap.get("MainTabsActivity#checkUi_fadeView");
+        String showFeedField = ctx.fieldMap.get("MainTabsActivity#showFeedTab");
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(mainTabsDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            if ("<init>".equals(m.name) || "<clinit>".equals(m.name)
+                    || "onFragmentCreate".equals(m.name) || "onResume".equals(m.name)
+                    || (mappedOnResume != null && mappedOnResume.equals(m.name))
+                    || (mappedTabsPos != null && mappedTabsPos.equals(m.name))
+                    || (mappedFadeView != null && mappedFadeView.equals(m.name))) {
+                continue;
+            }
+            boolean callsAvail = false;
+            boolean callsCallsShown = (callsTabShownMethod == null);
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    mainTabsDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                    if (availMethod.equals(ref.name)) callsAvail = true;
+                    if (callsTabShownMethod != null && callsTabShownMethod.equals(ref.name)) {
+                        callsCallsShown = true;
+                    }
+                }
+            }
+            if (!callsAvail || !callsCallsShown) continue;
+
+            boolean writesBoolField = false;
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    mainTabsDesc, m.name, m.paramDescs, mainTabsDesc)) {
+                if (!wf.isStatic && "Z".equals(wf.typeDesc)
+                        && (showFeedField == null || showFeedField.equals(wf.name))) {
+                    writesBoolField = true;
+                    break;
+                }
+            }
+            if (writesBoolField) {
+                return m.name;
+            }
         }
+        return null;
+    }
+
+    private static String resolveMainTabsIndexToPosition(
+            DexScanner scanner, String mainTabsDesc, String selectTabMethod) {
+        if (selectTabMethod != null) {
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    mainTabsDesc, selectTabMethod, new String[]{"I", "Z"}, mainTabsDesc)) {
+                if (ref.paramDescs.length == 1 && "I".equals(ref.paramDescs[0]) && "I".equals(ref.returnDesc)) {
+                    return ref.name;
+                }
+            }
+        }
+        String single = null;
+        int count = 0;
+        for (DexScanner.MethodInfo m : scanner.getMethods(mainTabsDesc)) {
+            if (m.paramDescs.length == 1 && "I".equals(m.paramDescs[0]) && "I".equals(m.returnDesc)) {
+                if ("indexToPosition".equals(m.name)) {
+                    return m.name;
+                }
+                single = m.name;
+                count++;
+            }
+        }
+        return count == 1 ? single : null;
     }
 
 }

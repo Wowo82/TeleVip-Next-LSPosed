@@ -5,6 +5,7 @@ import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.ui.EnableNewsFeed;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
@@ -29,7 +30,7 @@ public class TelePremium {
             HMethod.hookMethod(userConfigCls, isPremMethod, new BaseMethodHook() {
                 @Override
                 public void beforeMethod(MethodHookParam param) {
-                    if (isLocalPremiumEnabled()
+                    if ((isLocalPremiumEnabled() && !EnableNewsFeed.isInNewsFeedCheck())
                             || (LocalFolderOrder.isEnabled() && LocalFolderOrder.isFolderReorderContextActive())) {
                         param.setResult(true);
                     }

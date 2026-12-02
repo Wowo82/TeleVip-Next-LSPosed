@@ -35,6 +35,7 @@ import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
+import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -1301,6 +1302,7 @@ public class SettingsActivity {
         boolean isHidePhone = Keys.HidePhone.equals(key);
         boolean isCopyAttribution = Keys.SayWhereCopyCameFrom.equals(key);
         boolean isShowMediaFileSize = Keys.ShowMediaFileSize.equals(key);
+        boolean isBottomBarTabs = Keys.HideBottomBarTabs.equals(key);
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
@@ -1353,7 +1355,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1436,8 +1438,10 @@ public class SettingsActivity {
 
             if (isCopyAttribution) {
                 valTv.setText(getCopyAttributionLabel(CopyAttributionConfig.isEnabled()));
-            } else {
+            } else if (isShowMediaFileSize) {
                 valTv.setText(getMediaFileSizeLabel());
+            } else {
+                valTv.setText(getBottomBarTabsLabel());
             }
 
             if (isRtl) {
@@ -1461,7 +1465,7 @@ public class SettingsActivity {
                         ForwardAsCopyHelper.init();
                         updateHeaderRestartIndicator();
                     });
-                } else {
+                } else if (isShowMediaFileSize) {
                     MediaFileSizeSheet.show(context, p, () -> {
                         boolean enabled = MediaFileSizeConfig.isEnabled();
                         item.setEnable(enabled);
@@ -1470,6 +1474,13 @@ public class SettingsActivity {
                             ShowMediaFileSize.init();
                         }
                     });
+                } else {
+                    nativeChipController.confirmNativeConflictIfNeeded(item, () ->
+                            BottomBarTabsSheet.show(context, p, () -> {
+                                item.setEnable(BottomBarTabsConfig.isCustomized());
+                                valTv.setText(getBottomBarTabsLabel());
+                                HideBottomBarTabs.init();
+                            }));
                 }
             });
         } else {
@@ -1824,6 +1835,14 @@ public class SettingsActivity {
                 MediaFileSizeConfig.load(),
                 Translator.get(Keys.MediaFileSizeOn),
                 Translator.get(Keys.MediaFileSizeOff));
+    }
+
+    private String getBottomBarTabsLabel() {
+        return BottomBarTabsConfig.formatSummaryLabel(
+                BottomBarTabsConfig.load(),
+                Translator.get(Keys.BottomTabsDefault),
+                Translator.get(Keys.BottomTabsCustom),
+                Translator.get(Keys.BottomTabsHidden));
     }
 
     private LinearLayout.LayoutParams marginLp(int l, int t, int r, int b) {

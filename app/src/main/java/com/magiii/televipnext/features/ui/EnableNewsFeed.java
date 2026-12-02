@@ -13,47 +13,93 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import java.lang.reflect.Method;
 
 /**
- * Forces Telegram's client-side {@code news_feed} gates to return {@code true} so the hidden
- * News Feed bottom tab in Telegram 13.4+ can be tested on-device.
+ * Controls Telegram 13.4+ optional bottom-bar tab gates ({@code newsFeedAllowed} and
+ * {@code callsTabShown}) and isolates {@code newsFeedAllowed} from {@code LocalPremiumStatus}
+ * when Slot 2 is set to Auto.
  */
 public class EnableNewsFeed {
 
-    private static final String[] GATE_METHOD_KEYS = {"isNewsFeedAvailable", "isNewsFeedEnabled"};
+    private static final String KEY_NEWS_FEED_AVAILABLE = "isNewsFeedAvailable";
+    private static final String KEY_CALLS_TAB_SHOWN = "callsTabShown";
 
-    public static boolean isEnable = false;
+    private static final ThreadLocal<Boolean> IN_NEWS_FEED_CHECK = new ThreadLocal<>();
+
+    private static volatile boolean loaded = false;
+
+    public static boolean isInNewsFeedCheck() {
+        return Boolean.TRUE.equals(IN_NEWS_FEED_CHECK.get());
+    }
 
     public static boolean isSupported() {
         Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
-        if (mcCls == null) return false;
-        for (String key : GATE_METHOD_KEYS) {
-            if (findGateMethod(mcCls, key) != null) {
-                return true;
-            }
-        }
-        return false;
+        return mcCls != null && findGateMethod(mcCls, KEY_NEWS_FEED_AVAILABLE) != null;
+    }
+
+    public static boolean isCallsTabSupported() {
+        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
+        return mcCls != null && findGateMethod(mcCls, KEY_CALLS_TAB_SHOWN) != null;
+    }
+
+    private static boolean isNativeLocked() {
+        return ConfigManager.hideBottomBarTabs != null && ConfigManager.hideBottomBarTabs.isNativeBuiltIn();
     }
 
     public static void init() {
         try {
-            if (isEnable) return;
-            isEnable = true;
+            if (loaded) return;
+            loaded = true;
 
             Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
-            if (mcCls == null) return;
+            if (mcCls == null) {
+                loaded = false;
+                return;
+            }
 
-            for (String key : GATE_METHOD_KEYS) {
-                Method m = findGateMethod(mcCls, key);
-                if (m == null) continue;
-                HMethod.hookMethod(m, new BaseMethodHook() {
+            Method newsAvailMethod = findGateMethod(mcCls, KEY_NEWS_FEED_AVAILABLE);
+            if (newsAvailMethod != null) {
+                HMethod.hookMethod(newsAvailMethod, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        if (ConfigManager.enableNewsFeed != null && ConfigManager.enableNewsFeed.isEnable()) {
+                        if (!isNativeLocked()) {
+                            int mode = BottomBarTabsConfig.getSlot2Mode();
+                            if (mode == BottomBarTabsConfig.SLOT2_NEWS) {
+                                param.setResult(true);
+                                return;
+                            }
+                            if (mode == BottomBarTabsConfig.SLOT2_CONTACTS
+                                    || mode == BottomBarTabsConfig.SLOT2_HIDE) {
+                                param.setResult(false);
+                                return;
+                            }
+                        }
+                        IN_NEWS_FEED_CHECK.set(Boolean.TRUE);
+                    }
+
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        IN_NEWS_FEED_CHECK.remove();
+                    }
+                });
+            }
+
+            Method callsShownMethod = findGateMethod(mcCls, KEY_CALLS_TAB_SHOWN);
+            if (callsShownMethod != null) {
+                HMethod.hookMethod(callsShownMethod, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (isNativeLocked()) return;
+                        int mode = BottomBarTabsConfig.getSlot3Mode();
+                        if (mode == BottomBarTabsConfig.SLOT3_CALLS) {
                             param.setResult(true);
+                        } else if (mode == BottomBarTabsConfig.SLOT3_SETTINGS
+                                || mode == BottomBarTabsConfig.SLOT3_HIDE) {
+                            param.setResult(false);
                         }
                     }
                 });
             }
         } catch (Throwable t) {
+            loaded = false;
             Logger.e(t);
         }
     }

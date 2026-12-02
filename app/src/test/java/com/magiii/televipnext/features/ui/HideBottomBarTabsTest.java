@@ -87,4 +87,48 @@ public class HideBottomBarTabsTest {
         assertFalse(layout.feedFirstLayout);
         assertTrue(layout.nagramSettingsSlide);
     }
+
+    @Test
+    public void resolveDynamicPositions_placesNewsOnLeftAndChatsAtOneOnTelegram1341() {
+        HideBottomBarTabs.TabLayout base = HideBottomBarTabs.resolveTabLayout(6, true, false, 4, 2, 3);
+        HideBottomBarTabs.TabLayout updated = HideBottomBarTabs.resolveDynamicPositions(base, 1, 0, 2, 3);
+
+        assertEquals(1, updated.posChats);
+        assertEquals(0, updated.posContacts);
+        assertEquals(2, updated.posCallsOrSettings);
+        assertEquals(3, updated.posProfile);
+        assertEquals(4, updated.tabsCount);
+    }
+
+    @Test
+    public void resolveDynamicPositions_keepsChatsAtZeroWhenNewsDisabled() {
+        HideBottomBarTabs.TabLayout base = HideBottomBarTabs.resolveTabLayout(6, true, false, 4, 2, 3);
+        HideBottomBarTabs.TabLayout updated = HideBottomBarTabs.resolveDynamicPositions(base, 0, 1, 2, 3);
+
+        assertEquals(0, updated.posChats);
+        assertEquals(1, updated.posContacts);
+        assertEquals(2, updated.posCallsOrSettings);
+        assertEquals(3, updated.posProfile);
+    }
+
+    @Test
+    public void resolveDynamicPositions_rejectsConflictingOrOutOfBoundsPositions() {
+        HideBottomBarTabs.TabLayout base = HideBottomBarTabs.resolveTabLayout(6, true, false, 4, 2, 3);
+
+        HideBottomBarTabs.TabLayout conflict = HideBottomBarTabs.resolveDynamicPositions(base, 1, 1, 2, 3);
+        assertEquals(base.posChats, conflict.posChats);
+        assertEquals(base.posContacts, conflict.posContacts);
+
+        HideBottomBarTabs.TabLayout conflictSettings = HideBottomBarTabs.resolveDynamicPositions(base, 2, 0, 2, 3);
+        assertEquals(base.posChats, conflictSettings.posChats);
+        assertEquals(base.posCallsOrSettings, conflictSettings.posCallsOrSettings);
+
+        HideBottomBarTabs.TabLayout conflictProfile = HideBottomBarTabs.resolveDynamicPositions(base, 3, 0, 2, 3);
+        assertEquals(base.posChats, conflictProfile.posChats);
+        assertEquals(base.posProfile, conflictProfile.posProfile);
+
+        HideBottomBarTabs.TabLayout oob = HideBottomBarTabs.resolveDynamicPositions(base, -1, 0, 2, 4);
+        assertEquals(base.posChats, oob.posChats);
+        assertEquals(base.posProfile, oob.posProfile);
+    }
 }

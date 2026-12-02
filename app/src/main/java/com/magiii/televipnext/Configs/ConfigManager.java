@@ -4,6 +4,7 @@ import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Clients.Telegraph;
 import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
+import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.DisableChannelSwipeBack;
 import com.magiii.televipnext.features.ui.DisableNumberRounding;
 import com.magiii.televipnext.features.ui.DisableProfileSwipeBack;
@@ -105,10 +106,6 @@ public class ConfigManager {
     //UI
     public static ConfigItem ui;
     public static ConfigItem hideBottomBarTabs;
-    public static ConfigItem hideBottomTabContacts;
-    public static ConfigItem hideBottomTabSettingsCalls;
-    public static ConfigItem hideBottomTabProfile;
-    public static ConfigItem enableNewsFeed;
     public static ConfigItem hideNewChatButton;
     public static ConfigItem hidePinnedMessages;
     public static ConfigItem disableChannelSwipeBack;
@@ -317,32 +314,13 @@ public class ConfigManager {
         items.add(ui);
 
         hideBottomBarTabs = null;
-        hideBottomTabContacts = null;
-        hideBottomTabSettingsCalls = null;
-        hideBottomTabProfile = null;
         if (HideBottomBarTabs.isSupported() || hasNativeHideBottomBarTabs()) {
-            List<ConfigItem> childrenBottomTabs = new ArrayList<>();
-            hideBottomTabContacts = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideBottomTabContacts,
-                    ConfigPreferences.getBoolean(Keys.HideBottomTabContacts), HideBottomBarTabs::init));
-            childrenBottomTabs.add(hideBottomTabContacts);
-
-            hideBottomTabSettingsCalls = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideBottomTabSettingsCalls,
-                    ConfigPreferences.getBoolean(Keys.HideBottomTabSettingsCalls), HideBottomBarTabs::init));
-            childrenBottomTabs.add(hideBottomTabSettingsCalls);
-
-            hideBottomTabProfile = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideBottomTabProfile,
-                    ConfigPreferences.getBoolean(Keys.HideBottomTabProfile), HideBottomBarTabs::init));
-            childrenBottomTabs.add(hideBottomTabProfile);
-
-            hideBottomBarTabs = bindNative(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HideBottomBarTabs, childrenBottomTabs));
+            hideBottomBarTabs = bindNative(new ConfigItem(
+                    ConfigItem.TEXT,
+                    Keys.HideBottomBarTabs,
+                    BottomBarTabsConfig.isCustomized(),
+                    HideBottomBarTabs::init));
             items.add(hideBottomBarTabs);
-        }
-
-        enableNewsFeed = null;
-        if (EnableNewsFeed.isSupported()) {
-            enableNewsFeed = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableNewsFeed, true,
-                    ConfigPreferences.getBoolean(Keys.EnableNewsFeed), EnableNewsFeed::init));
-            items.add(enableNewsFeed);
         }
 
         hideNewChatButton = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideNewChatButton,
@@ -579,8 +557,11 @@ public class ConfigManager {
             if (showUserID != null && !showUserID.isNativeBuiltIn()) {
                 ShowProfileIdDc.init();
             }
+            if (EnableNewsFeed.isSupported()) {
+                EnableNewsFeed.init();
+            }
             if (hideBottomBarTabs != null && !hideBottomBarTabs.isNativeBuiltIn()
-                    && !hideBottomBarTabs.isAllSwitchChildrenNative() && HideBottomBarTabs.isSupported()) {
+                    && HideBottomBarTabs.isSupported()) {
                 HideBottomBarTabs.init();
             }
             if (hideNewChatButton != null && !hideNewChatButton.isNativeBuiltIn()) {
