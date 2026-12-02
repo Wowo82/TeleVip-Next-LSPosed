@@ -12,7 +12,7 @@ public class MediaFileSizeConfigTest {
     @Test
     public void masterOffDisablesEveryKind() {
         MediaFileSizeConfig.Config cfg = new MediaFileSizeConfig.Config(
-                false, true, true, true, true, true, true, true);
+                false, true, true, true, true, true, true, true, true);
         assertFalse(cfg.isKindEnabled(MediaFileSizeConfig.KIND_PHOTO));
         assertFalse(cfg.isKindEnabled(MediaFileSizeConfig.KIND_VIDEO));
         assertFalse(cfg.isKindEnabled(MediaFileSizeConfig.KIND_GIF));
@@ -20,13 +20,14 @@ public class MediaFileSizeConfigTest {
         assertFalse(cfg.isKindEnabled(MediaFileSizeConfig.KIND_ROUND_VIDEO));
         assertFalse(cfg.isKindEnabled(MediaFileSizeConfig.KIND_VOICE));
         assertFalse(cfg.isKindEnabled(MediaFileSizeConfig.KIND_MUSIC));
+        assertFalse(cfg.isKindEnabled(MediaFileSizeConfig.KIND_STICKER));
         assertEquals("Off", MediaFileSizeConfig.formatSummaryLabel(cfg, "On", "Off"));
     }
 
     @Test
     public void perTypeTogglesFilterIndependently() {
         MediaFileSizeConfig.Config cfg = new MediaFileSizeConfig.Config(
-                true, true, false, true, false, true, false, true);
+                true, true, false, true, false, true, false, true, false);
         assertTrue(cfg.isKindEnabled(MediaFileSizeConfig.KIND_PHOTO));
         assertFalse(cfg.isKindEnabled(MediaFileSizeConfig.KIND_VIDEO));
         assertTrue(cfg.isKindEnabled(MediaFileSizeConfig.KIND_ROUND_VIDEO));
@@ -34,25 +35,35 @@ public class MediaFileSizeConfigTest {
         assertTrue(cfg.isKindEnabled(MediaFileSizeConfig.KIND_DOCUMENT));
         assertFalse(cfg.isKindEnabled(MediaFileSizeConfig.KIND_MUSIC));
         assertTrue(cfg.isKindEnabled(MediaFileSizeConfig.KIND_VOICE));
+        assertFalse(cfg.isKindEnabled(MediaFileSizeConfig.KIND_STICKER));
         assertFalse(cfg.isKindEnabled(MediaFileSizeConfig.KIND_NONE));
         assertEquals(4, cfg.enabledTypeCount());
-        assertEquals("4/7", MediaFileSizeConfig.formatSummaryLabel(cfg, "On", "Off"));
+        assertEquals("4/8", MediaFileSizeConfig.formatSummaryLabel(cfg, "On", "Off"));
+
+        MediaFileSizeConfig.Config stickerOnly = new MediaFileSizeConfig.Config(
+                true, false, false, false, false, false, false, false, true);
+        assertTrue(stickerOnly.isKindEnabled(MediaFileSizeConfig.KIND_STICKER));
+        assertEquals("1/8", MediaFileSizeConfig.formatSummaryLabel(stickerOnly, "On", "Off"));
     }
 
     @Test
     public void summaryLabelReflectsAllEnabledOrAllSubTogglesDisabled() {
         MediaFileSizeConfig.Config allOn = new MediaFileSizeConfig.Config(
-                true, true, true, true, true, true, true, true);
+                true, true, true, true, true, true, true, true, true);
         assertEquals("On", MediaFileSizeConfig.formatSummaryLabel(allOn, "On", "Off"));
 
+        MediaFileSizeConfig.Config defaultLike = new MediaFileSizeConfig.Config(
+                true, true, true, true, true, true, true, true, false);
+        assertEquals("7/8", MediaFileSizeConfig.formatSummaryLabel(defaultLike, "On", "Off"));
+
         MediaFileSizeConfig.Config allSubOff = new MediaFileSizeConfig.Config(
-                true, false, false, false, false, false, false, false);
+                true, false, false, false, false, false, false, false, false);
         assertEquals("Off", MediaFileSizeConfig.formatSummaryLabel(allSubOff, "On", "Off"));
     }
 
     @Test
     public void documentClassifierDistinguishesVoiceMusicRoundVideoAndVisualMedia() {
-        assertEquals(MediaFileSizeConfig.KIND_NONE,
+        assertEquals(MediaFileSizeConfig.KIND_STICKER,
                 MediaFileSizeConfig.classifyDocumentKind(true, false, false, false, false, false, false, false, false));
         assertEquals(MediaFileSizeConfig.KIND_ROUND_VIDEO,
                 MediaFileSizeConfig.classifyDocumentKind(false, true, false, false, false, false, false, false, false));
@@ -73,11 +84,13 @@ public class MediaFileSizeConfigTest {
         assertTrue(MediaFileSizeConfig.isInlineDurationKind(MediaFileSizeConfig.KIND_MUSIC));
         assertTrue(MediaFileSizeConfig.isInlineDurationKind(MediaFileSizeConfig.KIND_ROUND_VIDEO));
         assertFalse(MediaFileSizeConfig.isInlineDurationKind(MediaFileSizeConfig.KIND_VIDEO));
+        assertFalse(MediaFileSizeConfig.isInlineDurationKind(MediaFileSizeConfig.KIND_STICKER));
 
         assertTrue(MediaFileSizeConfig.isOverlayBadgeKind(MediaFileSizeConfig.KIND_PHOTO));
         assertTrue(MediaFileSizeConfig.isOverlayBadgeKind(MediaFileSizeConfig.KIND_VIDEO));
         assertTrue(MediaFileSizeConfig.isOverlayBadgeKind(MediaFileSizeConfig.KIND_GIF));
         assertTrue(MediaFileSizeConfig.isOverlayBadgeKind(MediaFileSizeConfig.KIND_DOCUMENT));
+        assertTrue(MediaFileSizeConfig.isOverlayBadgeKind(MediaFileSizeConfig.KIND_STICKER));
         assertFalse(MediaFileSizeConfig.isOverlayBadgeKind(MediaFileSizeConfig.KIND_ROUND_VIDEO));
     }
 

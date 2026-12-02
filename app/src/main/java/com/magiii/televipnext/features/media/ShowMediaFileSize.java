@@ -41,6 +41,7 @@ public class ShowMediaFileSize {
     private static final int KIND_VIDEO = MediaFileSizeConfig.KIND_VIDEO;
     private static final int KIND_GIF = MediaFileSizeConfig.KIND_GIF;
     private static final int KIND_DOCUMENT = MediaFileSizeConfig.KIND_DOCUMENT;
+    private static final int KIND_STICKER = MediaFileSizeConfig.KIND_STICKER;
 
     private static final float MIN_MEDIA_SIDE_DP = 48f;
     private static final float COMPACT_WIDTH_DP = 96f;
@@ -108,7 +109,6 @@ public class ShowMediaFileSize {
     private static Method msgIsMusicMethod;
 
     private static Field ownerMediaField;
-    private static Field ownerTtlField;
     private static Field ownerAttachPathField;
 
     private static final class CachedMediaInfo {
@@ -251,7 +251,6 @@ public class ShowMediaFileSize {
         synchronized (ShowMediaFileSize.class) {
             if (ownerReflectionInitialized) return;
             Class<?> ownerCls = owner.getClass();
-            ownerTtlField = findFieldWithFallback(ownerCls, "TLRPC$Message", "ttl", "ttl");
             ownerAttachPathField = findFieldWithFallback(ownerCls, "TLRPC$Message", "attachPath", "attachPath");
             ownerMediaField = findFieldWithFallback(ownerCls, "TLRPC$Message", "media", "media");
             if (ownerMediaField == null) {
@@ -391,7 +390,7 @@ public class ShowMediaFileSize {
             float imageY, float imageW, float imageH,
             float pillW, float pillH, float margin, float density) {
         float top = imageY + imageH - margin - pillH;
-        if (info.kind == KIND_DOCUMENT || !isTimeDrawnOnPhoto(cell)) {
+        if (info.kind == KIND_DOCUMENT || (!isTimeDrawnOnPhoto(cell) && info.kind != KIND_STICKER)) {
             return top;
         }
         int timeW = readTimeWidth(cell);
@@ -491,9 +490,6 @@ public class ShowMediaFileSize {
             if (owner == null) return NONE;
 
             ensureOwnerReflection(owner);
-            if (ownerTtlField != null && ownerTtlField.getInt(owner) > 0) {
-                return NONE;
-            }
 
             Object media = ownerMediaField != null ? ownerMediaField.get(owner) : null;
             if (media == null) return NONE;
@@ -580,6 +576,7 @@ public class ShowMediaFileSize {
     private static CachedMediaInfo resolveDocumentInfo(Object msgObj, Object owner, Object document) {
         String mimeType = readStringField(document, "mime_type");
         boolean isSticker = "application/x-tgsticker".equals(mimeType);
+        boolean isCustomEmoji = false;
         boolean isAudioMime = mimeType != null && mimeType.startsWith("audio/");
 
         boolean isRoundVideo = false;
@@ -593,9 +590,12 @@ public class ShowMediaFileSize {
             for (Object attr : attrs) {
                 if (attr == null) continue;
                 String an = attr.getClass().getSimpleName();
-                if (an.contains("Sticker") || an.contains("CustomEmoji")) {
-                    isSticker = true;
+                if (an.contains("CustomEmoji")) {
+                    isCustomEmoji = true;
                     break;
+                }
+                if (an.contains("Sticker")) {
+                    isSticker = true;
                 }
                 if (an.contains("Audio")) {
                     isAudioAttr = true;
@@ -616,15 +616,15 @@ public class ShowMediaFileSize {
             }
         }
 
-        if (isSticker) return NONE;
-        if (!isVideo && !isGif && !isRoundVideo && mimeType != null && mimeType.startsWith("video/")) {
+        if (isCustomEmoji) return NONE;
+        if (!isSticker && !isVideo && !isGif && !isRoundVideo && mimeType != null && mimeType.startsWith("video/")) {
             isVideo = true;
         }
 
         boolean msgIsVoice = callBoolMethod(msgIsVoiceMethod, msgObj);
         boolean msgIsMusic = callBoolMethod(msgIsMusicMethod, msgObj);
         int kind = MediaFileSizeConfig.classifyDocumentKind(
-                false, isRoundVideo, isAudioAttr, isVoiceAttr, isGif, isVideo, isAudioMime, msgIsVoice, msgIsMusic);
+                isSticker, isRoundVideo, isAudioAttr, isVoiceAttr, isGif, isVideo, isAudioMime, msgIsVoice, msgIsMusic);
         if (kind == MediaFileSizeConfig.KIND_NONE) return NONE;
 
         Object thumbsObj = readNamedObjectField(document, "thumbs");

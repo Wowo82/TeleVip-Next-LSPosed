@@ -21,7 +21,8 @@ public final class MediaFileSizeConfig {
     public static final int KIND_ROUND_VIDEO = 5;
     public static final int KIND_VOICE = 6;
     public static final int KIND_MUSIC = 7;
-    public static final int TOTAL_TYPES = 7;
+    public static final int KIND_STICKER = 8;
+    public static final int TOTAL_TYPES = 8;
 
     private static final String DURATION_SEPARATOR = " \u00B7 ";
 
@@ -39,6 +40,7 @@ public final class MediaFileSizeConfig {
         public final boolean document;
         public final boolean music;
         public final boolean voice;
+        public final boolean sticker;
 
         public Config(
                 boolean enabled,
@@ -48,7 +50,8 @@ public final class MediaFileSizeConfig {
                 boolean gif,
                 boolean document,
                 boolean music,
-                boolean voice) {
+                boolean voice,
+                boolean sticker) {
             this.enabled = enabled;
             this.photo = photo;
             this.video = video;
@@ -57,6 +60,7 @@ public final class MediaFileSizeConfig {
             this.document = document;
             this.music = music;
             this.voice = voice;
+            this.sticker = sticker;
         }
 
         public boolean isKindEnabled(int kind) {
@@ -76,6 +80,8 @@ public final class MediaFileSizeConfig {
                     return voice;
                 case KIND_MUSIC:
                     return music;
+                case KIND_STICKER:
+                    return sticker;
                 default:
                     return false;
             }
@@ -90,6 +96,7 @@ public final class MediaFileSizeConfig {
             if (document) count++;
             if (music) count++;
             if (voice) count++;
+            if (sticker) count++;
             return count;
         }
     }
@@ -103,7 +110,8 @@ public final class MediaFileSizeConfig {
                 getGifEnabled(),
                 getDocumentEnabled(),
                 getMusicEnabled(),
-                getVoiceEnabled()
+                getVoiceEnabled(),
+                getStickerEnabled()
         );
     }
 
@@ -137,11 +145,18 @@ public final class MediaFileSizeConfig {
     public static boolean getVoiceEnabled() { return getBoolDefaultTrue(Keys.MediaFileSizeVoice); }
     public static void setVoiceEnabled(boolean v) { putBool(Keys.MediaFileSizeVoice, v); }
 
+    public static boolean getStickerEnabled() { return getBoolDefaultFalse(Keys.MediaFileSizeSticker); }
+    public static void setStickerEnabled(boolean v) { putBool(Keys.MediaFileSizeSticker, v); }
+
     private static boolean getBoolDefaultTrue(String key) {
         if (!ConfigPreferences.isInitialized() || !ConfigPreferences.contains(key)) {
             return true;
         }
         return ConfigPreferences.getBoolean(key);
+    }
+
+    private static boolean getBoolDefaultFalse(String key) {
+        return ConfigPreferences.isInitialized() && ConfigPreferences.getBoolean(key);
     }
 
     private static void putBool(String key, boolean v) {
@@ -159,7 +174,7 @@ public final class MediaFileSizeConfig {
             boolean isAudioMime,
             boolean msgIsVoice,
             boolean msgIsMusic) {
-        if (isSticker) return KIND_NONE;
+        if (isSticker) return KIND_STICKER;
         if (isRoundVideo) return KIND_ROUND_VIDEO;
         if (isVoiceAttr || msgIsVoice) return KIND_VOICE;
         if (isAudioAttr || isAudioMime || msgIsMusic) return KIND_MUSIC;
@@ -173,7 +188,8 @@ public final class MediaFileSizeConfig {
     }
 
     public static boolean isOverlayBadgeKind(int kind) {
-        return kind == KIND_PHOTO || kind == KIND_VIDEO || kind == KIND_GIF || kind == KIND_DOCUMENT;
+        return kind == KIND_PHOTO || kind == KIND_VIDEO || kind == KIND_GIF
+                || kind == KIND_DOCUMENT || kind == KIND_STICKER;
     }
 
     public static String formatFileSize(long bytes) {

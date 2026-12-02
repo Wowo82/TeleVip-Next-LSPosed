@@ -49,6 +49,7 @@ final class MediaFileSizeSheet {
             new TypeEntry(Keys.MediaFileSizeDocument, MediaFileSizeConfig::getDocumentEnabled, MediaFileSizeConfig::setDocumentEnabled),
             new TypeEntry(Keys.MediaFileSizeMusic, MediaFileSizeConfig::getMusicEnabled, MediaFileSizeConfig::setMusicEnabled),
             new TypeEntry(Keys.MediaFileSizeVoice, MediaFileSizeConfig::getVoiceEnabled, MediaFileSizeConfig::setVoiceEnabled),
+            new TypeEntry(Keys.MediaFileSizeSticker, MediaFileSizeConfig::getStickerEnabled, MediaFileSizeConfig::setStickerEnabled),
     };
 
     private MediaFileSizeSheet() {}
@@ -90,12 +91,14 @@ final class MediaFileSizeSheet {
             TextView videoPill = createSamplePill(activity, mediumTf);
             TextView gifPill = createSamplePill(activity, mediumTf);
             TextView docPill = createSamplePill(activity, mediumTf);
+            TextView stickerPill = createSamplePill(activity, mediumTf);
             HorizontalScrollView badgeScroll = new HorizontalScrollView(activity);
             badgeScroll.setHorizontalScrollBarEnabled(false);
             badgeRow.addView(photoPill);
             badgeRow.addView(videoPill, pillMarginLp(activity));
             badgeRow.addView(gifPill, pillMarginLp(activity));
             badgeRow.addView(docPill, pillMarginLp(activity));
+            badgeRow.addView(stickerPill, pillMarginLp(activity));
             badgeScroll.addView(badgeRow);
             previewBox.addView(badgeScroll);
 
@@ -151,6 +154,7 @@ final class MediaFileSizeSheet {
                 updateSamplePill(videoPill, p, cfg.isKindEnabled(MediaFileSizeConfig.KIND_VIDEO), "18.6 MB");
                 updateSamplePill(gifPill, p, cfg.isKindEnabled(MediaFileSizeConfig.KIND_GIF), "940.0 KB");
                 updateSamplePill(docPill, p, cfg.isKindEnabled(MediaFileSizeConfig.KIND_DOCUMENT), "4.1 MB");
+                updateSamplePill(stickerPill, p, cfg.isKindEnabled(MediaFileSizeConfig.KIND_STICKER), "48.2 KB");
 
                 inlineVoiceTv.setText(formatInlinePreview(
                         Keys.MediaFileSizeVoice, "00:23", "142.3 KB",

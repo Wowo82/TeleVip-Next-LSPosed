@@ -308,6 +308,7 @@ public class Keys {
     public static final String MediaFileSizeDocument = "ShowMediaFileSizeDocument";
     public static final String MediaFileSizeMusic = "ShowMediaFileSizeMusic";
     public static final String MediaFileSizeVoice = "ShowMediaFileSizeVoice";
+    public static final String MediaFileSizeSticker = "ShowMediaFileSizeSticker";
     public static final String MediaFileSizeHint = "ShowMediaFileSizeHint";
     public static final String MediaFileSizePreview = "ShowMediaFileSizePreview";
     public static final String MediaFileSizeOn = "ShowMediaFileSizeOn";
