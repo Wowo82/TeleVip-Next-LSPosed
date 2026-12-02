@@ -29,36 +29,36 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Liquid Glass sub-sheet displaying live GitHub contributors in a 2-column Bento grid
- * with a proportional contribution share bar, plus hardcoded Special Thanks entries.
+ * Pushes an in-sheet Contributors page displaying live GitHub contributors in a 2-column Bento
+ * grid with a proportional contribution share bar, plus Special Thanks entries.
  */
 final class ContributorsSheet {
 
     private ContributorsSheet() {}
 
-    static void show(
+    static void pushInto(
             Activity activity,
-            GlassDesign.Palette p,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
             Typeface mediumTf,
             Typeface boldTf,
             Map<String, JSONObject> contributorMeta,
-            List<JSONObject> specialThanks,
-            Dialog parentDialog) {
+            List<JSONObject> specialThanks) {
+        if (activity == null || sheet == null) return;
         try {
-            GlassBottomSheet sheet = GlassBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.CreditsContributors), 0.84f, 680);
-
-            ContributorsRepository.Listener[] listenerHolder = new ContributorsRepository.Listener[1];
-            sheet.dialog.setOnDismissListener(d -> {
+            final ContributorsRepository.Listener[] listenerHolder = new ContributorsRepository.Listener[1];
+            Runnable onPop = () -> {
                 if (listenerHolder[0] != null) {
                     ContributorsRepository.removeListener(listenerHolder[0]);
                     listenerHolder[0] = null;
                 }
-            });
+            };
+            LinearLayout page = sheet.pushPage(Translator.get(Keys.CreditsContributors), onPop);
+            if (page == null) return;
 
             final LinearLayout bodyContainer = new LinearLayout(activity);
             bodyContainer.setOrientation(LinearLayout.VERTICAL);
-            sheet.content.addView(bodyContainer, new LinearLayout.LayoutParams(
+            page.addView(bodyContainer, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             final int[] activeFilter = {-1};
@@ -66,20 +66,18 @@ final class ContributorsSheet {
                     activity, p, mediumTf, boldTf, bodyContainer,
                     ContributorsRepository.getCached(), contributorMeta, specialThanks,
                     ContributorsRepository.isLoading(), activeFilter,
-                    sheet.dialog, parentDialog);
+                    sheet.dialog);
 
             listenerHolder[0] = (contributors, loading) -> {
-                if (sheet.dialog.isShowing()) {
+                if (sheet.dialog.isShowing() && bodyContainer.isAttachedToWindow()) {
                     renderBody(
                             activity, p, mediumTf, boldTf, bodyContainer,
                             contributors, contributorMeta, specialThanks, loading, activeFilter,
-                            sheet.dialog, parentDialog);
+                            sheet.dialog);
                 }
             };
             ContributorsRepository.addListener(listenerHolder[0]);
             ContributorsRepository.refreshIfNeeded();
-
-            sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -87,7 +85,7 @@ final class ContributorsSheet {
 
     private static void renderBody(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             Typeface mediumTf,
             Typeface boldTf,
             LinearLayout bodyContainer,
@@ -96,8 +94,7 @@ final class ContributorsSheet {
             List<JSONObject> specialThanks,
             boolean loading,
             int[] activeFilter,
-            Dialog subDialog,
-            Dialog parentDialog) {
+            Dialog dialog) {
         bodyContainer.removeAllViews();
 
         if (activeFilter[0] == 1 && specialThanks.isEmpty()) {
@@ -136,7 +133,7 @@ final class ContributorsSheet {
                     renderBody(
                             activity, p, mediumTf, boldTf, bodyContainer,
                             ghContributors, contributorMeta, specialThanks, loading, activeFilter,
-                            subDialog, parentDialog);
+                            dialog);
                 });
                 LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -155,14 +152,14 @@ final class ContributorsSheet {
             final boolean rtl = Translator.isRtl();
             LinearLayout ghCard = new LinearLayout(activity);
             ghCard.setOrientation(LinearLayout.VERTICAL);
-            ghCard.setBackground(GlassDesign.createGlassCardDrawable(p, CreditsSheet.dp(activity, 22)));
+            ghCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
             ghCard.setClipToOutline(true);
 
             LinearLayout headerRow = CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.CreditsContributors),
                     CreditsSheet.parseColorSafe("#2A85FF", p.accentBlue),
-                    GlassDesign.ICON_CODE);
+                    UiDesign.ICON_CODE);
             if (!ghContributors.isEmpty()) {
                 TextView countPill = new TextView(activity);
                 countPill.setText(String.valueOf(ghContributors.size()));
@@ -191,7 +188,7 @@ final class ContributorsSheet {
                 ghCard.addView(buildContributionShareBar(activity, p, ghContributors, rtl));
                 ghCard.addView(CreditsSheet.createDivider(activity, p));
                 ghCard.addView(buildContributorsBentoGrid(
-                        activity, p, mediumTf, boldTf, ghContributors, contributorMeta, subDialog, parentDialog));
+                        activity, p, mediumTf, boldTf, ghContributors, contributorMeta, dialog));
             } else {
                 ghCard.addView(headerRow);
                 if (loading) {
@@ -217,7 +214,7 @@ final class ContributorsSheet {
                         fallback.put("url", ContributorsRepository.CONTRIBUTORS_WEB_URL);
                     } catch (Throwable ignored) {}
                     ghCard.addView(CreditsSheet.buildItemRow(
-                            activity, p, mediumTf, boldTf, fallback, subDialog, parentDialog));
+                            activity, p, mediumTf, boldTf, fallback, dialog));
                 }
             }
 
@@ -229,17 +226,17 @@ final class ContributorsSheet {
         if (!specialThanks.isEmpty() && (activeFilter[0] == -1 || activeFilter[0] == 1)) {
             LinearLayout specialCard = new LinearLayout(activity);
             specialCard.setOrientation(LinearLayout.VERTICAL);
-            specialCard.setBackground(GlassDesign.createGlassCardDrawable(p, CreditsSheet.dp(activity, 22)));
+            specialCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
             specialCard.setClipToOutline(true);
             specialCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.CreditsSpecialThanks),
                     CreditsSheet.parseColorSafe("#FF9F0A", p.accentBlue),
-                    GlassDesign.ICON_SPARKLES));
+                    UiDesign.ICON_SPARKLES));
             for (JSONObject item : specialThanks) {
                 specialCard.addView(CreditsSheet.createDivider(activity, p));
                 specialCard.addView(CreditsSheet.buildItemRow(
-                        activity, p, mediumTf, boldTf, item, subDialog, parentDialog, false));
+                        activity, p, mediumTf, boldTf, item, dialog, false));
             }
             LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -250,7 +247,7 @@ final class ContributorsSheet {
 
     private static View buildContributionShareBar(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             List<ContributorsRepository.Contributor> contributors,
             boolean rtl) {
         List<ContributorsRepository.ShareSegment> segments =
@@ -260,7 +257,7 @@ final class ContributorsSheet {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         GradientDrawable capsuleBg = new GradientDrawable();
-        capsuleBg.setCornerRadius(CreditsSheet.dp(activity, 4));
+        capsuleBg.setCornerRadius(CreditsSheet.dp(activity, 3));
         capsuleBg.setColor(p.divider);
         bar.setBackground(capsuleBg);
         bar.setClipToOutline(true);
@@ -286,7 +283,7 @@ final class ContributorsSheet {
         }
 
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, CreditsSheet.dp(activity, 8));
+                ViewGroup.LayoutParams.MATCH_PARENT, CreditsSheet.dp(activity, 6));
         barLp.setMargins(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 2),
                 CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
         bar.setLayoutParams(barLp);
@@ -303,13 +300,12 @@ final class ContributorsSheet {
 
     private static View buildContributorsBentoGrid(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             Typeface mediumTf,
             Typeface boldTf,
             List<ContributorsRepository.Contributor> contributors,
             Map<String, JSONObject> contributorMeta,
-            Dialog dialog,
-            Dialog parentDialog) {
+            Dialog dialog) {
         final boolean rtl = Translator.isRtl();
         int totalCommits = 0;
         for (ContributorsRepository.Contributor c : contributors) {
@@ -328,11 +324,11 @@ final class ContributorsSheet {
             row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
             View firstTile = buildBentoContributorCard(
-                    activity, p, mediumTf, boldTf, contributors.get(i), contributorMeta, i, totalCommits, dialog, parentDialog);
+                    activity, p, mediumTf, boldTf, contributors.get(i), contributorMeta, i, totalCommits, dialog);
             View secondTile;
             if (i + 1 < contributors.size()) {
                 secondTile = buildBentoContributorCard(
-                        activity, p, mediumTf, boldTf, contributors.get(i + 1), contributorMeta, i + 1, totalCommits, dialog, parentDialog);
+                        activity, p, mediumTf, boldTf, contributors.get(i + 1), contributorMeta, i + 1, totalCommits, dialog);
             } else {
                 secondTile = new View(activity);
                 secondTile.setVisibility(View.INVISIBLE);
@@ -362,15 +358,14 @@ final class ContributorsSheet {
 
     private static View buildBentoContributorCard(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             Typeface mediumTf,
             Typeface boldTf,
             ContributorsRepository.Contributor contributor,
             Map<String, JSONObject> contributorMeta,
             int index,
             int totalCommits,
-            Dialog dialog,
-            Dialog parentDialog) {
+            Dialog dialog) {
         final boolean rtl = Translator.isRtl();
         int avatarColor = CreditsSheet.resolveAutoAvatarColor(contributor.login, p.accentBlue);
         int rank = index + 1;
@@ -382,15 +377,11 @@ final class ContributorsSheet {
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12),
                 CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12));
-        GradientDrawable tileBg = new GradientDrawable();
-        tileBg.setCornerRadius(CreditsSheet.dp(activity, 18));
-        tileBg.setColor(p.light ? Color.argb(190, 255, 255, 255) : Color.argb(122, 42, 54, 70));
-        tileBg.setStroke(Math.max(1, CreditsSheet.dp(activity, 1f)),
-                p.light ? Color.argb(30, 15, 30, 60) : Color.argb(40, 255, 255, 255));
-        tile.setBackground(tileBg);
-        tile.setForeground(GlassDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 18)));
+        float tileRadius = CreditsSheet.dp(activity, p.usesFloatingChrome ? 16 : 12);
+        tile.setBackground(UiDesign.createInsetSurfaceDrawable(p, tileRadius));
+        tile.setForeground(UiDesign.createPillRippleOverlay(p.ripple, tileRadius));
         tile.setClipToOutline(true);
-        GlassDesign.attachPressScale(tile);
+        UiDesign.attachPressScale(tile);
 
         // Top row: 40dp monogram orb + spacer + #rank pill
         LinearLayout topRow = new LinearLayout(activity);
@@ -400,16 +391,11 @@ final class ContributorsSheet {
 
         TextView orb = new TextView(activity);
         orb.setText(CreditsSheet.extractInitial(contributor.login, ""));
-        orb.setTextColor(Color.WHITE);
+        orb.setTextColor(p.usesSolidBadges ? Color.WHITE : avatarColor);
         orb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
         orb.setTypeface(boldTf);
         orb.setGravity(Gravity.CENTER);
-        GradientDrawable orbBg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{avatarColor, CreditsSheet.darken(avatarColor, 0.78f)}
-        );
-        orbBg.setShape(GradientDrawable.OVAL);
-        orb.setBackground(orbBg);
+        orb.setBackground(CreditsSheet.createMonogramOrbDrawable(p, avatarColor));
 
         TextView rankPill = new TextView(activity);
         rankPill.setText("#" + rank);
@@ -520,7 +506,7 @@ final class ContributorsSheet {
         botLp.topMargin = CreditsSheet.dp(activity, 6);
         tile.addView(bottomRow, botLp);
 
-        tile.setOnClickListener(v -> CreditsSheet.openUrl(activity, contributor.url, dialog, parentDialog));
+        tile.setOnClickListener(v -> CreditsSheet.openUrl(activity, contributor.url, dialog));
         return tile;
     }
 

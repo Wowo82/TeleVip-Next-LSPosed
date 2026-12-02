@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.TimeZone;
 
 /**
- * Liquid Glass customization bottom sheet for "Say where a copy came from"
+ * Customization bottom sheet for "Say where a copy came from"
  * featuring a live message-bubble preview, a master enable switch, per-field
  * content switches, and style/layout chips.
  */
@@ -62,14 +62,14 @@ final class CopyAttributionSheet {
 
     private CopyAttributionSheet() {}
 
-    static void show(Context ctx, GlassDesign.Palette p, Runnable onChanged) {
+    static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null) return;
 
         try {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
-            GlassBottomSheet sheet = GlassBottomSheet.create(
+            UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.SayWhereCopyCameFrom), 0.88f, 740);
 
             LinearLayout content = sheet.content;
@@ -84,11 +84,11 @@ final class CopyAttributionSheet {
 
             LinearLayout previewCard = new LinearLayout(activity);
             previewCard.setOrientation(LinearLayout.VERTICAL);
-            previewCard.setBackground(GlassDesign.createGlassCardDrawable(p, CreditsSheet.dp(activity, 22)));
+            previewCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
             previewCard.setClipToOutline(true);
             previewCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CopyAttrPreview),
-                    Color.rgb(52, 199, 89), GlassDesign.ICON_MESSAGES));
+                    Color.rgb(52, 199, 89), UiDesign.ICON_MESSAGES));
             previewCard.addView(CreditsSheet.createDivider(activity, p));
 
             LinearLayout bubble = new LinearLayout(activity);
@@ -96,10 +96,12 @@ final class CopyAttributionSheet {
             bubble.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 12),
                     CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 12));
             GradientDrawable bubbleBg = new GradientDrawable();
-            bubbleBg.setCornerRadius(CreditsSheet.dp(activity, 16));
-            bubbleBg.setColor(p.light ? Color.argb(180, 236, 244, 255) : Color.argb(135, 34, 48, 66));
+            bubbleBg.setCornerRadius(CreditsSheet.dp(activity, p.usesFloatingChrome ? 18 : 14));
+            bubbleBg.setColor(Color.argb(p.light ? 24 : 38,
+                    Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)));
             bubbleBg.setStroke(Math.max(1, CreditsSheet.dp(activity, 0.8f)),
-                    p.light ? Color.argb(38, 15, 35, 70) : Color.argb(42, 255, 255, 255));
+                    Color.argb(p.light ? 44 : 62,
+                            Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)));
             bubble.setBackground(bubbleBg);
             bubble.addView(previewText, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -133,7 +135,7 @@ final class CopyAttributionSheet {
             // 2. Master Toggle Card (Off / On)
             LinearLayout toggleCard = new LinearLayout(activity);
             toggleCard.setOrientation(LinearLayout.VERTICAL);
-            toggleCard.setBackground(GlassDesign.createGlassCardDrawable(p, CreditsSheet.dp(activity, 22)));
+            toggleCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
             toggleCard.setClipToOutline(true);
 
             addToggleRow(activity, p, rtl, toggleCard, Keys.SayWhereCopyCameFrom,
@@ -158,11 +160,11 @@ final class CopyAttributionSheet {
 
             // 3. Included Information Card (6 switches)
             contentCard.setOrientation(LinearLayout.VERTICAL);
-            contentCard.setBackground(GlassDesign.createGlassCardDrawable(p, CreditsSheet.dp(activity, 22)));
+            contentCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
             contentCard.setClipToOutline(true);
             contentCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CopyAttrContent),
-                    Color.rgb(42, 133, 255), GlassDesign.ICON_MESSAGES));
+                    Color.rgb(42, 133, 255), UiDesign.ICON_MESSAGES));
 
             addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrSender,
                     CopyAttributionConfig::getShowSender, CopyAttributionConfig::setShowSender, refreshAll);
@@ -184,11 +186,11 @@ final class CopyAttributionSheet {
 
             // 4. Style & Layout Card (Prefix / Text Style / Position / Spacing)
             styleCard.setOrientation(LinearLayout.VERTICAL);
-            styleCard.setBackground(GlassDesign.createGlassCardDrawable(p, CreditsSheet.dp(activity, 22)));
+            styleCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
             styleCard.setClipToOutline(true);
             styleCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CopyAttrStyleLayout),
-                    Color.rgb(175, 82, 222), GlassDesign.ICON_UI));
+                    Color.rgb(175, 82, 222), UiDesign.ICON_UI));
 
             styleCard.addView(CreditsSheet.createDivider(activity, p));
             syncTasks.add(buildChipRow(
@@ -272,7 +274,7 @@ final class CopyAttributionSheet {
 
     private static void renderPreview(
             Context ctx,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             TextView tv,
             CopyAttributionFormatter.Config cfg) {
         CopyAttributionFormatter.SourceMeta meta = new CopyAttributionFormatter.SourceMeta(
@@ -326,7 +328,7 @@ final class CopyAttributionSheet {
 
     private static void addToggleRow(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             boolean rtl,
             LinearLayout card,
             String titleKey,
@@ -338,7 +340,7 @@ final class CopyAttributionSheet {
 
     private static void addToggleRow(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             boolean rtl,
             LinearLayout card,
             String titleKey,
@@ -355,7 +357,7 @@ final class CopyAttributionSheet {
         row.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11),
                 CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11));
         row.setMinimumHeight(CreditsSheet.dp(activity, 48));
-        row.setBackground(GlassDesign.createRowRipple(p.ripple));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         TextView titleTv = new TextView(activity);
         titleTv.setText(Translator.get(titleKey));
@@ -364,7 +366,7 @@ final class CopyAttributionSheet {
         titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
-        GlassDesign.PillSwitchView sw = new GlassDesign.PillSwitchView(activity, getter.get(), p);
+        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, getter.get(), p);
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
                 CreditsSheet.dp(activity, 48), CreditsSheet.dp(activity, 28));
@@ -389,7 +391,7 @@ final class CopyAttributionSheet {
 
     private static Runnable buildChipRow(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             Typeface mediumTf,
             boolean rtl,
             LinearLayout parent,
@@ -440,9 +442,9 @@ final class CopyAttributionSheet {
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(CreditsSheet.dp(activity, 14));
             chip.setBackground(bg);
-            chip.setForeground(GlassDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 14)));
+            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 14)));
             chip.setClipToOutline(true);
-            GlassDesign.attachPressScale(chip);
+            UiDesign.attachPressScale(chip);
 
             LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

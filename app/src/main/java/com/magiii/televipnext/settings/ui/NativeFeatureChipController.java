@@ -44,7 +44,7 @@ final class NativeFeatureChipController {
     private final Host host;
     private final List<NativeChipHandle> nativeChips = new ArrayList<>();
 
-    private GlassDesign.Palette currentPalette;
+    private UiDesign.Palette currentPalette;
     private boolean isRtl;
     private String cachedClientName;
 
@@ -53,7 +53,7 @@ final class NativeFeatureChipController {
         this.host = host;
     }
 
-    void reset(GlassDesign.Palette palette, boolean isRtl, String clientDisplayName) {
+    void reset(UiDesign.Palette palette, boolean isRtl, String clientDisplayName) {
         nativeChips.clear();
         this.currentPalette = palette;
         this.isRtl = isRtl;
@@ -69,7 +69,7 @@ final class NativeFeatureChipController {
             View tapTarget,
             ConfigItem item,
             NativeFeatureTarget target,
-            GlassDesign.Palette p) {
+            UiDesign.Palette p) {
         final boolean jumpable = target != null && target.isJumpable();
         final boolean hasBinding = target != null && target.nativeConfigBinding != null;
 
@@ -90,7 +90,7 @@ final class NativeFeatureChipController {
         ImageView chipIcon = null;
         if (jumpable) {
             chipIcon = new ImageView(context);
-            chipIcon.setImageDrawable(GlassDesign.GlassIcons.openInClientIcon(p.nativeChipText, isRtl));
+            chipIcon.setImageDrawable(UiDesign.UiIcons.openInClientIcon(p.nativeChipText, isRtl));
             LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(12), dp(12));
             if (isRtl) {
                 iconLp.leftMargin = dp(5);
@@ -121,7 +121,7 @@ final class NativeFeatureChipController {
         }
         View clickTarget = tapTarget != null ? tapTarget : chipBox;
         if (tapTarget == null && (jumpable || hasBinding)) {
-            chipBox.setForeground(GlassDesign.createPillRippleOverlay(p.ripple, dp(9)));
+            chipBox.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(9)));
         }
         clickTarget.setOnClickListener(v -> onNativeItemTapped(handle, chipBox));
         clickTarget.setOnLongClickListener(v -> onNativeItemLongPressed(handle));
@@ -178,7 +178,7 @@ final class NativeFeatureChipController {
             return;
         }
 
-        Dialog dialog = new GlassDialog.Builder(context)
+        Dialog dialog = new UiDialog.Builder(context)
                 .setTitle(Translator.get(Keys.NativeConflictTitle))
                 .setMessage(Translator.get(Keys.NativeConflictMessage, getClientDisplayName()))
                 .setPositiveButton(Translator.get(Keys.NativeConflictDisable), () -> {
@@ -197,7 +197,7 @@ final class NativeFeatureChipController {
 
     private void applyNativeChipAppearance(NativeChipHandle handle) {
         if (handle == null || currentPalette == null) return;
-        GlassDesign.Palette p = currentPalette;
+        UiDesign.Palette p = currentPalette;
         String clientName = getClientDisplayName();
         if (!handle.jumpable) {
             handle.chipTv.setText(Translator.get(Keys.NativeBuiltInHintNoJump, clientName));

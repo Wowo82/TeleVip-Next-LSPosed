@@ -21,7 +21,7 @@ import com.magiii.televipnext.virtuals.ActionBar.Theme;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Liquid Glass quick-picker bottom sheet shown before sending whenever "Say where a copy came from"
+ * Quick-picker bottom sheet shown before sending whenever "Say where a copy came from"
  * is enabled, allowing per-forward selection among Native Forward, Message Only, and With Source Info.
  */
 public final class ForwardModePickerSheet {
@@ -49,7 +49,7 @@ public final class ForwardModePickerSheet {
         }
         try {
             boolean light = Theme.isLight();
-            GlassDesign.Palette p = GlassDesign.Palette.of(light);
+            UiDesign.Palette p = UiDesign.Palette.of(light);
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
 
@@ -58,7 +58,7 @@ public final class ForwardModePickerSheet {
                 title = title + " (" + messageCount + ")";
             }
 
-            GlassBottomSheet sheet = GlassBottomSheet.create(
+            UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, title, 0.56f, 520);
 
             AtomicBoolean handled = new AtomicBoolean(false);
@@ -79,7 +79,7 @@ public final class ForwardModePickerSheet {
 
             LinearLayout card = new LinearLayout(activity);
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(GlassDesign.createGlassCardDrawable(p, CreditsSheet.dp(activity, 22)));
+            card.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
             card.setClipToOutline(true);
 
             boolean hasRows = false;
@@ -125,7 +125,7 @@ public final class ForwardModePickerSheet {
     private static Runnable makeChoiceAction(
             AtomicBoolean handled,
             Runnable notifyDismissOnce,
-            GlassBottomSheet sheet,
+            UiBottomSheet sheet,
             Callback callback,
             int choice) {
         return () -> {
@@ -138,7 +138,7 @@ public final class ForwardModePickerSheet {
         };
     }
 
-    private static void safeDismiss(GlassBottomSheet sheet) {
+    private static void safeDismiss(UiBottomSheet sheet) {
         try {
             if (sheet != null && sheet.dialog.isShowing()) {
                 sheet.dismiss();
@@ -148,7 +148,7 @@ public final class ForwardModePickerSheet {
 
     private static void addChoiceRow(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             Typeface mediumTf,
             boolean rtl,
             LinearLayout card,
@@ -165,7 +165,7 @@ public final class ForwardModePickerSheet {
                 CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
         row.setClickable(true);
         row.setFocusable(true);
-        row.setBackground(GlassDesign.createRowRipple(p.ripple));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         View dot = new View(activity);
         GradientDrawable dotBg = new GradientDrawable();

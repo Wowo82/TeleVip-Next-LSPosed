@@ -24,11 +24,13 @@ import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.settings.ui.UiStyle;
 import com.magiii.televipnext.settings.ui.UpdateBanner;
 import com.magiii.televipnext.settings.ui.UpdateReleaseDialog;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.ui.UpdateInstallerActivity;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.ActionBar.Theme;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -266,7 +268,9 @@ public final class UpdateManager {
                     .putExtra(UpdateInstallerActivity.EXTRA_MSG_DOWNLOADING,
                             Translator.get(Keys.UpdateDownloading))
                     .putExtra(UpdateInstallerActivity.EXTRA_MSG_FAILED,
-                            Translator.get(Keys.UpdateCheckFailed));
+                            Translator.get(Keys.UpdateCheckFailed))
+                    .putExtra(UpdateInstallerActivity.EXTRA_UI_STYLE, UiStyle.current().id)
+                    .putExtra(UpdateInstallerActivity.EXTRA_LIGHT_THEME, Theme.isLight());
 
             if (!TextUtils.isEmpty(info.apkSha256)) {
                 intent.putExtra(UpdateInstallerActivity.EXTRA_SHA256, info.apkSha256);

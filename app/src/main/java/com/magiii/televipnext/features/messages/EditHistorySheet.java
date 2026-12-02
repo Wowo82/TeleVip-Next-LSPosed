@@ -34,8 +34,8 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.settings.ui.GlassBottomSheet;
-import com.magiii.televipnext.settings.ui.GlassDesign;
+import com.magiii.televipnext.settings.ui.UiBottomSheet;
+import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.virtuals.ActionBar.Theme;
 
 import java.util.ArrayList;
@@ -46,7 +46,7 @@ import java.util.regex.Pattern;
 
 /**
  * Edits History bottom sheet styled to match TeleVip Next Settings
- * using shared {@link GlassDesign} surfaces, segmented tabs, icon badges, and line+word diff.
+ * using shared {@link UiDesign} surfaces, segmented tabs, icon badges, and line+word diff.
  */
 final class EditHistorySheet {
 
@@ -88,21 +88,19 @@ final class EditHistorySheet {
         final int addBg;
         final int addText;
 
-        DiffColors(boolean light) {
-            if (light) {
-                copyBg = Color.argb(24, 33, 133, 213);
-                copyText = Color.parseColor("#1B74BD");
-                delBg = Color.argb(20, 239, 68, 68);
-                delText = Color.parseColor("#94A3B8");
-                addBg = Color.argb(36, 33, 133, 213);
-                addText = Color.parseColor("#1469B0");
+        DiffColors(UiDesign.Palette p) {
+            copyBg = p.accentSoft;
+            copyText = p.accentBlue;
+            if (p.light) {
+                delBg = Color.argb(24, 220, 38, 38);
+                delText = Color.rgb(148, 60, 60);
+                addBg = Color.argb(28, 22, 163, 74);
+                addText = Color.rgb(16, 118, 56);
             } else {
-                copyBg = Color.argb(36, 75, 163, 227);
-                copyText = Color.parseColor("#6BB8F0");
-                delBg = Color.argb(31, 248, 113, 113);
-                delText = Color.parseColor("#7E8B9B");
-                addBg = Color.argb(56, 75, 163, 227);
-                addText = Color.parseColor("#7CC4F8");
+                delBg = Color.argb(36, 248, 113, 113);
+                delText = Color.rgb(230, 130, 130);
+                addBg = Color.argb(36, 52, 211, 153);
+                addText = Color.rgb(74, 222, 128);
             }
         }
     }
@@ -113,8 +111,8 @@ final class EditHistorySheet {
         if (activity == null || chronologicalEntries == null || chronologicalEntries.isEmpty()) return;
 
         final boolean light = Theme.isLight();
-        final GlassDesign.Palette p = GlassDesign.Palette.of(light);
-        final DiffColors dc = new DiffColors(light);
+        final UiDesign.Palette p = UiDesign.Palette.of(light);
+        final DiffColors dc = new DiffColors(p);
         final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
         final Typeface boldTf = Typeface.DEFAULT_BOLD;
 
@@ -134,7 +132,7 @@ final class EditHistorySheet {
             subStr = String.format(Translator.get(fmtKey), total);
         }
 
-        GlassBottomSheet bottomSheet = GlassBottomSheet.create(
+        UiBottomSheet bottomSheet = UiBottomSheet.create(
                 activity, p, mediumTf, headerTitle, subStr, 0.84f, 700);
         bottomSheet.dialog.setOnDismissListener(d -> {
             if (hideToastHolder[0] != null) {
@@ -146,9 +144,9 @@ final class EditHistorySheet {
         final TextView toastView = bottomSheet.attachToastOverlay();
 
         // Segmented Pill Tabs ("History" | "Changes") pinned above ScrollView
-        GlassDesign.SegmentedTabBar tabBar = null;
+        UiDesign.SegmentedTabBar tabBar = null;
         if (total >= 2) {
-            tabBar = new GlassDesign.SegmentedTabBar(
+            tabBar = new UiDesign.SegmentedTabBar(
                     activity,
                     new String[]{
                             Translator.get(Keys.HistoryTab),
@@ -187,7 +185,7 @@ final class EditHistorySheet {
     private static void renderCardsStack(
             final Activity activity,
             final LinearLayout stack,
-            final GlassDesign.Palette p,
+            final UiDesign.Palette p,
             final DiffColors dc,
             final Typeface mediumTf,
             final Typeface boldTf,
@@ -207,7 +205,7 @@ final class EditHistorySheet {
             LinearLayout filterCard = new LinearLayout(activity);
             filterCard.setOrientation(LinearLayout.HORIZONTAL);
             filterCard.setGravity(Gravity.CENTER_VERTICAL);
-            filterCard.setBackground(GlassDesign.createGlassCardDrawable(p, dp(activity, 22)));
+            filterCard.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
             filterCard.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
             LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -215,7 +213,7 @@ final class EditHistorySheet {
             stack.addView(filterCard, fLp);
 
             View badge = new View(activity);
-            badge.setBackground(createBadgeDrawable(activity, Color.parseColor("#26A6C8"), gitCompareGlyph()));
+            badge.setBackground(createBadgeDrawable(activity, p, Color.parseColor("#26A6C8"), gitCompareGlyph()));
             LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(dp(activity, 28), dp(activity, 28));
             bLp.rightMargin = dp(activity, 10);
             filterCard.addView(badge, bLp);
@@ -238,7 +236,7 @@ final class EditHistorySheet {
             fs.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
             textCol.addView(fs);
 
-            final GlassDesign.PillSwitchView sw = new GlassDesign.PillSwitchView(activity, showUnchangedDiff[0], p);
+            final UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, showUnchangedDiff[0], p);
             LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(activity, 46), dp(activity, 26));
             swLp.leftMargin = dp(activity, 10);
             filterCard.addView(sw, swLp);
@@ -256,7 +254,7 @@ final class EditHistorySheet {
 
         LinearLayout currentCard = new LinearLayout(activity);
         currentCard.setOrientation(LinearLayout.VERTICAL);
-        currentCard.setBackground(GlassDesign.createGlassCardDrawable(p, dp(activity, 22)));
+        currentCard.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
         LinearLayout.LayoutParams ccLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ccLp.bottomMargin = dp(activity, 12);
@@ -270,7 +268,7 @@ final class EditHistorySheet {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         View ccBadge = new View(activity);
-        ccBadge.setBackground(createBadgeDrawable(activity, Color.parseColor("#26A6C8"), checkCircleGlyph()));
+        ccBadge.setBackground(createBadgeDrawable(activity, p, Color.parseColor("#26A6C8"), checkCircleGlyph()));
         LinearLayout.LayoutParams ccbLp = new LinearLayout.LayoutParams(dp(activity, 28), dp(activity, 28));
         ccbLp.rightMargin = dp(activity, 10);
         ccHeader.addView(ccBadge, ccbLp);
@@ -300,7 +298,7 @@ final class EditHistorySheet {
         final String copyLabel = Translator.get(Keys.CopyAction);
         View ccCopy = buildCopyPillButton(activity, dc, p.ripple, copyLabel, copyGlyph(dc.copyText), v -> {
             copyToClipboard(activity, currentEntry.text);
-            GlassBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                     Translator.get(Keys.CopiedCurrent));
         });
         ccHeader.addView(ccCopy);
@@ -346,7 +344,7 @@ final class EditHistorySheet {
         if (total >= 2) {
             LinearLayout prevCard = new LinearLayout(activity);
             prevCard.setOrientation(LinearLayout.VERTICAL);
-            prevCard.setBackground(GlassDesign.createGlassCardDrawable(p, dp(activity, 22)));
+            prevCard.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
             LinearLayout.LayoutParams pcLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             stack.addView(prevCard, pcLp);
@@ -359,7 +357,7 @@ final class EditHistorySheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             View pcBadge = new View(activity);
-            pcBadge.setBackground(createBadgeDrawable(activity, Color.parseColor("#7C4DFF"), historyGlyph()));
+            pcBadge.setBackground(createBadgeDrawable(activity, p, Color.parseColor("#7C4DFF"), historyGlyph()));
             LinearLayout.LayoutParams pcbLp = new LinearLayout.LayoutParams(dp(activity, 28), dp(activity, 28));
             pcbLp.rightMargin = dp(activity, 10);
             pcHeader.addView(pcBadge, pcbLp);
@@ -387,7 +385,7 @@ final class EditHistorySheet {
                     all.append("]\n").append(e.text);
                 }
                 copyToClipboard(activity, all.toString());
-                GlassBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                         String.format(Translator.get(Keys.CopiedAllVersions), total));
             });
             pcHeader.addView(copyAllBtn);
@@ -439,7 +437,7 @@ final class EditHistorySheet {
 
                 View rowCopy = buildCopyPillButton(activity, dc, p.ripple, copyLabel, copyGlyph(dc.copyText), v -> {
                     copyToClipboard(activity, entry.text);
-                    GlassBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                             String.format(Translator.get(Keys.CopiedItem), rowLabel));
                 });
                 metaRow.addView(rowCopy);
@@ -488,8 +486,8 @@ final class EditHistorySheet {
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4));
-        pill.setBackground(createSolidPillBg(dc.copyBg, dp(ctx, 14)));
-        pill.setForeground(GlassDesign.createPillRippleOverlay(rippleColor, dp(ctx, 14)));
+        pill.setBackground(createSolidPillBg(dc.copyBg, dp(ctx, 8)));
+        pill.setForeground(UiDesign.createPillRippleOverlay(rippleColor, dp(ctx, 8)));
         pill.setOnClickListener(onClick);
 
         if (icon != null) {
@@ -529,7 +527,7 @@ final class EditHistorySheet {
      * Line-by-line LCS diff with inline word-level diff when a delete block pairs cleanly with an add block.
      */
     private static CharSequence buildLineWordDiff(
-            String prevText, String currText, DiffColors dc, GlassDesign.Palette p, boolean showUnchanged) {
+            String prevText, String currText, DiffColors dc, UiDesign.Palette p, boolean showUnchanged) {
         if (prevText == null) prevText = "";
         if (currText == null) currText = "";
 
@@ -615,7 +613,7 @@ final class EditHistorySheet {
     }
 
     private static void appendInlineWordDiff(
-            SpannableStringBuilder ssb, String lineA, String lineB, DiffColors dc, GlassDesign.Palette p) {
+            SpannableStringBuilder ssb, String lineA, String lineB, DiffColors dc, UiDesign.Palette p) {
         List<String> a = tokenizeWords(lineA);
         List<String> b = tokenizeWords(lineB);
         if (a.size() > 120 || b.size() > 120) {
@@ -731,11 +729,14 @@ final class EditHistorySheet {
         return d;
     }
 
-    private static Drawable createBadgeDrawable(Context ctx, int bgColor, VectorGlyph glyph) {
+    private static Drawable createBadgeDrawable(Context ctx, UiDesign.Palette p, int bgColor, VectorGlyph glyph) {
+        boolean solid = p != null && p.usesSolidBadges;
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(bgColor);
-        bg.setCornerRadius(dp(ctx, 9));
-        Drawable fg = new VectorDrawable24(glyph);
+        bg.setColor(solid
+                ? bgColor
+                : Color.argb(28, Color.red(bgColor), Color.green(bgColor), Color.blue(bgColor)));
+        bg.setCornerRadius(dp(ctx, 8));
+        Drawable fg = new VectorDrawable24(solid ? Color.WHITE : bgColor, glyph);
         return new LayerDrawable(new Drawable[]{bg, fg});
     }
 
@@ -745,7 +746,6 @@ final class EditHistorySheet {
 
     private static VectorGlyph checkCircleGlyph() {
         return (c, stroke, fill) -> {
-            stroke.setColor(Color.WHITE);
             stroke.setStrokeWidth(2.0f);
             c.drawCircle(12f, 12f, 8.5f, stroke);
             Path p = new Path();
@@ -758,7 +758,6 @@ final class EditHistorySheet {
 
     private static VectorGlyph historyGlyph() {
         return (c, stroke, fill) -> {
-            stroke.setColor(Color.WHITE);
             stroke.setStrokeWidth(2.0f);
             RectF r = new RectF(4.2f, 4.2f, 19.8f, 19.8f);
             c.drawArc(r, -155f, 295f, false, stroke);
@@ -774,7 +773,6 @@ final class EditHistorySheet {
 
     private static VectorGlyph gitCompareGlyph() {
         return (c, stroke, fill) -> {
-            stroke.setColor(Color.WHITE);
             stroke.setStrokeWidth(2.0f);
             c.drawCircle(17.5f, 17.5f, 2.5f, stroke);
             c.drawCircle(6.5f, 6.5f, 2.5f, stroke);
@@ -794,8 +792,7 @@ final class EditHistorySheet {
     }
 
     private static Drawable copyGlyph(final int color) {
-        return new VectorDrawable24((c, stroke, fill) -> {
-            stroke.setColor(color);
+        return new VectorDrawable24(color, (c, stroke, fill) -> {
             stroke.setStrokeWidth(2.0f);
             c.drawRoundRect(new RectF(8.5f, 8.5f, 20f, 20f), 2.5f, 2.5f, stroke);
             Path back = new Path();
@@ -812,8 +809,7 @@ final class EditHistorySheet {
     }
 
     private static Drawable copyCheckGlyph(final int color) {
-        return new VectorDrawable24((c, stroke, fill) -> {
-            stroke.setColor(color);
+        return new VectorDrawable24(color, (c, stroke, fill) -> {
             stroke.setStrokeWidth(2.0f);
             c.drawRoundRect(new RectF(8.5f, 8.5f, 20f, 20f), 2.5f, 2.5f, stroke);
             Path tick = new Path();
@@ -839,11 +835,13 @@ final class EditHistorySheet {
         private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        VectorDrawable24(VectorGlyph glyph) {
+        VectorDrawable24(int color, VectorGlyph glyph) {
             this.glyph = glyph;
+            stroke.setColor(color);
             stroke.setStyle(Paint.Style.STROKE);
             stroke.setStrokeCap(Paint.Cap.ROUND);
             stroke.setStrokeJoin(Paint.Join.ROUND);
+            fill.setColor(color);
             fill.setStyle(Paint.Style.FILL);
         }
 

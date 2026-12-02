@@ -12,7 +12,7 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.settings.host.TeleVipFragmentFactory;
-import com.magiii.televipnext.settings.ui.GlassDialog;
+import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.settings.ui.SettingsActivity;
 import com.magiii.televipnext.settings.ui.UpdateBanner;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
@@ -109,7 +109,7 @@ public class SettingsController {
         if (ui != null && ui.hasPendingRestartChanges()) {
             Context ctx = getContext();
             if (ctx != null) {
-                Dialog dlg = new GlassDialog.Builder(ctx)
+                Dialog dlg = new UiDialog.Builder(ctx)
                         .setTitle(Translator.get(Keys.RestartRequired))
                         .setMessage(Translator.get(Keys.RestartRequiredPromptMessage))
                         .setPositiveButton(Translator.get(Keys.UpdateRestartAction), () -> {
@@ -146,7 +146,7 @@ public class SettingsController {
             if (!ConfigPreferences.getBoolean("JTV")) {
                 Context dialogCtx = getContext();
                 if (dialogCtx == null) return;
-                new GlassDialog.Builder(dialogCtx)
+                new UiDialog.Builder(dialogCtx)
                         .setShowBrandEmblem(true)
                         .setTitle("TeleVip Next")
                         .setMessage(Translator.get(Keys.JoinTeleVip))

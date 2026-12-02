@@ -7,8 +7,8 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -26,6 +26,8 @@ import android.widget.Toast;
 import androidx.core.content.FileProvider;
 
 import com.magiii.televipnext.BuildConfig;
+import com.magiii.televipnext.settings.ui.UiDesign;
+import com.magiii.televipnext.settings.ui.UiStyle;
 import com.magiii.televipnext.updater.UpdateVersion;
 
 import java.io.File;
@@ -61,6 +63,8 @@ public class UpdateInstallerActivity extends Activity {
     public static final String EXTRA_MSG_ALLOW_UNKNOWN = "msg_allow_unknown";
     public static final String EXTRA_MSG_DOWNLOADING = "msg_downloading";
     public static final String EXTRA_MSG_FAILED = "msg_failed";
+    public static final String EXTRA_UI_STYLE = "ui_style";
+    public static final String EXTRA_LIGHT_THEME = "light_theme";
 
     private static final int REQ_UNKNOWN_SOURCES = 101;
     private static final int REQ_INSTALL = 102;
@@ -77,6 +81,8 @@ public class UpdateInstallerActivity extends Activity {
     private String msgAllowUnknown;
     private String msgDownloading;
     private String msgFailed;
+    private UiStyle uiStyle = UiStyle.CLEAN;
+    private Boolean lightThemeOverride;
     private Dialog progressDialog;
 
     @Override
@@ -141,6 +147,10 @@ public class UpdateInstallerActivity extends Activity {
                 "Downloading update...");
         msgFailed = nonEmptyOr(intent.getStringExtra(EXTRA_MSG_FAILED),
                 "Failed to prepare update package");
+        uiStyle = UiStyle.fromId(intent.getIntExtra(EXTRA_UI_STYLE, UiStyle.CLEAN.id));
+        lightThemeOverride = intent.hasExtra(EXTRA_LIGHT_THEME)
+                ? intent.getBooleanExtra(EXTRA_LIGHT_THEME, true)
+                : null;
 
         if (sourceUri == null && !UpdateVersion.isAllowedDownloadUrl(downloadUrl)) {
             finishSilently();
@@ -391,19 +401,22 @@ public class UpdateInstallerActivity extends Activity {
             int pad = dp(20);
             box.setPadding(pad, dp(16), pad, dp(16));
 
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(Color.rgb(28, 36, 48));
-            bg.setCornerRadius(dp(18));
-            box.setBackground(bg);
+            boolean night = (getResources().getConfiguration().uiMode
+                    & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            boolean light = lightThemeOverride != null ? lightThemeOverride : !night;
+            UiDesign.Palette p = UiDesign.Palette.of(light, uiStyle);
+            box.setBackground(UiDesign.createDialogDrawable(p, dp(p.dialogRadiusDp)));
+            box.setClipToOutline(true);
 
             ProgressBar pb = new ProgressBar(this);
+            pb.setIndeterminateTintList(ColorStateList.valueOf(p.accentBlue));
             LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(dp(26), dp(26));
             pbLp.rightMargin = dp(14);
             box.addView(pb, pbLp);
 
             TextView tv = new TextView(this);
             tv.setText(message);
-            tv.setTextColor(Color.WHITE);
+            tv.setTextColor(p.textPrimary);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
             box.addView(tv);
 

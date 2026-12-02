@@ -15,7 +15,7 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.GlassDialog;
+import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.ActionBar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.SettingsIconResolver;
@@ -84,12 +84,12 @@ public class ChatHook {
                             Activity activity = Utils.getCurrentActivity();
                             if (activity == null) return;
 
-                            EditText input = GlassDialog.createGlassEditText(
+                            EditText input = UiDialog.createEditText(
                                     activity,
                                     Translator.get(Keys.InputMessageId),
                                     InputType.TYPE_CLASS_NUMBER);
 
-                            new GlassDialog.Builder(activity)
+                            new UiDialog.Builder(activity)
                                     .setTitle(Translator.get(Keys.InputMessageId))
                                     .setView(input)
                                     .setPositiveButton(Translator.get(Keys.Done), () -> {

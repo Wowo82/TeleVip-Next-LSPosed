@@ -8,7 +8,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -27,29 +26,26 @@ import com.magiii.televipnext.utils.Utils;
 import java.util.List;
 
 /**
- * Liquid Glass sub-sheet displaying all supported official and third-party Telegram
- * clients alongside their verified max versions and an active indicator on the current host.
+ * Pushes an in-sheet Supported Clients page displaying all supported official and third-party
+ * Telegram clients alongside their verified max versions and an active indicator on the current host.
  */
 final class SupportedClientsSheet {
 
     private SupportedClientsSheet() {}
 
-    static void show(Activity activity, GlassDesign.Palette p, Typeface mediumTf, Typeface boldTf) {
-        if (activity == null) return;
+    static void pushInto(
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            Typeface boldTf,
+            Handler mainHandler,
+            TextView toastView,
+            Runnable[] hideToastHolder) {
+        if (activity == null || sheet == null) return;
         try {
-            GlassBottomSheet sheet = GlassBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.SupportedClientsTitle), 0.86f, 700);
-
-            Handler mainHandler = new Handler(Looper.getMainLooper());
-            Runnable[] hideToastHolder = new Runnable[1];
-            sheet.dialog.setOnDismissListener(d -> {
-                if (hideToastHolder[0] != null) {
-                    mainHandler.removeCallbacks(hideToastHolder[0]);
-                    hideToastHolder[0] = null;
-                }
-            });
-
-            TextView toastView = sheet.attachToastOverlay();
+            LinearLayout page = sheet.pushPage(Translator.get(Keys.SupportedClientsTitle), null);
+            if (page == null) return;
 
             String currentPkg = !TextUtils.isEmpty(Utils.pkgName) ? Utils.pkgName : activity.getPackageName();
             List<ClientManager.Client> officialClients = ClientManager.getSupportedClients(true);
@@ -61,7 +57,7 @@ final class SupportedClientsSheet {
                     Translator.get(Keys.SupportedClientsOfficial),
                     Color.rgb(42, 133, 255),
                     officialClients, currentPkg, mainHandler, toastView, hideToastHolder);
-            sheet.content.addView(officialCard, new LinearLayout.LayoutParams(
+            page.addView(officialCard, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             View thirdPartyCard = buildCategoryCard(
@@ -72,9 +68,7 @@ final class SupportedClientsSheet {
             LinearLayout.LayoutParams tpLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             tpLp.topMargin = CreditsSheet.dp(activity, 12);
-            sheet.content.addView(thirdPartyCard, tpLp);
-
-            sheet.present(p.light);
+            page.addView(thirdPartyCard, tpLp);
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -82,7 +76,7 @@ final class SupportedClientsSheet {
 
     private static View buildCategoryCard(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             Typeface mediumTf,
             Typeface boldTf,
             boolean rtl,
@@ -95,11 +89,11 @@ final class SupportedClientsSheet {
             Runnable[] hideToastHolder) {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(GlassDesign.createGlassCardDrawable(p, CreditsSheet.dp(activity, 22)));
+        card.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
         card.setClipToOutline(true);
 
         LinearLayout headerRow = CreditsSheet.createSectionHeaderRow(
-                activity, p, mediumTf, title, badgeColor, GlassDesign.ICON_DEVICES);
+                activity, p, mediumTf, title, badgeColor, UiDesign.ICON_DEVICES);
         TextView countPill = createPill(
                 activity, mediumTf, String.valueOf(clients.size()), 12f,
                 p.accentBlue, p.accentSoft, 0, 9, 3, 10);
@@ -124,7 +118,7 @@ final class SupportedClientsSheet {
 
     private static View buildClientRow(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             Typeface mediumTf,
             Typeface boldTf,
             boolean rtl,
@@ -144,19 +138,15 @@ final class SupportedClientsSheet {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(CreditsSheet.dp(activity, rtl ? 14 : 16), CreditsSheet.dp(activity, 11),
                 CreditsSheet.dp(activity, rtl ? 16 : 14), CreditsSheet.dp(activity, 11));
-        row.setBackground(GlassDesign.createRowRipple(p.ripple));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         TextView orb = new TextView(activity);
         orb.setText(CreditsSheet.extractInitial(name, pkg));
-        orb.setTextColor(Color.WHITE);
+        orb.setTextColor(p.usesSolidBadges ? Color.WHITE : avatarBg);
         orb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         orb.setTypeface(boldTf);
         orb.setGravity(Gravity.CENTER);
-        GradientDrawable orbBg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{avatarBg, CreditsSheet.darken(avatarBg, 0.82f)});
-        orbBg.setShape(GradientDrawable.OVAL);
-        orb.setBackground(orbBg);
+        orb.setBackground(CreditsSheet.createMonogramOrbDrawable(p, avatarBg));
         LinearLayout.LayoutParams orbLp = new LinearLayout.LayoutParams(
                 CreditsSheet.dp(activity, 34), CreditsSheet.dp(activity, 34));
 
@@ -260,7 +250,7 @@ final class SupportedClientsSheet {
             if (cm != null) {
                 cm.setPrimaryClip(ClipData.newPlainText("Client Package", pkg));
             }
-            GlassBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                     String.format(Translator.get(Keys.CopiedItem), pkg));
         });
         return row;
@@ -274,7 +264,7 @@ final class SupportedClientsSheet {
         iv.setBackground(bg);
         int pad = CreditsSheet.dp(activity, 3);
         iv.setPadding(pad, pad, pad, pad);
-        iv.setImageDrawable(GlassDesign.GlassIcons.checkIcon(Color.WHITE));
+        iv.setImageDrawable(UiDesign.UiIcons.checkIcon(Color.WHITE));
         return iv;
     }
 

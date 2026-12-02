@@ -35,45 +35,84 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.language.Translator;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Shared Liquid Glass bottom sheet scaffold with interactive drag-to-dismiss,
- * synchronized scrim fade, smooth slide transitions, and live navigation-bar inset sync.
+ * Shared bottom sheet scaffold with interactive drag-to-dismiss,
+ * synchronized scrim fade, smooth slide transitions, live navigation-bar inset sync,
+ * and optional in-sheet horizontal page navigation ({@link #pushPage}/{@link #popPage}).
  */
-public final class GlassBottomSheet {
+public final class UiBottomSheet {
 
     public final Dialog dialog;
     public final LinearLayout content;
 
     private final FrameLayout scrim;
     private final LinearLayout sheet;
-    private final ScrollView scrollView;
+    private final FrameLayout pageContainer;
+    private final ImageView backBtn;
+    private final TextView titleTv;
+    private final TextView subTv;
 
     private final Activity activity;
+    private final UiDesign.Palette palette;
     private final SheetDialog sheetDialog;
     private final ColorDrawable scrimBg;
+    private boolean rtl;
     private final int navTopBarIndex;
+    private final List<PageEntry> pageStack = new ArrayList<>();
 
+    private ScrollView activeScrollView;
     private int maxScrimAlpha;
     private int appliedNavInsetBottom = -1;
     private TextView attachedToastView;
     private ValueAnimator activeAnimator;
+    private ValueAnimator pageAnimator;
     private boolean dismissing;
+    private boolean pageTransitioning;
 
-    private GlassBottomSheet(
+    private static final class PageEntry {
+        String title;
+        String subtitle;
+        final ScrollView scrollView;
+        final LinearLayout content;
+        final Runnable onPop;
+        boolean popRan;
+
+        PageEntry(String title, String subtitle, ScrollView scrollView, LinearLayout content, Runnable onPop) {
+            this.title = title;
+            this.subtitle = subtitle;
+            this.scrollView = scrollView;
+            this.content = content;
+            this.onPop = onPop;
+        }
+
+        void runPopOnce() {
+            if (!popRan && onPop != null) {
+                popRan = true;
+                onPop.run();
+            }
+        }
+    }
+
+    private UiBottomSheet(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             Typeface mediumTf,
             String title,
             String subtitle,
             float maxHeightRatio,
             int maxHeightDp) {
         this.activity = activity;
+        this.palette = p;
+        this.rtl = Translator.isRtl();
         this.sheetDialog = new SheetDialog(activity, this);
         this.dialog = sheetDialog;
 
         this.scrimBg = new ColorDrawable(Color.TRANSPARENT);
         this.scrim = new FrameLayout(activity);
-        this.scrim.setLayoutDirection(Translator.isRtl() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        this.scrim.setLayoutDirection(this.rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         this.scrim.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         this.scrim.setBackground(scrimBg);
@@ -81,13 +120,13 @@ public final class GlassBottomSheet {
 
         int screenH = activity.getResources().getDisplayMetrics().heightPixels;
         int maxSheetH = Math.min((int) (screenH * maxHeightRatio), dp(activity, maxHeightDp));
-        float topRadius = dp(activity, 28);
+        float topRadius = dp(activity, p.sheetTopRadiusDp);
 
         DragSheetLayout dragSheet = new DragSheetLayout(activity, maxSheetH);
         this.sheet = dragSheet;
         dragSheet.setOrientation(LinearLayout.VERTICAL);
         dragSheet.setClickable(true);
-        dragSheet.setBackground(GlassDesign.createAuroraBackground(p));
+        dragSheet.setBackground(UiDesign.createAuroraBackground(p));
         dragSheet.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View view, Outline outline) {
@@ -110,7 +149,7 @@ public final class GlassBottomSheet {
         handleLp.bottomMargin = dp(activity, 10);
         dragSheet.addView(handle, handleLp);
 
-        // 2. Top bar: [32dp spacer] [Title (+ optional Subtitle)] [Close circle]
+        // 2. Top bar: [Back circle] [Title (+ optional Subtitle)] [Close circle]
         boolean hasSubtitle = !TextUtils.isEmpty(subtitle);
         LinearLayout topBar = new LinearLayout(activity);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -120,7 +159,11 @@ public final class GlassBottomSheet {
         topBarLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, hasSubtitle ? 12 : 10));
         dragSheet.addView(topBar, topBarLp);
 
-        topBar.addView(new View(activity), new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32)));
+        this.backBtn = UiDesign.createBackCircleButton(activity, p, this::popPage);
+        this.backBtn.setVisibility(View.INVISIBLE);
+        this.backBtn.setAlpha(0f);
+        this.backBtn.setEnabled(false);
+        topBar.addView(this.backBtn, new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32)));
 
         if (hasSubtitle) {
             LinearLayout titleCol = new LinearLayout(activity);
@@ -130,59 +173,57 @@ public final class GlassBottomSheet {
             colLp.leftMargin = dp(activity, 8);
             colLp.rightMargin = dp(activity, 8);
 
-            TextView titleTv = new TextView(activity);
-            titleTv.setText(title);
-            titleTv.setTextColor(p.textPrimary);
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f);
-            titleTv.setTypeface(mediumTf);
-            titleTv.setGravity(Gravity.CENTER);
-            titleTv.setSingleLine(true);
-            titleTv.setEllipsize(TextUtils.TruncateAt.END);
-            titleCol.addView(titleTv);
+            this.titleTv = new TextView(activity);
+            this.titleTv.setText(title);
+            this.titleTv.setTextColor(p.textPrimary);
+            this.titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f);
+            this.titleTv.setTypeface(mediumTf);
+            this.titleTv.setLetterSpacing(-0.015f);
+            this.titleTv.setGravity(Gravity.CENTER);
+            this.titleTv.setSingleLine(true);
+            this.titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            titleCol.addView(this.titleTv);
 
-            TextView subTv = new TextView(activity);
-            subTv.setText(subtitle);
-            subTv.setTextColor(p.textMuted);
-            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            subTv.setTypeface(mediumTf);
-            subTv.setGravity(Gravity.CENTER);
-            subTv.setSingleLine(true);
-            titleCol.addView(subTv);
+            this.subTv = new TextView(activity);
+            this.subTv.setText(subtitle);
+            this.subTv.setTextColor(p.textMuted);
+            this.subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            this.subTv.setTypeface(mediumTf);
+            this.subTv.setGravity(Gravity.CENTER);
+            this.subTv.setSingleLine(true);
+            titleCol.addView(this.subTv);
 
             topBar.addView(titleCol, colLp);
         } else {
-            TextView titleTv = new TextView(activity);
-            titleTv.setText(title);
-            titleTv.setTextColor(p.textPrimary);
-            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
-            titleTv.setTypeface(mediumTf);
-            titleTv.setGravity(Gravity.CENTER);
-            titleTv.setSingleLine(true);
-            titleTv.setEllipsize(TextUtils.TruncateAt.END);
-            topBar.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            this.titleTv = new TextView(activity);
+            this.titleTv.setText(title);
+            this.titleTv.setTextColor(p.textPrimary);
+            this.titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
+            this.titleTv.setTypeface(mediumTf);
+            this.titleTv.setLetterSpacing(-0.015f);
+            this.titleTv.setGravity(Gravity.CENTER);
+            this.titleTv.setSingleLine(true);
+            this.titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            this.subTv = null;
+            topBar.addView(this.titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
 
-        ImageView closeBtn = GlassDesign.createCloseCircleButton(activity, p, this::dismiss);
+        ImageView closeBtn = UiDesign.createCloseCircleButton(activity, p, this::dismiss);
         topBar.addView(closeBtn, new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32)));
 
-        // 3. Scrollable content column
+        // 3. Scrollable page stack container
         this.navTopBarIndex = dragSheet.getChildCount();
-        this.scrollView = new ScrollView(activity);
-        this.scrollView.setVerticalScrollBarEnabled(false);
-        this.scrollView.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
-        this.scrollView.setClipToPadding(false);
-        dragSheet.addView(this.scrollView, new LinearLayout.LayoutParams(
+        this.pageContainer = new FrameLayout(activity);
+        this.pageContainer.setClipChildren(true);
+        dragSheet.addView(this.pageContainer, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        this.content = new LinearLayout(activity);
-        this.content.setOrientation(LinearLayout.VERTICAL);
-        this.content.setPadding(
-                dp(activity, 14),
-                dp(activity, 2),
-                dp(activity, 14),
-                getNavBarHeight(activity) + dp(activity, 22));
-        this.scrollView.addView(this.content, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        PageEntry rootPage = createPageEntry(title, subtitle, getNavBarHeight(activity), null);
+        this.pageStack.add(rootPage);
+        this.activeScrollView = rootPage.scrollView;
+        this.content = rootPage.content;
+        this.pageContainer.addView(rootPage.scrollView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         this.scrim.setOnApplyWindowInsetsListener((v, insets) -> {
             int navBottom = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -190,11 +231,13 @@ public final class GlassBottomSheet {
                     : insets.getSystemWindowInsetBottom();
             if (navBottom != appliedNavInsetBottom) {
                 appliedNavInsetBottom = navBottom;
-                this.content.setPadding(
-                        dp(activity, 14),
-                        dp(activity, 2),
-                        dp(activity, 14),
-                        navBottom + dp(activity, 22));
+                for (PageEntry entry : pageStack) {
+                    entry.content.setPadding(
+                            dp(activity, 14),
+                            dp(activity, 2),
+                            dp(activity, 14),
+                            navBottom + dp(activity, 22));
+                }
                 if (attachedToastView != null
                         && attachedToastView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
                     FrameLayout.LayoutParams toastLp = (FrameLayout.LayoutParams) attachedToastView.getLayoutParams();
@@ -206,30 +249,53 @@ public final class GlassBottomSheet {
         });
     }
 
-    public static GlassBottomSheet create(
+    public static UiBottomSheet create(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             Typeface mediumTf,
             String title,
             float maxHeightRatio,
             int maxHeightDp) {
-        return new GlassBottomSheet(activity, p, mediumTf, title, null, maxHeightRatio, maxHeightDp);
+        return new UiBottomSheet(activity, p, mediumTf, title, null, maxHeightRatio, maxHeightDp);
     }
 
-    public static GlassBottomSheet create(
+    public static UiBottomSheet create(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             Typeface mediumTf,
             String title,
             String subtitle,
             float maxHeightRatio,
             int maxHeightDp) {
-        return new GlassBottomSheet(activity, p, mediumTf, title, subtitle, maxHeightRatio, maxHeightDp);
+        return new UiBottomSheet(activity, p, mediumTf, title, subtitle, maxHeightRatio, maxHeightDp);
+    }
+
+    public void refreshLayoutDirection() {
+        this.rtl = Translator.isRtl();
+        this.scrim.setLayoutDirection(this.rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+    }
+
+    public void setRootHeader(String title, String subtitle) {
+        if (pageStack.isEmpty()) return;
+        PageEntry root = pageStack.get(0);
+        root.title = title;
+        root.subtitle = subtitle;
+        if (pageStack.size() == 1) {
+            titleTv.setText(title);
+            if (subTv != null) {
+                if (TextUtils.isEmpty(subtitle)) {
+                    subTv.setVisibility(View.GONE);
+                } else {
+                    subTv.setText(subtitle);
+                    subTv.setVisibility(View.VISIBLE);
+                }
+            }
+        }
     }
 
     public void addPinnedHeader(View view, LinearLayout.LayoutParams lp) {
         if (view == null) return;
-        int idx = sheet.indexOfChild(scrollView);
+        int idx = sheet.indexOfChild(pageContainer);
         if (idx < 0) idx = navTopBarIndex;
         if (lp != null) {
             sheet.addView(view, idx, lp);
@@ -238,11 +304,160 @@ public final class GlassBottomSheet {
         }
     }
 
+    /**
+     * Slides a sub-page horizontally inside this same bottom sheet without spawning a stacked dialog.
+     *
+     * @return the vertical content container to populate for the pushed page, or {@code null} if
+     *         the sheet is dismissing or currently mid-transition.
+     */
+    public LinearLayout pushPage(String pageTitle, Runnable onPop) {
+        if (dismissing || pageTransitioning || pageStack.isEmpty()) {
+            return null;
+        }
+        int navBottom = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getNavBarHeight(activity);
+        PageEntry prev = pageStack.get(pageStack.size() - 1);
+        PageEntry next = createPageEntry(pageTitle, null, navBottom, onPop);
+        pageStack.add(next);
+        activeScrollView = next.scrollView;
+        pageContainer.addView(next.scrollView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        float dir = rtl ? -1f : 1f;
+        float w = pageContainer.getWidth() > 0 ? pageContainer.getWidth() : dp(activity, 360);
+        slidePages(prev, next, dir * w, -dir * w, 240L, false);
+
+        updateHeaderForTopPage(pageTitle, null, true);
+        return next.content;
+    }
+
+    public boolean popPage() {
+        if (dismissing || pageTransitioning || pageStack.size() <= 1) {
+            return false;
+        }
+        PageEntry outgoing = pageStack.remove(pageStack.size() - 1);
+        PageEntry incoming = pageStack.get(pageStack.size() - 1);
+        activeScrollView = incoming.scrollView;
+
+        float dir = rtl ? -1f : 1f;
+        float w = pageContainer.getWidth() > 0 ? pageContainer.getWidth() : dp(activity, 360);
+        slidePages(outgoing, incoming, -dir * w, dir * w, 220L, true);
+
+        updateHeaderForTopPage(incoming.title, incoming.subtitle, pageStack.size() > 1);
+        return true;
+    }
+
+    private void slidePages(
+            final PageEntry outgoing,
+            final PageEntry incoming,
+            final float incomingStartX,
+            final float outgoingEndX,
+            long durationMs,
+            final boolean removeOutgoingOnEnd) {
+        cancelPageAnimator();
+        pageTransitioning = true;
+
+        incoming.scrollView.setAlpha(1f);
+        incoming.scrollView.setTranslationX(incomingStartX);
+        incoming.scrollView.setVisibility(View.VISIBLE);
+
+        outgoing.scrollView.setAlpha(1f);
+        outgoing.scrollView.setTranslationX(0f);
+        outgoing.scrollView.setVisibility(View.VISIBLE);
+
+        ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
+        anim.setDuration(durationMs);
+        anim.setInterpolator(new DecelerateInterpolator(2.2f));
+        anim.addUpdateListener(a -> {
+            float t = (float) a.getAnimatedValue();
+            incoming.scrollView.setTranslationX(incomingStartX * (1f - t));
+            outgoing.scrollView.setTranslationX(outgoingEndX * t);
+        });
+        anim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (pageAnimator == animation) {
+                    pageAnimator = null;
+                }
+                incoming.scrollView.setTranslationX(0f);
+                outgoing.scrollView.setTranslationX(outgoingEndX);
+                if (removeOutgoingOnEnd) {
+                    pageContainer.removeView(outgoing.scrollView);
+                    outgoing.runPopOnce();
+                } else {
+                    outgoing.scrollView.setVisibility(View.INVISIBLE);
+                }
+                pageTransitioning = false;
+            }
+        });
+        pageAnimator = anim;
+        anim.start();
+    }
+
+    private PageEntry createPageEntry(String title, String subtitle, int bottomInsetPx, Runnable onPop) {
+        ScrollView sv = new ScrollView(activity);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
+        sv.setClipToPadding(false);
+
+        LinearLayout col = new LinearLayout(activity);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(activity, 14), dp(activity, 2), dp(activity, 14), bottomInsetPx + dp(activity, 22));
+        sv.addView(col, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return new PageEntry(title, subtitle, sv, col, onPop);
+    }
+
+    private void updateHeaderForTopPage(String title, String subtitle, boolean showBack) {
+        titleTv.animate().cancel();
+        titleTv.setAlpha(0.35f);
+        titleTv.setText(title);
+        titleTv.animate().alpha(1f).setDuration(150).start();
+
+        if (subTv != null) {
+            if (TextUtils.isEmpty(subtitle)) {
+                subTv.setVisibility(View.GONE);
+            } else {
+                subTv.setText(subtitle);
+                subTv.setVisibility(View.VISIBLE);
+            }
+        }
+
+        backBtn.animate().cancel();
+        if (showBack) {
+            backBtn.setVisibility(View.VISIBLE);
+            backBtn.setEnabled(true);
+            backBtn.setScaleX(0.85f);
+            backBtn.setScaleY(0.85f);
+            backBtn.animate()
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(160)
+                    .withEndAction(null)
+                    .start();
+        } else {
+            backBtn.setEnabled(false);
+            backBtn.animate()
+                    .alpha(0f)
+                    .scaleX(0.85f)
+                    .scaleY(0.85f)
+                    .setDuration(150)
+                    .withEndAction(() -> backBtn.setVisibility(View.INVISIBLE))
+                    .start();
+        }
+    }
+
+    private void runPendingPagePopCallbacks() {
+        for (int i = pageStack.size() - 1; i >= 1; i--) {
+            pageStack.get(i).runPopOnce();
+        }
+    }
+
     public void present(boolean light) {
         this.maxScrimAlpha = light ? 66 : 122;
         this.dismissing = false;
         dialog.setContentView(scrim);
-        GlassDesign.configureEdgeToEdgeSheetDialog(dialog, light);
+        UiDesign.configureEdgeToEdgeSheetDialog(dialog, light);
         Window win = dialog.getWindow();
         if (win != null) {
             // Draw and fade our own edge-to-edge scrim in lockstep with sheet translation.
@@ -269,17 +484,11 @@ public final class GlassBottomSheet {
         });
 
         dialog.show();
-        GlassDesign.applySheetSystemBarAppearance(dialog, light);
+        UiDesign.applySheetSystemBarAppearance(dialog, light);
     }
 
     public void dismiss() {
         animateDismiss(0f);
-    }
-
-    public void dismissImmediate() {
-        dismissing = true;
-        cancelActiveAnimator();
-        sheetDialog.superDismiss();
     }
 
     public TextView attachToastOverlay() {
@@ -291,10 +500,7 @@ public final class GlassBottomSheet {
         toastView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         toastView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         toastView.setPadding(dp(activity, 16), dp(activity, 9), dp(activity, 16), dp(activity, 9));
-        GradientDrawable toastBg = new GradientDrawable();
-        toastBg.setColor(Color.argb(235, 20, 27, 38));
-        toastBg.setCornerRadius(dp(activity, 20));
-        toastView.setBackground(toastBg);
+        toastView.setBackground(UiDesign.createFloatingToastDrawable(palette, dp(activity, 20)));
         toastView.setElevation(dp(activity, 6));
         toastView.setAlpha(0f);
         toastView.setVisibility(View.GONE);
@@ -388,7 +594,9 @@ public final class GlassBottomSheet {
     private void animateDismiss(float velocityY) {
         if (dismissing) return;
         dismissing = true;
+        pageTransitioning = false;
         cancelActiveAnimator();
+        cancelPageAnimator();
         int h = sheet.getHeight();
         if (h <= 0 || !dialog.isShowing() || activity.isFinishing() || activity.isDestroyed()) {
             sheetDialog.superDismiss();
@@ -421,6 +629,14 @@ public final class GlassBottomSheet {
         if (activeAnimator != null) {
             ValueAnimator anim = activeAnimator;
             activeAnimator = null;
+            anim.cancel();
+        }
+    }
+
+    private void cancelPageAnimator() {
+        if (pageAnimator != null) {
+            ValueAnimator anim = pageAnimator;
+            pageAnimator = null;
             anim.cancel();
         }
     }
@@ -467,9 +683,9 @@ public final class GlassBottomSheet {
     }
 
     private static final class SheetDialog extends Dialog {
-        private final GlassBottomSheet owner;
+        private final UiBottomSheet owner;
 
-        SheetDialog(Activity activity, GlassBottomSheet owner) {
+        SheetDialog(Activity activity, UiBottomSheet owner) {
             super(activity, android.R.style.Theme_Translucent_NoTitleBar);
             this.owner = owner;
             requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -487,10 +703,13 @@ public final class GlassBottomSheet {
 
         @Override
         public void onBackPressed() {
-            owner.dismiss();
+            if (!owner.popPage()) {
+                owner.dismiss();
+            }
         }
 
         void superDismiss() {
+            owner.runPendingPagePopCallbacks();
             try {
                 if (isShowing()) {
                     super.dismiss();
@@ -559,7 +778,7 @@ public final class GlassBottomSheet {
                         return false;
                     }
                     if (dy > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
-                        if (!scrollView.canScrollVertically(-1)) {
+                        if (activeScrollView == null || !activeScrollView.canScrollVertically(-1)) {
                             startDragging(ev.getRawY());
                             return true;
                         }
@@ -686,14 +905,15 @@ public final class GlassBottomSheet {
         }
 
         private boolean isTouchInScrollView(MotionEvent ev) {
-            if (scrollView == null || scrollView.getVisibility() != View.VISIBLE || scrollView.getHeight() <= 0) {
+            ScrollView sv = activeScrollView;
+            if (sv == null || sv.getVisibility() != View.VISIBLE || sv.getHeight() <= 0) {
                 return false;
             }
-            scrollView.getLocationOnScreen(locBuf);
+            sv.getLocationOnScreen(locBuf);
             float rx = ev.getRawX();
             float ry = ev.getRawY();
-            return rx >= locBuf[0] && rx <= locBuf[0] + scrollView.getWidth()
-                    && ry >= locBuf[1] && ry <= locBuf[1] + scrollView.getHeight();
+            return rx >= locBuf[0] && rx <= locBuf[0] + sv.getWidth()
+                    && ry >= locBuf[1] && ry <= locBuf[1] + sv.getHeight();
         }
 
         private void recycleTracker() {

@@ -3,7 +3,6 @@ package com.magiii.televipnext.settings.ui;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.SpannableStringBuilder;
@@ -31,7 +30,7 @@ import com.magiii.televipnext.virtuals.ActionBar.Theme;
 import java.util.List;
 
 /**
- * Liquid Glass "What's New" dialog presented before launching an update installation.
+ * "What's New" dialog presented before launching an update installation.
  * Formats GitHub Release Markdown into readable sections, bullets, and inline styling.
  */
 public final class UpdateReleaseDialog {
@@ -49,17 +48,14 @@ public final class UpdateReleaseDialog {
         try {
             boolean light = Theme.isLight();
             boolean rtl = Translator.isRtl();
-            GlassDesign.Palette p = GlassDesign.Palette.of(light);
+            UiDesign.Palette p = UiDesign.Palette.of(light);
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
             LinearLayout box = new LinearLayout(activity);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            GradientDrawable boxBg = new GradientDrawable();
-            boxBg.setCornerRadius(dp(activity, 16));
-            boxBg.setColor(light ? Color.argb(22, 20, 40, 80) : Color.argb(56, 0, 0, 0));
-            boxBg.setStroke(Math.max(1, dp(activity, 0.75f)), p.divider);
-            box.setBackground(boxBg);
+            box.setBackground(UiDesign.createInsetSurfaceDrawable(
+                    p, dp(activity, p.usesFloatingChrome ? 16 : 12)));
             box.setClipToOutline(true);
 
             box.addView(buildHeaderRow(activity, p, mediumTf, rtl, apkSizeBytes));
@@ -88,7 +84,7 @@ public final class UpdateReleaseDialog {
             final boolean[] installTriggered = {false};
             String title = !TextUtils.isEmpty(tag) ? ("TeleVip Next " + tag) : "TeleVip Next";
 
-            Dialog dialog = new GlassDialog.Builder(activity)
+            Dialog dialog = new UiDialog.Builder(activity)
                     .setShowBrandEmblem(true)
                     .setTitle(title)
                     .setScrollableView(box)
@@ -117,7 +113,7 @@ public final class UpdateReleaseDialog {
 
     private static LinearLayout buildHeaderRow(
             Context ctx,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             Typeface mediumTf,
             boolean rtl,
             long apkSizeBytes) {
@@ -163,7 +159,7 @@ public final class UpdateReleaseDialog {
     private static void populateReleaseNotes(
             Context ctx,
             LinearLayout container,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             Typeface mediumTf,
             boolean rtl,
             String rawChangelog) {
@@ -218,7 +214,7 @@ public final class UpdateReleaseDialog {
 
     private static View buildBulletRow(
             Context ctx,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             ReleaseNotesParser.Entry entry) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -240,7 +236,7 @@ public final class UpdateReleaseDialog {
 
     private static TextView createEntryTextView(
             Context ctx,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             ReleaseNotesParser.Entry entry,
             int textColor) {
         TextView tv = new TextView(ctx);
@@ -252,7 +248,7 @@ public final class UpdateReleaseDialog {
         return tv;
     }
 
-    private static CharSequence buildStyledText(ReleaseNotesParser.Entry entry, GlassDesign.Palette p) {
+    private static CharSequence buildStyledText(ReleaseNotesParser.Entry entry, UiDesign.Palette p) {
         SpannableStringBuilder ssb = new SpannableStringBuilder();
         for (ReleaseNotesParser.Segment seg : entry.segments) {
             int start = ssb.length();

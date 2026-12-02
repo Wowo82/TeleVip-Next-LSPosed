@@ -41,81 +41,129 @@ final class LiquidGlassSectionBuilder {
 
     private LiquidGlassSectionBuilder() {}
 
-    static LinearLayout buildCard(Context context, GlassDesign.Palette p, boolean isRtl) {
+    static LinearLayout buildCard(Context context, UiDesign.Palette p, boolean isRtl) {
+        LinearLayout sectionWrap = new LinearLayout(context);
+        sectionWrap.setOrientation(LinearLayout.VERTICAL);
+
+        TextView resetBtn = p.usesInsideSectionHeaders
+                ? buildGlassResetButton(context, p, Translator.get(Keys.LiquidGlassReset))
+                : buildQuietResetAction(context, p, Translator.get(Keys.LiquidGlassReset));
+        UiDesign.attachPressScale(resetBtn);
+
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(GlassDesign.createGlassCardDrawable(p, dp(context, 22)));
+        card.setBackground(UiDesign.createCardDrawable(p, dp(context, p.cardRadiusDp)));
         card.setClipToOutline(true);
 
-        // Header row: Badge + Title + Reset pill
-        LinearLayout headerRow = new LinearLayout(context);
-        headerRow.setOrientation(LinearLayout.HORIZONTAL);
-        headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 12));
+        if (p.usesInsideSectionHeaders) {
+            LinearLayout headerRow = new LinearLayout(context);
+            headerRow.setOrientation(LinearLayout.HORIZONTAL);
+            headerRow.setGravity((isRtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+            headerRow.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 12));
 
-        ImageView badge = new ImageView(context);
-        badge.setImageDrawable(GlassDesign.GlassIcons.badgeDrawable(
-                Color.rgb(14, 180, 232), dp(context, 8), GlassDesign.ICON_GLASS, Color.WHITE));
-        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(context, 28), dp(context, 28));
+            ImageView badge = new ImageView(context);
+            badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                    p, Color.rgb(14, 165, 233), dp(context, 8), UiDesign.ICON_GLASS, Color.WHITE));
+            LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(context, 28), dp(context, 28));
 
-        TextView headerTv = new TextView(context);
-        headerTv.setText(Translator.get(Keys.LiquidGlassSettings));
-        headerTv.setTextColor(p.accentBlue);
-        headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-        headerTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        headerTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
-        headerTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            TextView headerTv = new TextView(context);
+            headerTv.setText(Translator.get(Keys.LiquidGlassSettings));
+            headerTv.setTextColor(p.accentBlue);
+            headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+            headerTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            headerTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+            headerTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
-        TextView resetBtn = buildCompactPill(context, p, Translator.get(Keys.LiquidGlassReset));
-        GlassDesign.attachPressScale(resetBtn);
-
-        if (isRtl) {
-            badgeLp.leftMargin = dp(context, 12);
             LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            resetLp.rightMargin = dp(context, 8);
-            headerRow.addView(resetBtn, resetLp);
-            headerRow.addView(headerTv, headerLp);
-            headerRow.addView(badge, badgeLp);
+            if (isRtl) {
+                badgeLp.leftMargin = dp(context, 10);
+                resetLp.rightMargin = dp(context, 8);
+                headerRow.addView(resetBtn, resetLp);
+                headerRow.addView(headerTv, headerLp);
+                headerRow.addView(badge, badgeLp);
+            } else {
+                badgeLp.rightMargin = dp(context, 10);
+                resetLp.leftMargin = dp(context, 8);
+                headerRow.addView(badge, badgeLp);
+                headerRow.addView(headerTv, headerLp);
+                headerRow.addView(resetBtn, resetLp);
+            }
+            card.addView(headerRow);
+            card.addView(createDivider(context, p, isRtl, dp(context, 16)));
         } else {
-            badgeLp.rightMargin = dp(context, 12);
-            LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            resetLp.leftMargin = dp(context, 8);
-            headerRow.addView(badge, badgeLp);
-            headerRow.addView(headerTv, headerLp);
-            headerRow.addView(resetBtn, resetLp);
-        }
-        card.addView(headerRow);
+            // Outside header row: quiet accent title + borderless Reset action
+            LinearLayout headerRow = new LinearLayout(context);
+            headerRow.setOrientation(LinearLayout.HORIZONTAL);
+            headerRow.setGravity(Gravity.CENTER_VERTICAL);
+            headerRow.setPadding(dp(context, 16), dp(context, 2), dp(context, 16), dp(context, 7));
 
-        // Mode selector row
-        card.addView(createDivider(context, p, isRtl, dp(context, 16)));
+            TextView headerTv = new TextView(context);
+            headerTv.setText(Translator.get(Keys.LiquidGlassSettings));
+            headerTv.setTextColor(p.accentBlue);
+            headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            headerTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            headerTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+            headerTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+
+            if (isRtl) {
+                LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                resetLp.rightMargin = dp(context, 8);
+                headerRow.addView(resetBtn, resetLp);
+                headerRow.addView(headerTv, headerLp);
+            } else {
+                LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                resetLp.leftMargin = dp(context, 8);
+                headerRow.addView(headerTv, headerLp);
+                headerRow.addView(resetBtn, resetLp);
+            }
+            sectionWrap.addView(headerRow, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+
+        // Mode selector row (first row -> no top divider)
         LinearLayout modeRow = new LinearLayout(context);
         modeRow.setOrientation(LinearLayout.HORIZONTAL);
         modeRow.setGravity(Gravity.CENTER_VERTICAL);
-        modeRow.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14));
-        modeRow.setMinimumHeight(dp(context, 56));
-        modeRow.setBackground(GlassDesign.createRowRipple(p.ripple));
+        modeRow.setPadding(dp(context, 16), dp(context, 13), dp(context, 16), dp(context, 13));
+        modeRow.setMinimumHeight(dp(context, 52));
+        modeRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout modeTextCol = buildTitleDescColumn(
                 context, p, isRtl, Translator.get(Keys.LiquidGlass), Translator.get(Keys.LiquidGlass + "Desc"));
-        TextView modePill = buildAccentPill(context, p, getModeLabel(LiquidGlass.getMode()));
+        final UiDesign.ValuePillBadge modePill = UiDesign.createExpandableValuePill(
+                context, p, getModeLabel(LiquidGlass.getMode()), isRtl);
         LinearLayout.LayoutParams modeTextLp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         if (isRtl) {
             LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             pillLp.rightMargin = dp(context, 12);
-            modeRow.addView(modePill, pillLp);
+            modeRow.addView(modePill.root, pillLp);
             modeRow.addView(modeTextCol, modeTextLp);
         } else {
             modeTextLp.rightMargin = dp(context, 12);
             modeRow.addView(modeTextCol, modeTextLp);
-            modeRow.addView(modePill);
+            modeRow.addView(modePill.root);
         }
         card.addView(modeRow);
+
+        final String[] modeOptions = new String[]{
+                Translator.get(Keys.LiquidGlassDefault),
+                Translator.get(Keys.LiquidGlassOn),
+                Translator.get(Keys.LiquidGlassOff),
+                Translator.get(Keys.LiquidGlassNoBlur)
+        };
+        final UiDesign.ExpandableOptionTray modeTray = new UiDesign.ExpandableOptionTray(
+                context, modeOptions, LiquidGlass.getMode(), p, isRtl, modePill.chevron);
+        card.addView(modeTray, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         // Collapsible tuning container (visible when MODE_DEFAULT or MODE_ON)
         LinearLayout tuningBox = new LinearLayout(context);
@@ -165,7 +213,7 @@ final class LiquidGlassSectionBuilder {
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
             chip.setPadding(dp(context, 6), dp(context, 8), dp(context, 6), dp(context, 8));
-            GlassDesign.attachPressScale(chip);
+            UiDesign.attachPressScale(chip);
             presetChips[i] = chip;
 
             LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
@@ -237,13 +285,13 @@ final class LiquidGlassSectionBuilder {
         expandRow.setGravity(Gravity.CENTER_VERTICAL);
         expandRow.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14));
         expandRow.setMinimumHeight(dp(context, 56));
-        expandRow.setBackground(GlassDesign.createRowRipple(p.ripple));
+        expandRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout expandTextCol = buildTitleDescColumn(
                 context, p, isRtl,
                 Translator.get(Keys.LiquidGlassExpandAll),
                 Translator.get(Keys.LiquidGlassExpandAllDesc));
-        GlassDesign.PillSwitchView expandSw = new GlassDesign.PillSwitchView(context, LiquidGlass.isExpandAll(), p);
+        UiDesign.PillSwitchView expandSw = new UiDesign.PillSwitchView(context, LiquidGlass.isExpandAll(), p);
         LinearLayout.LayoutParams exTextLp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams exSwLp = new LinearLayout.LayoutParams(dp(context, 48), dp(context, 28));
@@ -260,7 +308,8 @@ final class LiquidGlassSectionBuilder {
 
         refreshUiState[0] = () -> {
             int mode = LiquidGlass.getMode();
-            modePill.setText(getModeLabel(mode));
+            modePill.label.setText(getModeLabel(mode));
+            modeTray.setSelectedIndex(mode);
             boolean showTuning = mode == LiquidGlass.MODE_DEFAULT || mode == LiquidGlass.MODE_ON;
             tuningBox.setVisibility(showTuning ? View.VISIBLE : View.GONE);
 
@@ -296,29 +345,23 @@ final class LiquidGlassSectionBuilder {
             refreshUiState[0].run();
         });
 
-        modeRow.setOnClickListener(v -> {
-            String[] options = new String[]{
-                    Translator.get(Keys.LiquidGlassDefault),
-                    Translator.get(Keys.LiquidGlassOn),
-                    Translator.get(Keys.LiquidGlassOff),
-                    Translator.get(Keys.LiquidGlassNoBlur)
-            };
-            int cur = LiquidGlass.getMode();
-            if (cur < 0 || cur >= options.length) cur = 0;
-            GlassDialog.showSingleChoice(context, Translator.get(Keys.LiquidGlass), options, cur, which -> {
-                LiquidGlass.setMode(which);
-                refreshUiState[0].run();
-            });
+        modeRow.setOnClickListener(v -> modeTray.toggle());
+        modeTray.setOnOptionSelectListener((which, commitAndCollapse) -> {
+            LiquidGlass.setMode(which);
+            refreshUiState[0].run();
+            commitAndCollapse.run();
         });
 
         refreshUiState[0].run();
-        return card;
+        sectionWrap.addView(card, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return sectionWrap;
     }
 
     private static SliderSync addSliderRow(
             LinearLayout parent,
             Context context,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             boolean isRtl,
             String key,
             int min,
@@ -356,7 +399,7 @@ final class LiquidGlassSectionBuilder {
         }
         row.addView(topRow);
 
-        GlassDesign.GlassSliderView slider = new GlassDesign.GlassSliderView(
+        UiDesign.UiSliderView slider = new UiDesign.UiSliderView(
                 context, p, min, max, step, current, isRtl);
         LinearLayout.LayoutParams sliderLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(context, 34));
@@ -384,15 +427,15 @@ final class LiquidGlassSectionBuilder {
         };
     }
 
-    private static void stylePresetChip(Context context, GlassDesign.Palette p, TextView chip, boolean selected) {
+    private static void stylePresetChip(Context context, UiDesign.Palette p, TextView chip, boolean selected) {
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(context, 12));
+        bg.setCornerRadius(dp(context, 10));
         if (selected) {
             bg.setColor(p.accentSoft);
             bg.setStroke(Math.max(1, dp(context, 1.2f)), p.accentBlue);
             chip.setTextColor(p.accentBlue);
         } else {
-            bg.setColor(p.light ? Color.argb(14, 15, 25, 45) : Color.argb(26, 255, 255, 255));
+            bg.setColor(p.pillFillTop);
             bg.setStroke(Math.max(1, dp(context, 0.7f)), p.divider);
             chip.setTextColor(p.textSecondary);
         }
@@ -400,7 +443,7 @@ final class LiquidGlassSectionBuilder {
     }
 
     private static LinearLayout buildTitleDescColumn(
-            Context context, GlassDesign.Palette p, boolean isRtl, String title, String desc) {
+            Context context, UiDesign.Palette p, boolean isRtl, String title, String desc) {
         LinearLayout col = new LinearLayout(context);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -429,7 +472,7 @@ final class LiquidGlassSectionBuilder {
         return col;
     }
 
-    private static TextView buildAccentPill(Context context, GlassDesign.Palette p, String text) {
+    private static TextView buildAccentPill(Context context, UiDesign.Palette p, String text) {
         TextView tv = new TextView(context);
         tv.setText(text);
         tv.setTextColor(p.accentBlue);
@@ -443,21 +486,30 @@ final class LiquidGlassSectionBuilder {
         return tv;
     }
 
-    private static TextView buildCompactPill(Context context, GlassDesign.Palette p, String text) {
+    private static TextView buildQuietResetAction(Context context, UiDesign.Palette p, String text) {
         TextView tv = new TextView(context);
         tv.setText(text);
-        tv.setTextColor(p.accentBlue);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tv.setTextColor(p.textSecondary);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        GradientDrawable pill = new GradientDrawable();
-        pill.setColor(p.accentSoft);
-        pill.setCornerRadius(dp(context, 9));
-        tv.setBackground(pill);
-        tv.setPadding(dp(context, 9), dp(context, 4), dp(context, 9), dp(context, 4));
+        tv.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(context, 8)));
+        tv.setPadding(dp(context, 8), dp(context, 2), dp(context, 8), dp(context, 2));
         return tv;
     }
 
-    private static View createDivider(Context context, GlassDesign.Palette p, boolean isRtl, int startMarginPx) {
+    private static TextView buildGlassResetButton(Context context, UiDesign.Palette p, String text) {
+        TextView tv = new TextView(context);
+        tv.setText(text);
+        tv.setTextColor(p.textSecondary);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        tv.setBackground(UiDesign.createPillDrawable(p, dp(context, 12)));
+        tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(context, 12)));
+        tv.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
+        return tv;
+    }
+
+    private static View createDivider(Context context, UiDesign.Palette p, boolean isRtl, int startMarginPx) {
         View div = new View(context);
         div.setBackgroundColor(p.divider);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(

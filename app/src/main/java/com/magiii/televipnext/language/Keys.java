@@ -300,4 +300,10 @@ public class Keys {
     public static final String SupportedClientsUpTo = "SupportedClientsUpTo";
     public static final String EnableNewsFeed = "EnableNewsFeed";
     public static final String EnableNewsFeedDesc = "EnableNewsFeedDesc";
+    public static final String UiStyle = "UiStyle";
+    public static final String UiStyleSettings = "UiStyleSettings";
+    public static final String UiStyleDesc = "UiStyleDesc";
+    public static final String UiStyleClean = "UiStyleClean";
+    public static final String UiStyleLiquidGlass = "UiStyleLiquidGlass";
+    public static final String UiStyleNeonAurora = "UiStyleNeonAurora";
 }

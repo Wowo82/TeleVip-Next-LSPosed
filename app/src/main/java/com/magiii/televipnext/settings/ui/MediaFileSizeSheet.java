@@ -21,7 +21,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
 
 /**
- * Liquid Glass bottom sheet for toggling media file size display overall
+ * Bottom sheet for toggling media file size display overall
  * and choosing which media categories show sizes (corner badge vs inline duration).
  */
 final class MediaFileSizeSheet {
@@ -53,24 +53,24 @@ final class MediaFileSizeSheet {
 
     private MediaFileSizeSheet() {}
 
-    static void show(Context ctx, GlassDesign.Palette p, Runnable onChanged) {
+    static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
-            GlassBottomSheet sheet = GlassBottomSheet.create(
+            UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.ShowMediaFileSize), 0.88f, 640);
             LinearLayout content = sheet.content;
 
             // 1. Live Preview Card
             LinearLayout previewCard = new LinearLayout(activity);
             previewCard.setOrientation(LinearLayout.VERTICAL);
-            previewCard.setBackground(GlassDesign.createGlassCardDrawable(p, CreditsSheet.dp(activity, 22)));
+            previewCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
             previewCard.setClipToOutline(true);
             previewCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.MediaFileSizePreview),
-                    Color.rgb(255, 77, 126), GlassDesign.ICON_MEDIA));
+                    Color.rgb(255, 77, 126), UiDesign.ICON_MEDIA));
 
             LinearLayout previewBox = new LinearLayout(activity);
             previewBox.setOrientation(LinearLayout.VERTICAL);
@@ -130,17 +130,17 @@ final class MediaFileSizeSheet {
             // 2. Master Toggle Card
             LinearLayout toggleCard = new LinearLayout(activity);
             toggleCard.setOrientation(LinearLayout.VERTICAL);
-            toggleCard.setBackground(GlassDesign.createGlassCardDrawable(p, CreditsSheet.dp(activity, 22)));
+            toggleCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
             toggleCard.setClipToOutline(true);
 
             // 3. Per-Type Toggles Card
             LinearLayout typesCard = new LinearLayout(activity);
             typesCard.setOrientation(LinearLayout.VERTICAL);
-            typesCard.setBackground(GlassDesign.createGlassCardDrawable(p, CreditsSheet.dp(activity, 22)));
+            typesCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
             typesCard.setClipToOutline(true);
             typesCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.MediaFileSizeTypes),
-                    Color.rgb(42, 133, 255), GlassDesign.ICON_MEDIA));
+                    Color.rgb(42, 133, 255), UiDesign.ICON_MEDIA));
 
             Runnable refreshAll = () -> {
                 MediaFileSizeConfig.Config cfg = MediaFileSizeConfig.load();
@@ -210,7 +210,7 @@ final class MediaFileSizeSheet {
     }
 
     private static void updateSamplePill(
-            TextView tv, GlassDesign.Palette p, boolean active, String sizeText) {
+            TextView tv, UiDesign.Palette p, boolean active, String sizeText) {
         tv.setText(sizeText);
         tv.setTextColor(active ? Color.WHITE : p.textMuted);
         GradientDrawable bg = (GradientDrawable) tv.getBackground();
@@ -224,7 +224,7 @@ final class MediaFileSizeSheet {
         return lp;
     }
 
-    private static TextView createInlinePreviewText(Context ctx, GlassDesign.Palette p, boolean rtl) {
+    private static TextView createInlinePreviewText(Context ctx, UiDesign.Palette p, boolean rtl) {
         TextView tv = new TextView(ctx);
         tv.setTextColor(p.textPrimary);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
@@ -244,7 +244,7 @@ final class MediaFileSizeSheet {
 
     private static void addToggleRow(
             Activity activity,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             boolean rtl,
             LinearLayout card,
             String titleKey,
@@ -261,7 +261,7 @@ final class MediaFileSizeSheet {
         row.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11),
                 CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11));
         row.setMinimumHeight(CreditsSheet.dp(activity, 48));
-        row.setBackground(GlassDesign.createRowRipple(p.ripple));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         TextView titleTv = new TextView(activity);
         titleTv.setText(Translator.get(titleKey));
@@ -270,7 +270,7 @@ final class MediaFileSizeSheet {
         titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
-        GlassDesign.PillSwitchView sw = new GlassDesign.PillSwitchView(activity, getter.get(), p);
+        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, getter.get(), p);
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
                 CreditsSheet.dp(activity, 48), CreditsSheet.dp(activity, 28));

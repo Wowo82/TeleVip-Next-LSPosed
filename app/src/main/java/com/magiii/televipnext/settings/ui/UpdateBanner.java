@@ -25,7 +25,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.virtuals.ActionBar.Theme;
 
 /**
- * Floating Liquid Glass notification banner anchored at the top of the foreground Activity.
+ * Floating notification banner anchored at the top of the foreground Activity.
  * Designed for 1-tap update installation and 1-tap post-update host restart.
  */
 public final class UpdateBanner {
@@ -54,7 +54,7 @@ public final class UpdateBanner {
 
             final boolean light = Theme.isLight();
             final boolean rtl = Translator.isRtl();
-            final GlassDesign.Palette p = GlassDesign.Palette.of(light);
+            final UiDesign.Palette p = UiDesign.Palette.of(light);
             final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
             final int touchSlop = ViewConfiguration.get(activity).getScaledTouchSlop();
@@ -111,19 +111,20 @@ public final class UpdateBanner {
             card.setOrientation(LinearLayout.HORIZONTAL);
             card.setGravity(Gravity.CENTER_VERTICAL);
             card.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 10), dp(activity, 10));
-            card.setBackground(GlassDesign.createGlassDialogDrawable(p, dp(activity, 20)));
-            card.setForeground(GlassDesign.createPillRippleOverlay(p.ripple, dp(activity, 20)));
+            float cardRadius = dp(activity, p.cardRadiusDp);
+            card.setBackground(UiDesign.createDialogDrawable(p, cardRadius));
+            card.setForeground(UiDesign.createPillRippleOverlay(p.ripple, cardRadius));
             card.setClipToOutline(true);
-            card.setElevation(dp(activity, 12));
+            card.setElevation(dp(activity, 8));
             card.setClickable(true);
             card.setFocusable(true);
-            GlassDesign.attachPressScale(card);
+            UiDesign.attachPressScale(card);
 
-            int badgeColor = isRestartMode ? Color.rgb(48, 209, 88) : p.accentBlue;
-            int iconType = isRestartMode ? GlassDesign.ICON_RESTART : GlassDesign.ICON_UPDATE;
+            int badgeColor = isRestartMode ? Color.rgb(22, 163, 74) : p.accentBlue;
+            int iconType = isRestartMode ? UiDesign.ICON_RESTART : UiDesign.ICON_UPDATE;
             ImageView iconIv = new ImageView(activity);
-            iconIv.setImageDrawable(GlassDesign.GlassIcons.badgeDrawable(badgeColor, dp(activity, 11), iconType, Color.WHITE));
-            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 36));
+            iconIv.setImageDrawable(UiDesign.UiIcons.badgeDrawable(p, badgeColor, dp(activity, 10), iconType, Color.WHITE));
+            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(activity, 34), dp(activity, 34));
             if (rtl) {
                 iconLp.leftMargin = dp(activity, 10);
             } else {
@@ -185,15 +186,22 @@ public final class UpdateBanner {
             ctaBtn.setSingleLine(true);
             ctaBtn.setGravity(Gravity.CENTER);
             ctaBtn.setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6));
-            GradientDrawable ctaBg = new GradientDrawable();
-            ctaBg.setColor(badgeColor);
-            ctaBg.setCornerRadius(dp(activity, 14));
+            float ctaRadius = dp(activity, p.usesFloatingChrome ? 12f : 10f);
+            final android.graphics.drawable.Drawable ctaBg;
+            if (isRestartMode) {
+                GradientDrawable solidBg = new GradientDrawable();
+                solidBg.setColor(badgeColor);
+                solidBg.setCornerRadius(ctaRadius);
+                ctaBg = solidBg;
+            } else {
+                ctaBg = UiDesign.createPrimaryButtonDrawable(p, ctaRadius);
+            }
             GradientDrawable ctaMask = new GradientDrawable();
             ctaMask.setColor(Color.WHITE);
-            ctaMask.setCornerRadius(dp(activity, 14));
+            ctaMask.setCornerRadius(ctaRadius);
             ctaBtn.setBackground(ctaBg);
             ctaBtn.setForeground(new RippleDrawable(ColorStateList.valueOf(Color.argb(48, 255, 255, 255)), null, ctaMask));
-            GlassDesign.attachPressScale(ctaBtn);
+            UiDesign.attachPressScale(ctaBtn);
             ctaBtn.setOnClickListener(v -> triggerAction.run());
 
             LinearLayout.LayoutParams ctaLp = new LinearLayout.LayoutParams(
@@ -205,7 +213,7 @@ public final class UpdateBanner {
             }
             card.addView(ctaBtn, ctaLp);
 
-            ImageView closeBtn = GlassDesign.createCloseCircleButton(
+            ImageView closeBtn = UiDesign.createCloseCircleButton(
                     activity, p, () -> animateDismiss(card, root, onDismiss));
             int closeSize = dp(activity, 28);
             int closePad = dp(activity, 8);

@@ -63,7 +63,7 @@ public class SettingsActivity {
     private FrameLayout rootView;
     private int currentTab = TAB_PRIVACY;
 
-    private GlassDesign.SegmentedTabBar tabBar;
+    private UiDesign.TabBar tabBar;
     private TabPagerView tabPager;
     private final ScrollView[] tabScrollViews = new ScrollView[TAB_COUNT];
     private final LinearLayout[] tabContainers = new LinearLayout[TAB_COUNT];
@@ -73,7 +73,7 @@ public class SettingsActivity {
     private int appliedNavInsetBottom = -1;
     private UpdateManager.Listener updateListener;
 
-    private GlassDesign.Palette currentPalette;
+    private UiDesign.Palette currentPalette;
     private String cachedClientName;
     private final NativeFeatureChipController nativeChipController;
     private TextView floatingToastView;
@@ -238,16 +238,16 @@ public class SettingsActivity {
         }
 
         lastLightTheme = light;
-        final GlassDesign.Palette p = GlassDesign.Palette.of(light);
+        final UiDesign.Palette p = UiDesign.Palette.of(light);
         currentPalette = p;
         cachedClientName = ClientManager.getCurrentDisplayName(context);
         nativeChipController.reset(p, isRtl, cachedClientName);
-        rootView.setBackground(GlassDesign.createAuroraBackground(p));
+        rootView.setBackground(UiDesign.createAuroraBackground(p));
 
         try {
             int statusH = getDimenPx("status_bar_height");
             int navH = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getDimenPx("navigation_bar_height");
-            lastHeaderPadTop = statusH + dp(116);
+            lastHeaderPadTop = statusH + dp(108);
             lastNavPadBottom = navH + dp(28);
 
             // 1. 4-page horizontal pager with independent vertical ScrollViews
@@ -274,13 +274,13 @@ public class SettingsActivity {
 
             populateContent(p);
 
-            // 2. Floating Glass Top Header + Segmented Tab Bar overlay
+            // 2. Top Header + Tab Bar overlay
             LinearLayout floatingHeader = buildFloatingHeader(p, statusH);
             rootView.addView(floatingHeader, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
-            // 3. Floating Liquid Glass Toast overlay (for native-feature double-tap hints)
-            floatingToastView = buildFloatingToastView();
+            // 3. Floating Toast overlay (for native-feature double-tap hints)
+            floatingToastView = buildFloatingToastView(p);
             FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
@@ -291,7 +291,7 @@ public class SettingsActivity {
 
             floatingHeader.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                 int h = b - t;
-                int targetTop = h + dp(4);
+                int targetTop = h + dp(12);
                 if (h > 0 && lastHeaderPadTop != targetTop) {
                     lastHeaderPadTop = targetTop;
                     for (int i = 0; i < TAB_COUNT; i++) {
@@ -311,145 +311,272 @@ public class SettingsActivity {
         }
     }
 
-    private LinearLayout buildFloatingHeader(GlassDesign.Palette p, int statusH) {
+    private void onUiStyleChanged() {
+        if (rootView == null) return;
+        rebuildUi();
+        rootView.setAlpha(0.88f);
+        rootView.animate().alpha(1f).setDuration(140).start();
+    }
+
+    private LinearLayout buildFloatingHeader(UiDesign.Palette p, int statusH) {
         LinearLayout headerBox = new LinearLayout(context);
         headerBox.setOrientation(LinearLayout.VERTICAL);
-        headerBox.setBackground(GlassDesign.createTopScrimDrawable(p));
-        headerBox.setPadding(0, statusH + dp(8), 0, dp(12));
-
-        // Top Bar: [Back Circle]   [Title]   [Theme | Restart Pill]
-        LinearLayout topBar = new LinearLayout(context);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-
-        ImageView backBtn = createCircleIconButton(p, GlassDesign.GlassIcons.backArrow(p.textPrimary));
-        backBtn.setOnClickListener(v -> {
-            if (onBackClick != null) onBackClick.run();
-        });
-        topBar.addView(backBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
-
-        FrameLayout brandSlot = new FrameLayout(context);
-        LinearLayout.LayoutParams brandSlotLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        brandSlotLp.leftMargin = dp(8);
-        brandSlotLp.rightMargin = dp(8);
-
-        LinearLayout brandPill = new LinearLayout(context);
-        brandPill.setOrientation(LinearLayout.HORIZONTAL);
-        brandPill.setGravity(Gravity.CENTER_VERTICAL);
-        brandPill.setMinimumHeight(dp(40));
-        brandPill.setPadding(dp(8), dp(6), dp(10), dp(6));
-        brandPill.setBackground(GlassDesign.createGlassPillDrawable(p, dp(20)));
-        brandPill.setForeground(GlassDesign.createPillRippleOverlay(p.ripple, dp(20)));
-        GlassDesign.attachPressScale(brandPill);
-        brandPill.setOnClickListener(v -> CreditsSheet.show(context, this::rebuildUi));
-
-        ImageView emblemIv = new ImageView(context);
-        emblemIv.setImageDrawable(GlassDesign.GlassIcons.brandEmblemDrawable(dp(8)));
-        LinearLayout.LayoutParams emblemLp = new LinearLayout.LayoutParams(dp(24), dp(24));
-        emblemLp.rightMargin = dp(8);
-        brandPill.addView(emblemIv, emblemLp);
-
-        TextView titleTv = new TextView(context);
-        titleTv.setText(Translator.get(Keys.SettingsTitle));
-        titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        titleTv.setSingleLine(true);
-        titleTv.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams titleTextLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        brandPill.addView(titleTv, titleTextLp);
+        headerBox.setBackground(UiDesign.createTopScrimDrawable(p));
 
         View updateDot = new View(context);
         GradientDrawable dotBg = new GradientDrawable();
         dotBg.setShape(GradientDrawable.OVAL);
-        dotBg.setColor(Color.rgb(48, 209, 88));
+        dotBg.setColor(Color.rgb(34, 197, 94));
         updateDot.setBackground(dotBg);
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(7), dp(7));
-        dotLp.leftMargin = dp(6);
-        brandPill.addView(updateDot, dotLp);
         updateBrandDot(updateDot, UpdateManager.getState());
         updateListener = (state, release) -> updateBrandDot(updateDot, state);
         UpdateManager.addListener(updateListener);
 
-        ImageView chevronIv = new ImageView(context);
-        chevronIv.setImageDrawable(GlassDesign.GlassIcons.chevronRight(p.textMuted));
-        LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(14), dp(14));
-        chevLp.leftMargin = dp(4);
-        brandPill.addView(chevronIv, chevLp);
-
-        FrameLayout.LayoutParams pillCenterLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40), Gravity.CENTER);
-        brandSlot.addView(brandPill, pillCenterLp);
-        topBar.addView(brandSlot, brandSlotLp);
-
-        // Merged dual-icon glass pill (Theme toggle + Restart)
-        LinearLayout actionPill = new LinearLayout(context);
-        actionPill.setOrientation(LinearLayout.HORIZONTAL);
-        actionPill.setGravity(Gravity.CENTER_VERTICAL);
-        actionPill.setBackground(GlassDesign.createGlassPillDrawable(p, dp(21)));
-
         Drawable themeIcon = p.light
-                ? GlassDesign.GlassIcons.sunIcon(p.textPrimary)
-                : GlassDesign.GlassIcons.moonIcon(p.textPrimary);
-        ImageView themeBtn = new ImageView(context);
-        themeBtn.setImageDrawable(themeIcon);
-        themeBtn.setScaleType(ImageView.ScaleType.CENTER);
-        themeBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
-        themeBtn.setBackground(GlassDesign.createPillRippleOverlay(p.ripple, dp(21)));
-        themeBtn.setOnClickListener(v -> toggleTheme(v));
-        actionPill.addView(themeBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
+                ? UiDesign.UiIcons.moonIcon(p.usesFloatingChrome ? p.textPrimary : p.textSecondary)
+                : UiDesign.UiIcons.sunIcon(p.usesFloatingChrome ? p.textPrimary : p.textSecondary);
 
-        ImageView restartBtn = new ImageView(context);
-        headerRestartBtn = restartBtn;
-        updateHeaderRestartIndicator();
-        restartBtn.setScaleType(ImageView.ScaleType.CENTER);
-        restartBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
-        restartBtn.setContentDescription(Translator.get(Keys.RestartApp));
-        restartBtn.setBackground(GlassDesign.createPillRippleOverlay(p.ripple, dp(21)));
-        restartBtn.setOnClickListener(v -> restartHostApp(v));
-        actionPill.addView(restartBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
-
-        topBar.addView(actionPill, new LinearLayout.LayoutParams(dp(84), dp(42)));
-
-        LinearLayout.LayoutParams topBarLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
-        topBarLp.setMargins(dp(14), 0, dp(14), dp(12));
-        headerBox.addView(topBar, topBarLp);
-
-        // Segmented Tab Bar
         String[] tabTitles = new String[]{
                 Translator.get(Keys.TabPrivacy),
                 Translator.get(Keys.TabChats),
                 Translator.get(Keys.TabAppearance),
                 Translator.get(Keys.TabTools)
         };
-        tabBar = new GlassDesign.SegmentedTabBar(context, tabTitles, p, currentTab);
+
+        if (p.usesFloatingChrome) {
+            headerBox.setPadding(0, statusH + dp(8), 0, dp(10));
+
+            LinearLayout topBar = new LinearLayout(context);
+            topBar.setOrientation(LinearLayout.HORIZONTAL);
+            topBar.setGravity(Gravity.CENTER_VERTICAL);
+            topBar.setPadding(dp(14), 0, dp(14), 0);
+
+            ImageView backBtn = createCircleIconButton(p, UiDesign.UiIcons.backArrow(p.textPrimary));
+            backBtn.setOnClickListener(v -> {
+                if (onBackClick != null) onBackClick.run();
+            });
+
+            FrameLayout brandSlot = new FrameLayout(context);
+            LinearLayout.LayoutParams brandSlotLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            brandSlotLp.leftMargin = dp(8);
+            brandSlotLp.rightMargin = dp(8);
+
+            LinearLayout brandPill = new LinearLayout(context);
+            brandPill.setOrientation(LinearLayout.HORIZONTAL);
+            brandPill.setGravity(Gravity.CENTER_VERTICAL);
+            brandPill.setMinimumHeight(dp(40));
+            brandPill.setPadding(dp(8), dp(6), dp(10), dp(6));
+            brandPill.setBackground(UiDesign.createPillDrawable(p, dp(20)));
+            brandPill.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(20)));
+            UiDesign.attachPressScale(brandPill);
+            brandPill.setOnClickListener(v -> CreditsSheet.show(context, this::rebuildUi));
+
+            ImageView emblemIv = new ImageView(context);
+            emblemIv.setImageDrawable(UiDesign.UiIcons.brandEmblemDrawable(p, dp(8)));
+            LinearLayout.LayoutParams emblemLp = new LinearLayout.LayoutParams(dp(24), dp(24));
+
+            TextView titleTv = new TextView(context);
+            titleTv.setText(Translator.get(Keys.SettingsTitle));
+            titleTv.setTextColor(p.textPrimary);
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+            titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            titleTv.setSingleLine(true);
+            titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams titleTextLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+
+            LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(7), dp(7));
+            ImageView chevronIv = new ImageView(context);
+            chevronIv.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textMuted, isRtl));
+            LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(14), dp(14));
+
+            if (isRtl) {
+                chevLp.rightMargin = dp(4);
+                dotLp.rightMargin = dp(6);
+                emblemLp.leftMargin = dp(8);
+                brandPill.addView(chevronIv, chevLp);
+                brandPill.addView(updateDot, dotLp);
+                brandPill.addView(titleTv, titleTextLp);
+                brandPill.addView(emblemIv, emblemLp);
+            } else {
+                emblemLp.rightMargin = dp(8);
+                dotLp.leftMargin = dp(6);
+                chevLp.leftMargin = dp(4);
+                brandPill.addView(emblemIv, emblemLp);
+                brandPill.addView(titleTv, titleTextLp);
+                brandPill.addView(updateDot, dotLp);
+                brandPill.addView(chevronIv, chevLp);
+            }
+
+            brandSlot.addView(brandPill, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(40), Gravity.CENTER));
+
+            LinearLayout actionPill = new LinearLayout(context);
+            actionPill.setOrientation(LinearLayout.HORIZONTAL);
+            actionPill.setGravity(Gravity.CENTER_VERTICAL);
+            actionPill.setBackground(UiDesign.createPillDrawable(p, dp(21)));
+
+            ImageView themeBtn = new ImageView(context);
+            themeBtn.setImageDrawable(themeIcon);
+            themeBtn.setScaleType(ImageView.ScaleType.CENTER);
+            themeBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
+            themeBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(21)));
+            UiDesign.attachPressScale(themeBtn);
+            themeBtn.setOnClickListener(v -> toggleTheme(v));
+
+            View actionDivider = new View(context);
+            actionDivider.setBackgroundColor(p.divider);
+
+            ImageView restartBtn = new ImageView(context);
+            restartBtn.setScaleType(ImageView.ScaleType.CENTER);
+            restartBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
+            restartBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(21)));
+            UiDesign.attachPressScale(restartBtn);
+            headerRestartBtn = restartBtn;
+            updateHeaderRestartIndicator();
+            restartBtn.setContentDescription(Translator.get(Keys.RestartApp));
+            restartBtn.setOnClickListener(v -> restartHostApp(v));
+
+            if (isRtl) {
+                actionPill.addView(restartBtn, new LinearLayout.LayoutParams(dp(40), dp(42)));
+                actionPill.addView(actionDivider, new LinearLayout.LayoutParams(Math.max(1, dp(0.75f)), dp(18)));
+                actionPill.addView(themeBtn, new LinearLayout.LayoutParams(dp(40), dp(42)));
+
+                topBar.addView(actionPill);
+                topBar.addView(brandSlot, brandSlotLp);
+                topBar.addView(backBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
+            } else {
+                actionPill.addView(themeBtn, new LinearLayout.LayoutParams(dp(40), dp(42)));
+                actionPill.addView(actionDivider, new LinearLayout.LayoutParams(Math.max(1, dp(0.75f)), dp(18)));
+                actionPill.addView(restartBtn, new LinearLayout.LayoutParams(dp(40), dp(42)));
+
+                topBar.addView(backBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
+                topBar.addView(brandSlot, brandSlotLp);
+                topBar.addView(actionPill);
+            }
+
+            headerBox.addView(topBar, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+            UiDesign.SegmentedTabBar segBar = new UiDesign.SegmentedTabBar(context, tabTitles, p, currentTab);
+            tabBar = segBar;
+            LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
+            tabLp.setMargins(dp(14), dp(10), dp(14), 0);
+            headerBox.addView(segBar, tabLp);
+        } else {
+            headerBox.setPadding(0, statusH, 0, 0);
+
+            // Top Bar: [Back] [Title] [Theme | Restart | About]
+            LinearLayout topBar = new LinearLayout(context);
+            topBar.setOrientation(LinearLayout.HORIZONTAL);
+            topBar.setGravity(Gravity.CENTER_VERTICAL);
+            topBar.setPadding(dp(6), 0, dp(6), 0);
+
+            ImageView backBtn = createBorderlessIconButton(p, UiDesign.UiIcons.backArrow(p.textPrimary));
+            backBtn.setOnClickListener(v -> {
+                if (onBackClick != null) onBackClick.run();
+            });
+
+            TextView titleTv = new TextView(context);
+            titleTv.setText(Translator.get(Keys.SettingsTitle));
+            titleTv.setTextColor(p.textPrimary);
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f);
+            titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            titleTv.setLetterSpacing(-0.02f);
+            titleTv.setSingleLine(true);
+            titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            titleTv.setGravity(Gravity.CENTER_VERTICAL | (isRtl ? Gravity.RIGHT : Gravity.LEFT));
+            titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            titleTv.setPadding(dp(8), dp(6), dp(8), dp(6));
+            titleTv.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(10)));
+            titleTv.setOnClickListener(v -> CreditsSheet.show(context, this::rebuildUi));
+
+            ImageView themeBtn = createBorderlessIconButton(p, themeIcon);
+            themeBtn.setOnClickListener(v -> toggleTheme(v));
+
+            ImageView restartBtn = createBorderlessIconButton(p, null);
+            headerRestartBtn = restartBtn;
+            updateHeaderRestartIndicator();
+            restartBtn.setContentDescription(Translator.get(Keys.RestartApp));
+            restartBtn.setOnClickListener(v -> restartHostApp(v));
+
+            FrameLayout infoSlot = new FrameLayout(context);
+            ImageView infoBtn = createBorderlessIconButton(p, UiDesign.UiIcons.infoIcon(p.textSecondary));
+            infoBtn.setContentDescription(Translator.get(Keys.CreditsTitle));
+            infoBtn.setOnClickListener(v -> CreditsSheet.show(context, this::rebuildUi));
+            infoSlot.addView(infoBtn, new FrameLayout.LayoutParams(dp(40), dp(40)));
+
+            FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(dp(7), dp(7), Gravity.TOP | Gravity.END);
+            dotLp.topMargin = dp(7);
+            dotLp.setMarginEnd(dp(7));
+            infoSlot.addView(updateDot, dotLp);
+
+            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+            LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (isRtl) {
+                titleLp.rightMargin = dp(4);
+                topBar.addView(infoSlot, iconLp);
+                topBar.addView(restartBtn, iconLp);
+                topBar.addView(themeBtn, iconLp);
+                topBar.addView(titleTv, titleLp);
+                topBar.addView(backBtn, iconLp);
+            } else {
+                titleLp.leftMargin = dp(4);
+                topBar.addView(backBtn, iconLp);
+                topBar.addView(titleTv, titleLp);
+                topBar.addView(themeBtn, iconLp);
+                topBar.addView(restartBtn, iconLp);
+                topBar.addView(infoSlot, iconLp);
+            }
+
+            headerBox.addView(topBar, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
+
+            UiDesign.UnderlineTabBar underlineBar = new UiDesign.UnderlineTabBar(context, tabTitles, p, currentTab);
+            tabBar = underlineBar;
+            LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
+            tabLp.setMargins(dp(8), 0, dp(8), 0);
+            headerBox.addView(underlineBar, tabLp);
+
+            View bottomRule = new View(context);
+            bottomRule.setBackgroundColor(p.divider);
+            headerBox.addView(bottomRule, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.75f))));
+        }
+
         tabBar.setOnTabSelectedListener(index -> {
             if (tabPager != null) {
                 tabPager.springToTab(index, 0f);
             }
         });
-        LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
-        tabLp.setMargins(dp(20), 0, dp(20), 0);
-        headerBox.addView(tabBar, tabLp);
-
         return headerBox;
     }
 
-    private ImageView createCircleIconButton(GlassDesign.Palette p, Drawable icon) {
+    private ImageView createCircleIconButton(UiDesign.Palette p, Drawable icon) {
         ImageView btn = new ImageView(context);
-        btn.setImageDrawable(icon);
+        if (icon != null) btn.setImageDrawable(icon);
         btn.setScaleType(ImageView.ScaleType.CENTER);
-        btn.setPadding(dp(10), dp(10), dp(10), dp(10));
-        btn.setBackground(GlassDesign.createGlassPillDrawable(p, dp(21)));
-        btn.setForeground(GlassDesign.createPillRippleOverlay(p.ripple, dp(21)));
+        btn.setPadding(dp(9), dp(9), dp(9), dp(9));
+        btn.setBackground(UiDesign.createPillDrawable(p, dp(21)));
+        btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(21)));
+        UiDesign.attachPressScale(btn);
         return btn;
     }
 
-    private void populateContent(GlassDesign.Palette p) {
+    private ImageView createBorderlessIconButton(UiDesign.Palette p, Drawable icon) {
+        ImageView btn = new ImageView(context);
+        if (icon != null) btn.setImageDrawable(icon);
+        btn.setScaleType(ImageView.ScaleType.CENTER);
+        btn.setPadding(dp(9), dp(9), dp(9), dp(9));
+        btn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(20)));
+        UiDesign.attachPressScale(btn);
+        return btn;
+    }
+
+    private void populateContent(UiDesign.Palette p) {
         List<ConfigItem> items = ConfigManager.getItems();
 
         // Parse ConfigManager items into logical sections by HEADER
@@ -483,17 +610,27 @@ public class SettingsActivity {
             }
         }
 
-        // Render feature sections as frosted glass cards into their respective tab pages
+        int hMargin = dp(p.usesFloatingChrome ? 12 : 14);
+        int bMargin = dp(p.usesFloatingChrome ? 14 : 16);
+
+        LinearLayout appearanceCol = tabContainers[TAB_APPEARANCE];
+        if (appearanceCol != null) {
+            LinearLayout styleCard = UiStyleSectionBuilder.buildCard(context, p, isRtl, this::onUiStyleChanged);
+            appearanceCol.addView(styleCard, marginLp(hMargin, 0, hMargin, bMargin));
+        }
+
+        // Render feature sections as grouped surface cards styled by the active UiStyle
         for (SectionData sec : featureSections) {
             int tab = resolveTabForSection(sec.headerKey);
             LinearLayout pageCol = tabContainers[tab];
             LinearLayout card = buildSectionCard(sec.headerKey, sec.items, p);
-            LinearLayout.LayoutParams cardLp = marginLp(dp(12), 0, dp(12), dp(12));
+            LinearLayout.LayoutParams cardLp = marginLp(hMargin, 0, hMargin, bMargin);
             if (pageCol != null) pageCol.addView(card, cardLp);
 
             for (ConfigItem note : sec.footnotes) {
                 TextView noteTv = buildFootnoteView(note, p);
-                LinearLayout.LayoutParams noteLp = marginLp(dp(20), 0, dp(20), dp(14));
+                LinearLayout.LayoutParams noteLp = marginLp(
+                        dp(22), p.usesInsideSectionHeaders ? -dp(4) : -dp(8), dp(22), bMargin);
                 if (pageCol != null) pageCol.addView(noteTv, noteLp);
             }
         }
@@ -502,7 +639,7 @@ public class SettingsActivity {
         LinearLayout toolsCol = tabContainers[TAB_TOOLS];
         if (!standaloneActions.isEmpty()) {
             LinearLayout actionsCard = buildActionsCard(standaloneActions, p);
-            LinearLayout.LayoutParams actionsLp = marginLp(dp(12), 0, dp(12), dp(14));
+            LinearLayout.LayoutParams actionsLp = marginLp(hMargin, 0, hMargin, bMargin);
             if (toolsCol != null) toolsCol.addView(actionsCard, actionsLp);
         }
     }
@@ -515,79 +652,112 @@ public class SettingsActivity {
         return TAB_TOOLS;
     }
 
-    private LinearLayout buildSectionCard(String headerKey, List<ConfigItem> items, GlassDesign.Palette p) {
+    private LinearLayout buildSectionCard(String headerKey, List<ConfigItem> items, UiDesign.Palette p) {
         if (Keys.LiquidGlassSettings.equals(headerKey)) {
             return LiquidGlassSectionBuilder.buildCard(context, p, isRtl);
         }
-        LinearLayout card = createGlassCard(p);
+        if (p.usesInsideSectionHeaders) {
+            LinearLayout card = createSurfaceCard(p);
 
-        // Card header row with colored badge icon + blue title
-        LinearLayout headerRow = new LinearLayout(context);
-        headerRow.setOrientation(LinearLayout.HORIZONTAL);
-        headerRow.setGravity((isRtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(dp(16), dp(14), dp(16), dp(12));
+            LinearLayout headerRow = new LinearLayout(context);
+            headerRow.setOrientation(LinearLayout.HORIZONTAL);
+            headerRow.setGravity((isRtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+            headerRow.setPadding(dp(16), dp(14), dp(16), dp(12));
 
-        ImageView badge = new ImageView(context);
-        badge.setImageDrawable(createSectionBadge(headerKey));
-        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+            ImageView badge = new ImageView(context);
+            badge.setImageDrawable(createSectionBadge(headerKey, p));
+            LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+
+            TextView headerTv = new TextView(context);
+            headerTv.setText(Translator.get(headerKey));
+            headerTv.setTextColor(p.accentBlue);
+            headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+            headerTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            headerTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+            headerTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+
+            if (isRtl) {
+                badgeLp.leftMargin = dp(12);
+                headerRow.addView(headerTv);
+                headerRow.addView(badge, badgeLp);
+            } else {
+                badgeLp.rightMargin = dp(12);
+                headerRow.addView(badge, badgeLp);
+                headerRow.addView(headerTv);
+            }
+            card.addView(headerRow);
+
+            for (ConfigItem item : items) {
+                int type = item.getType();
+                if (type == ConfigItem.SWITCH) {
+                    card.addView(buildSwitchItemContainer(item, p, false));
+                } else if (type == ConfigItem.EXPANDABLE_SWITCH) {
+                    card.addView(buildExpandableItemContainer(item, p, false));
+                } else if (type == ConfigItem.TEXT) {
+                    card.addView(buildTextItemContainer(item, p, false));
+                }
+            }
+            return card;
+        }
+
+        LinearLayout sectionWrap = new LinearLayout(context);
+        sectionWrap.setOrientation(LinearLayout.VERTICAL);
 
         TextView headerTv = new TextView(context);
         headerTv.setText(Translator.get(headerKey));
         headerTv.setTextColor(p.accentBlue);
-        headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         headerTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         headerTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
         headerTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        headerTv.setPadding(dp(16), dp(2), dp(16), dp(7));
+        sectionWrap.addView(headerTv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        if (isRtl) {
-            badgeLp.leftMargin = dp(12);
-            headerRow.addView(headerTv);
-            headerRow.addView(badge, badgeLp);
-        } else {
-            badgeLp.rightMargin = dp(12);
-            headerRow.addView(badge, badgeLp);
-            headerRow.addView(headerTv);
-        }
-
-        card.addView(headerRow);
-
-        for (ConfigItem item : items) {
+        LinearLayout card = createSurfaceCard(p);
+        for (int i = 0; i < items.size(); i++) {
+            ConfigItem item = items.get(i);
+            boolean isFirst = (i == 0);
             int type = item.getType();
             if (type == ConfigItem.SWITCH) {
-                card.addView(buildSwitchItemContainer(item, p));
+                card.addView(buildSwitchItemContainer(item, p, isFirst));
             } else if (type == ConfigItem.EXPANDABLE_SWITCH) {
-                card.addView(buildExpandableItemContainer(item, p));
+                card.addView(buildExpandableItemContainer(item, p, isFirst));
             } else if (type == ConfigItem.TEXT) {
-                card.addView(buildTextItemContainer(item, p, false));
+                card.addView(buildTextItemContainer(item, p, isFirst));
             }
         }
 
-        return card;
+        sectionWrap.addView(card, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return sectionWrap;
     }
 
-    private LinearLayout buildActionsCard(List<ConfigItem> actions, GlassDesign.Palette p) {
-        LinearLayout card = createGlassCard(p);
+    private LinearLayout buildActionsCard(List<ConfigItem> actions, UiDesign.Palette p) {
+        LinearLayout card = createSurfaceCard(p);
         for (int i = 0; i < actions.size(); i++) {
             card.addView(buildTextItemContainer(actions.get(i), p, i == 0));
         }
         return card;
     }
 
-    private View buildSwitchItemContainer(ConfigItem item, GlassDesign.Palette p) {
+    private View buildSwitchItemContainer(ConfigItem item, UiDesign.Palette p, boolean hideTopDivider) {
         if (item.isNativeBuiltIn()) {
-            return buildDisabledNativeRow(item, item.getNativeTarget(), p, false, false, true);
+            return buildDisabledNativeRow(item, item.getNativeTarget(), p, hideTopDivider, false, true);
         }
         LinearLayout wrapper = new LinearLayout(context);
         wrapper.setOrientation(LinearLayout.VERTICAL);
 
-        wrapper.addView(createHairlineDivider(p));
+        if (!hideTopDivider) {
+            wrapper.addView(createHairlineDivider(p));
+        }
 
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(14), dp(16), dp(14));
-        row.setMinimumHeight(dp(56));
-        row.setBackground(GlassDesign.createRowRipple(p.ripple));
+        row.setPadding(dp(16), dp(13), dp(16), dp(13));
+        row.setMinimumHeight(dp(52));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout textCol = new LinearLayout(context);
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -596,7 +766,7 @@ public class SettingsActivity {
         TextView titleTv = new TextView(context);
         titleTv.setText(Translator.get(item.getKey()));
         titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         textCol.addView(titleTv);
@@ -622,7 +792,7 @@ public class SettingsActivity {
             nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
         }
 
-        GlassDesign.PillSwitchView sw = new GlassDesign.PillSwitchView(context, item.isEnable(), p);
+        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(context, item.isEnable(), p);
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(48), dp(28));
         if (isRtl) {
@@ -655,7 +825,7 @@ public class SettingsActivity {
         return wrapper;
     }
 
-    private View buildExpandableItemContainer(ConfigItem parentItem, GlassDesign.Palette p) {
+    private View buildExpandableItemContainer(ConfigItem parentItem, UiDesign.Palette p, boolean hideTopDivider) {
         List<ConfigItem> children = parentItem.getChildren();
 
         // Case 1: Full-native expandable with a single unified destination -> render as one disabled native row
@@ -663,12 +833,12 @@ public class SettingsActivity {
                 ? parentItem.getNativeTarget()
                 : parentItem.getUnifiedNativeChildrenTarget();
         if (unifiedTarget != null) {
-            return buildDisabledNativeRow(parentItem, unifiedTarget, p, false, false, true);
+            return buildDisabledNativeRow(parentItem, unifiedTarget, p, hideTopDivider, false, true);
         }
 
         // Case 2: All switch children are native, but jump to heterogeneous destinations -> muted expandable parent
         if (parentItem.isAllSwitchChildrenNative()) {
-            return buildHeterogeneousNativeExpandableContainer(parentItem, p);
+            return buildHeterogeneousNativeExpandableContainer(parentItem, p, hideTopDivider);
         }
 
         // Case 3: Active expandable (zero or partial native children)
@@ -679,7 +849,9 @@ public class SettingsActivity {
         LinearLayout wrapper = new LinearLayout(context);
         wrapper.setOrientation(LinearLayout.VERTICAL);
 
-        wrapper.addView(createHairlineDivider(p));
+        if (!hideTopDivider) {
+            wrapper.addView(createHairlineDivider(p));
+        }
 
         LinearLayout childrenContainer = new LinearLayout(context);
         childrenContainer.setOrientation(LinearLayout.VERTICAL);
@@ -688,21 +860,51 @@ public class SettingsActivity {
         LinearLayout parentRow = new LinearLayout(context);
         parentRow.setOrientation(LinearLayout.HORIZONTAL);
         parentRow.setGravity(Gravity.CENTER_VERTICAL);
-        parentRow.setPadding(dp(16), dp(14), dp(16), dp(14));
-        parentRow.setMinimumHeight(dp(56));
-        parentRow.setBackground(GlassDesign.createRowRipple(p.ripple));
+        parentRow.setPadding(dp(16), dp(13), dp(16), dp(13));
+        parentRow.setMinimumHeight(dp(52));
+        parentRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout textCol = new LinearLayout(context);
         textCol.setOrientation(LinearLayout.VERTICAL);
         textCol.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
 
+        LinearLayout titleRow = new LinearLayout(context);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
         TextView titleTv = new TextView(context);
-        titleTv.setText(formatExpandableTitle(parentItem, initialEnabled, totalSwitchChildren));
+        titleTv.setText(Translator.get(parentItem.getKey()));
         titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        textCol.addView(titleTv);
+        LinearLayout.LayoutParams titleTvLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+
+        final UiDesign.ValuePillBadge countBadge = totalSwitchChildren > 0
+                ? UiDesign.createCompactExpandableCountPill(
+                        context, p, initialEnabled + "/" + totalSwitchChildren, isRtl)
+                : null;
+        if (countBadge != null) {
+            LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (isRtl) {
+                badgeLp.rightMargin = dp(8);
+                titleRow.addView(countBadge.root, badgeLp);
+                titleRow.addView(titleTv, titleTvLp);
+            } else {
+                badgeLp.leftMargin = dp(8);
+                titleRow.addView(titleTv, titleTvLp);
+                titleRow.addView(countBadge.root, badgeLp);
+            }
+        } else {
+            titleRow.addView(titleTv, titleTvLp);
+        }
+
+        LinearLayout.LayoutParams titleRowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        titleRowLp.gravity = isRtl ? Gravity.RIGHT : Gravity.LEFT;
+        textCol.addView(titleRow, titleRowLp);
 
         String subtitle = buildSubtitleText(parentItem);
         if (subtitle != null && !subtitle.isEmpty()) {
@@ -726,25 +928,32 @@ public class SettingsActivity {
             nativeChipController.attachNativeHintChip(textCol, null, parentItem, unifiedNativeTarget, p);
         }
 
-        GlassDesign.PillSwitchView parentSw = new GlassDesign.PillSwitchView(context, initialEnabled > 0, p);
+        UiDesign.PillSwitchView parentSw = new UiDesign.PillSwitchView(context, initialEnabled > 0, p);
+        View vDivider = new View(context);
+        vDivider.setBackgroundColor(p.divider);
+        LinearLayout.LayoutParams vDivLp = new LinearLayout.LayoutParams(Math.max(1, dp(0.7f)), dp(26));
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams pSwLp = new LinearLayout.LayoutParams(dp(48), dp(28));
         if (isRtl) {
-            pSwLp.rightMargin = dp(14);
+            pSwLp.rightMargin = dp(12);
+            textLp.leftMargin = dp(12);
             parentRow.addView(parentSw, pSwLp);
+            parentRow.addView(vDivider, vDivLp);
             parentRow.addView(textCol, textLp);
         } else {
-            textLp.rightMargin = dp(14);
+            textLp.rightMargin = dp(12);
+            pSwLp.leftMargin = dp(12);
             parentRow.addView(textCol, textLp);
+            parentRow.addView(vDivider, vDivLp);
             parentRow.addView(parentSw, pSwLp);
         }
 
         wrapper.addView(parentRow);
         wrapper.addView(childrenContainer);
 
-        final GlassDesign.PillSwitchView[] childSwitches = children != null
-                ? new GlassDesign.PillSwitchView[children.size()]
-                : new GlassDesign.PillSwitchView[0];
+        final UiDesign.PillSwitchView[] childSwitches = children != null
+                ? new UiDesign.PillSwitchView[children.size()]
+                : new UiDesign.PillSwitchView[0];
 
         if (children != null) {
             for (int i = 0; i < children.size(); i++) {
@@ -762,7 +971,7 @@ public class SettingsActivity {
                 childRow.setGravity(Gravity.CENTER_VERTICAL);
                 childRow.setPadding(isRtl ? dp(16) : dp(32), dp(13), isRtl ? dp(32) : dp(16), dp(13));
                 childRow.setMinimumHeight(dp(50));
-                childRow.setBackground(GlassDesign.createRowRipple(p.ripple));
+                childRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
                 if (child.getType() == ConfigItem.TEXT) {
                     LinearLayout cTextCol = new LinearLayout(context);
@@ -820,7 +1029,7 @@ public class SettingsActivity {
                     nativeChipController.attachNativeHintChip(cTextCol, null, child, child.getNativeTarget(), p);
                 }
 
-                GlassDesign.PillSwitchView childSw = new GlassDesign.PillSwitchView(context, child.isEnable(), p);
+                UiDesign.PillSwitchView childSw = new UiDesign.PillSwitchView(context, child.isEnable(), p);
                 childSwitches[i] = childSw;
                 LinearLayout.LayoutParams cTextLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
                 LinearLayout.LayoutParams cSwLp = new LinearLayout.LayoutParams(dp(48), dp(28));
@@ -846,7 +1055,9 @@ public class SettingsActivity {
                         }
                         parentItem.setEnable(count > 0);
                         parentSw.setChecked(count > 0, true);
-                        titleTv.setText(formatExpandableTitle(parentItem, count, totalSwitchChildren));
+                        if (countBadge != null) {
+                            countBadge.label.setText(count + "/" + totalSwitchChildren);
+                        }
 
                         child.run();
                         updateHeaderRestartIndicator();
@@ -876,7 +1087,9 @@ public class SettingsActivity {
                         c.run();
                         if (childSwitches[i] != null) childSwitches[i].setChecked(next, true);
                     }
-                    titleTv.setText(formatExpandableTitle(parentItem, next ? totalSwitchChildren : 0, totalSwitchChildren));
+                    if (countBadge != null) {
+                        countBadge.label.setText((next ? totalSwitchChildren : 0) + "/" + totalSwitchChildren);
+                    }
                 }
                 updateHeaderRestartIndicator();
                 nativeChipController.refreshNativeChipStates();
@@ -891,17 +1104,22 @@ public class SettingsActivity {
         parentRow.setOnClickListener(v -> {
             boolean show = childrenContainer.getVisibility() != View.VISIBLE;
             childrenContainer.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (countBadge != null) {
+                countBadge.chevron.animate().rotation(show ? 180f : 0f).setDuration(180).start();
+            }
         });
 
         return wrapper;
     }
 
-    private View buildHeterogeneousNativeExpandableContainer(ConfigItem parentItem, GlassDesign.Palette p) {
+    private View buildHeterogeneousNativeExpandableContainer(ConfigItem parentItem, UiDesign.Palette p, boolean hideTopDivider) {
         List<ConfigItem> children = parentItem.getChildren();
 
         LinearLayout wrapper = new LinearLayout(context);
         wrapper.setOrientation(LinearLayout.VERTICAL);
-        wrapper.addView(createHairlineDivider(p));
+        if (!hideTopDivider) {
+            wrapper.addView(createHairlineDivider(p));
+        }
 
         LinearLayout childrenContainer = new LinearLayout(context);
         childrenContainer.setOrientation(LinearLayout.VERTICAL);
@@ -910,9 +1128,9 @@ public class SettingsActivity {
         LinearLayout parentRow = new LinearLayout(context);
         parentRow.setOrientation(LinearLayout.HORIZONTAL);
         parentRow.setGravity(Gravity.CENTER_VERTICAL);
-        parentRow.setPadding(dp(16), dp(14), dp(16), dp(14));
-        parentRow.setMinimumHeight(dp(56));
-        parentRow.setBackground(GlassDesign.createRowRipple(p.ripple));
+        parentRow.setPadding(dp(16), dp(13), dp(16), dp(13));
+        parentRow.setMinimumHeight(dp(52));
+        parentRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout textCol = new LinearLayout(context);
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -921,7 +1139,7 @@ public class SettingsActivity {
         TextView titleTv = new TextView(context);
         titleTv.setText(Translator.get(parentItem.getKey()));
         titleTv.setTextColor(p.textDisabled);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         textCol.addView(titleTv);
@@ -959,7 +1177,7 @@ public class SettingsActivity {
 
         TextView builtInPill = buildMutedBuiltInPill(p);
         ImageView chevronIv = new ImageView(context);
-        chevronIv.setImageDrawable(GlassDesign.GlassIcons.chevronDown(p.textMuted));
+        chevronIv.setImageDrawable(UiDesign.UiIcons.chevronDown(p.textMuted));
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(16), dp(16));
         if (isRtl) {
             chevLp.rightMargin = dp(6);
@@ -1000,7 +1218,7 @@ public class SettingsActivity {
                     childRow.setGravity(Gravity.CENTER_VERTICAL);
                     childRow.setPadding(isRtl ? dp(16) : dp(32), dp(13), isRtl ? dp(32) : dp(16), dp(13));
                     childRow.setMinimumHeight(dp(50));
-                    childRow.setBackground(GlassDesign.createRowRipple(p.ripple));
+                    childRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
                     LinearLayout cTextCol = new LinearLayout(context);
                     cTextCol.setOrientation(LinearLayout.VERTICAL);
@@ -1047,7 +1265,7 @@ public class SettingsActivity {
     }
 
     private void showClearDeletedConfirm() {
-        new GlassDialog.Builder(context)
+        new UiDialog.Builder(context)
                 .setTitle(Translator.get(Keys.ClearDeletedMessages))
                 .setMessage(Translator.get(Keys.ClearDeletedConfirm))
                 .setPositiveButton(Translator.get(Keys.ClearAction), () ->
@@ -1056,12 +1274,7 @@ public class SettingsActivity {
                 .show();
     }
 
-    private String formatExpandableTitle(ConfigItem parentItem, int enabled, int total) {
-        String base = Translator.get(parentItem.getKey());
-        return total > 0 ? (base + " " + enabled + "/" + total) : base;
-    }
-
-    private View buildTextItemContainer(ConfigItem item, GlassDesign.Palette p, boolean hideTopDivider) {
+    private View buildTextItemContainer(ConfigItem item, UiDesign.Palette p, boolean hideTopDivider) {
         if (item.isNativeBuiltIn()) {
             return buildDisabledNativeRow(item, item.getNativeTarget(), p, hideTopDivider, false, false);
         }
@@ -1075,9 +1288,9 @@ public class SettingsActivity {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(14), dp(16), dp(14));
-        row.setMinimumHeight(dp(56));
-        row.setBackground(GlassDesign.createRowRipple(p.ripple));
+        row.setPadding(dp(16), dp(13), dp(16), dp(13));
+        row.setMinimumHeight(dp(52));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         String key = item.getKey();
         boolean isChannel = Keys.DeveloperChannel.equals(key);
@@ -1094,11 +1307,11 @@ public class SettingsActivity {
         if (isChannel || isRestart) {
             iconBadge = new ImageView(context);
             if (isChannel) {
-                iconBadge.setImageDrawable(GlassDesign.GlassIcons.badgeDrawable(
-                        Color.rgb(255, 212, 38), dp(9), GlassDesign.ICON_TELEGRAM, Color.rgb(30, 32, 38)));
+                iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                        p, p.accentBlue, dp(9), UiDesign.ICON_TELEGRAM, Color.WHITE));
             } else {
-                iconBadge.setImageDrawable(GlassDesign.GlassIcons.badgeDrawable(
-                        Color.rgb(255, 69, 58), dp(9), GlassDesign.ICON_RESTART, Color.WHITE));
+                iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                        p, Color.rgb(229, 72, 77), dp(9), UiDesign.ICON_RESTART, Color.WHITE));
             }
             iconLp = new LinearLayout.LayoutParams(dp(32), dp(32));
         }
@@ -1109,7 +1322,7 @@ public class SettingsActivity {
 
         TextView titleTv = new TextView(context);
         titleTv.setText(Translator.get(key));
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleTv.setTextColor(isChannel ? p.accentBlue : p.textPrimary);
         titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
@@ -1139,10 +1352,78 @@ public class SettingsActivity {
             nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
         }
 
-        boolean hasRightPill = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone || isCopyAttribution || isShowMediaFileSize;
+        boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
-        if (hasRightPill) {
+        if (isInlinePicker) {
+            final String[] options;
+            if (isCalendar) {
+                options = new String[]{
+                        Translator.get(Keys.Gregorian),
+                        Translator.get(Keys.Hijri),
+                        Translator.get(Keys.Persian)
+                };
+            } else if (isDownloadSpeed) {
+                options = new String[]{
+                        Translator.get(Keys.SpeedOff),
+                        Translator.get(Keys.SpeedFast),
+                        Translator.get(Keys.SpeedUltra)
+                };
+            } else if (isHidePhone) {
+                options = new String[]{
+                        Translator.get(Keys.HidePhoneOff),
+                        Translator.get(Keys.HidePhoneHide),
+                        Translator.get(Keys.HidePhoneSpoiler)
+                };
+            } else {
+                options = new String[]{
+                        Translator.get(Keys.ProxyDisplayOff),
+                        Translator.get(Keys.ProxyDisplayMenu),
+                        Translator.get(Keys.ProxyDisplayTopBar)
+                };
+            }
+            int currentVal = item.getIntValue();
+            if (currentVal < 0 || currentVal >= options.length) currentVal = 0;
+
+            final UiDesign.ValuePillBadge pillBadge = UiDesign.createExpandableValuePill(
+                    context, p, options[currentVal], isRtl);
+            if (isRtl) {
+                LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                valLp.rightMargin = dp(12);
+                row.addView(pillBadge.root, valLp);
+                row.addView(textCol, textLp);
+            } else {
+                textLp.rightMargin = dp(12);
+                row.addView(textCol, textLp);
+                row.addView(pillBadge.root);
+            }
+            wrapper.addView(row);
+
+            final UiDesign.ExpandableOptionTray tray = new UiDesign.ExpandableOptionTray(
+                    context, options, currentVal, p, isRtl, pillBadge.chevron);
+            wrapper.addView(tray, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+            row.setOnClickListener(v -> tray.toggle());
+            tray.setOnOptionSelectListener((which, commitAndCollapse) -> {
+                Runnable applyChoice = () -> {
+                    item.setIntValue(which);
+                    item.run();
+                    pillBadge.label.setText(options[which]);
+                    updateHeaderRestartIndicator();
+                    nativeChipController.refreshNativeChipStates();
+                    commitAndCollapse.run();
+                };
+                if (which > 0) {
+                    nativeChipController.confirmNativeConflictIfNeeded(item, applyChoice);
+                } else {
+                    applyChoice.run();
+                }
+            });
+            return wrapper;
+        } else if (isSheetPicker) {
             TextView valTv = new TextView(context);
             valTv.setTextColor(p.accentBlue);
             valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
@@ -1153,18 +1434,10 @@ public class SettingsActivity {
             valTv.setBackground(pill);
             valTv.setPadding(dp(10), dp(4), dp(10), dp(4));
 
-            if (isCalendar) {
-                valTv.setText(getCalendarLabel(item.getIntValue()));
-            } else if (isDownloadSpeed) {
-                valTv.setText(getDownloadSpeedLabel(item.getIntValue()));
-            } else if (isHidePhone) {
-                valTv.setText(getHidePhoneLabel(item.getIntValue()));
-            } else if (isCopyAttribution) {
+            if (isCopyAttribution) {
                 valTv.setText(getCopyAttributionLabel(CopyAttributionConfig.isEnabled()));
-            } else if (isShowMediaFileSize) {
-                valTv.setText(getMediaFileSizeLabel());
             } else {
-                valTv.setText(getProxyDisplayLabel(item.getIntValue()));
+                valTv.setText(getMediaFileSizeLabel());
             }
 
             if (isRtl) {
@@ -1180,25 +1453,7 @@ public class SettingsActivity {
             }
 
             row.setOnClickListener(v -> {
-                if (isCalendar) {
-                    showOptionPicker(Translator.get(Keys.Calendar), new String[]{
-                            Translator.get(Keys.Gregorian),
-                            Translator.get(Keys.Hijri),
-                            Translator.get(Keys.Persian)
-                    }, item, valTv);
-                } else if (isDownloadSpeed) {
-                    showOptionPicker(Translator.get(Keys.DownloadSpeed), new String[]{
-                            Translator.get(Keys.SpeedOff),
-                            Translator.get(Keys.SpeedFast),
-                            Translator.get(Keys.SpeedUltra)
-                    }, item, valTv);
-                } else if (isHidePhone) {
-                    showOptionPicker(Translator.get(Keys.HidePhone), new String[]{
-                            Translator.get(Keys.HidePhoneOff),
-                            Translator.get(Keys.HidePhoneHide),
-                            Translator.get(Keys.HidePhoneSpoiler)
-                    }, item, valTv);
-                } else if (isCopyAttribution) {
+                if (isCopyAttribution) {
                     CopyAttributionSheet.show(context, p, () -> {
                         boolean enabled = CopyAttributionConfig.isEnabled();
                         item.setEnable(enabled);
@@ -1206,7 +1461,7 @@ public class SettingsActivity {
                         ForwardAsCopyHelper.init();
                         updateHeaderRestartIndicator();
                     });
-                } else if (isShowMediaFileSize) {
+                } else {
                     MediaFileSizeSheet.show(context, p, () -> {
                         boolean enabled = MediaFileSizeConfig.isEnabled();
                         item.setEnable(enabled);
@@ -1215,12 +1470,6 @@ public class SettingsActivity {
                             ShowMediaFileSize.init();
                         }
                     });
-                } else {
-                    showOptionPicker(Translator.get(Keys.AlwaysShowProxy), new String[]{
-                            Translator.get(Keys.ProxyDisplayOff),
-                            Translator.get(Keys.ProxyDisplayMenu),
-                            Translator.get(Keys.ProxyDisplayTopBar)
-                    }, item, valTv);
                 }
             });
         } else {
@@ -1254,7 +1503,7 @@ public class SettingsActivity {
         return wrapper;
     }
 
-    private TextView buildFootnoteView(ConfigItem item, GlassDesign.Palette p) {
+    private TextView buildFootnoteView(ConfigItem item, UiDesign.Palette p) {
         TextView tv = new TextView(context);
         tv.setText(Translator.get(item.getKey()));
         tv.setTextColor(p.textSecondary);
@@ -1278,27 +1527,6 @@ public class SettingsActivity {
         return tv;
     }
 
-    private void showOptionPicker(String title, String[] options, ConfigItem item, TextView valTv) {
-        int current = item.getIntValue();
-        if (current < 0 || current >= options.length) current = 0;
-        final int initialSelection = current;
-        GlassDialog.showSingleChoice(context, title, options, current, which -> {
-            if (which == initialSelection) return;
-            Runnable applyChoice = () -> {
-                item.setIntValue(which);
-                item.run();
-                valTv.setText(options[which]);
-                updateHeaderRestartIndicator();
-                nativeChipController.refreshNativeChipStates();
-            };
-            if (which > 0) {
-                nativeChipController.confirmNativeConflictIfNeeded(item, applyChoice);
-            } else {
-                applyChoice.run();
-            }
-        });
-    }
-
     private void restartHostApp(View anchor) {
         RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
     }
@@ -1307,8 +1535,8 @@ public class SettingsActivity {
         if (headerRestartBtn == null || currentPalette == null) return;
         int iconColor = hasPendingRestartChanges()
                 ? currentPalette.restartBadgeText
-                : currentPalette.textPrimary;
-        headerRestartBtn.setImageDrawable(GlassDesign.GlassIcons.restartIcon(iconColor));
+                : currentPalette.textSecondary;
+        headerRestartBtn.setImageDrawable(UiDesign.UiIcons.restartIcon(iconColor));
     }
 
     private void updateBrandDot(View updateDot, UpdateManager.State state) {
@@ -1321,7 +1549,7 @@ public class SettingsActivity {
     private View buildDisabledNativeRow(
             ConfigItem item,
             NativeFeatureTarget target,
-            GlassDesign.Palette p,
+            UiDesign.Palette p,
             boolean hideTopDivider,
             boolean isChild,
             boolean useDisabledSwitch) {
@@ -1339,10 +1567,10 @@ public class SettingsActivity {
             row.setPadding(isRtl ? dp(16) : dp(32), dp(12), isRtl ? dp(32) : dp(16), dp(12));
             row.setMinimumHeight(dp(50));
         } else {
-            row.setPadding(dp(16), dp(14), dp(16), dp(14));
-            row.setMinimumHeight(dp(56));
+            row.setPadding(dp(16), dp(13), dp(16), dp(13));
+            row.setMinimumHeight(dp(52));
         }
-        row.setBackground(GlassDesign.createRowRipple(p.ripple));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout textCol = new LinearLayout(context);
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -1351,7 +1579,7 @@ public class SettingsActivity {
         TextView titleTv = new TextView(context);
         titleTv.setText(Translator.get(item.getKey()));
         titleTv.setTextColor(p.textDisabled);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, isChild ? 15.5f : 16f);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         textCol.addView(titleTv);
@@ -1375,7 +1603,7 @@ public class SettingsActivity {
 
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         if (useDisabledSwitch) {
-            GlassDesign.PillSwitchView sw = new GlassDesign.PillSwitchView(context, false, p);
+            UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(context, false, p);
             sw.setDisabled(true);
             LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(48), dp(28));
             if (isRtl) {
@@ -1406,7 +1634,7 @@ public class SettingsActivity {
         return wrapper;
     }
 
-    private TextView buildMutedBuiltInPill(GlassDesign.Palette p) {
+    private TextView buildMutedBuiltInPill(UiDesign.Palette p) {
         TextView pillTv = new TextView(context);
         pillTv.setText(Translator.get(Keys.NativeBuiltInBadge));
         pillTv.setTextColor(p.textMuted);
@@ -1421,7 +1649,7 @@ public class SettingsActivity {
         return pillTv;
     }
 
-    private TextView buildFloatingToastView() {
+    private TextView buildFloatingToastView(UiDesign.Palette p) {
         TextView tv = new TextView(context);
         tv.setTextColor(Color.WHITE);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
@@ -1429,11 +1657,7 @@ public class SettingsActivity {
         tv.setGravity(Gravity.CENTER);
         tv.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         tv.setPadding(dp(16), dp(9), dp(16), dp(9));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(236, 20, 27, 38));
-        bg.setCornerRadius(dp(20));
-        bg.setStroke(Math.max(1, dp(0.75f)), Color.argb(44, 255, 255, 255));
-        tv.setBackground(bg);
+        tv.setBackground(UiDesign.createFloatingToastDrawable(p, dp(20)));
         tv.setElevation(dp(6));
         tv.setAlpha(0f);
         tv.setVisibility(View.GONE);
@@ -1487,25 +1711,25 @@ public class SettingsActivity {
         return cachedClientName;
     }
 
-    private void attachRestartRequiredBadge(LinearLayout textCol, GlassDesign.Palette p) {
+    private void attachRestartRequiredBadge(LinearLayout textCol, UiDesign.Palette p) {
         LinearLayout badgeBox = new LinearLayout(context);
         badgeBox.setOrientation(LinearLayout.HORIZONTAL);
         badgeBox.setGravity(Gravity.CENTER_VERTICAL);
         badgeBox.setPadding(dp(8), dp(3.5f), dp(8), dp(3.5f));
         GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setCornerRadius(dp(9));
+        badgeBg.setCornerRadius(dp(6));
         badgeBg.setColor(p.restartBadgeBg);
         badgeBg.setStroke(Math.max(1, dp(0.75f)), p.restartBadgeBorder);
         badgeBox.setBackground(badgeBg);
 
         ImageView iconIv = new ImageView(context);
-        iconIv.setImageDrawable(GlassDesign.GlassIcons.restartIcon(p.restartBadgeText));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(12), dp(12));
+        iconIv.setImageDrawable(UiDesign.UiIcons.restartIcon(p.restartBadgeText));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(11), dp(11));
 
         TextView labelTv = new TextView(context);
         labelTv.setText(Translator.get(Keys.RestartRequired));
         labelTv.setTextColor(p.restartBadgeText);
-        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         labelTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         labelTv.setSingleLine(true);
         labelTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -1536,39 +1760,51 @@ public class SettingsActivity {
         return desc;
     }
 
-    private Drawable createSectionBadge(String headerKey) {
+    private Drawable createSectionBadge(String headerKey, UiDesign.Palette p) {
         int r = dp(8);
+        int bgColor;
+        int iconType;
         if (Keys.GhostModeSettings.equals(headerKey)) {
-            return GlassDesign.GlassIcons.badgeDrawable(Color.rgb(139, 107, 255), r, GlassDesign.ICON_GHOST, Color.WHITE);
+            bgColor = Color.rgb(139, 107, 255);
+            iconType = UiDesign.ICON_GHOST;
         } else if (Keys.MessagesSettings.equals(headerKey)) {
-            return GlassDesign.GlassIcons.badgeDrawable(Color.rgb(52, 199, 89), r, GlassDesign.ICON_MESSAGES, Color.WHITE);
+            bgColor = Color.rgb(52, 199, 89);
+            iconType = UiDesign.ICON_MESSAGES;
         } else if (Keys.MediaSettings.equals(headerKey)) {
-            return GlassDesign.GlassIcons.badgeDrawable(Color.rgb(255, 77, 126), r, GlassDesign.ICON_MEDIA, Color.WHITE);
+            bgColor = Color.rgb(255, 77, 126);
+            iconType = UiDesign.ICON_MEDIA;
         } else if (Keys.ConnectionsSettings.equals(headerKey)) {
-            return GlassDesign.GlassIcons.badgeDrawable(Color.rgb(14, 165, 233), r, GlassDesign.ICON_CONNECTIONS, Color.WHITE);
+            bgColor = Color.rgb(14, 165, 233);
+            iconType = UiDesign.ICON_CONNECTIONS;
         } else if (Keys.UiSettings.equals(headerKey)) {
-            return GlassDesign.GlassIcons.badgeDrawable(Color.rgb(42, 196, 155), r, GlassDesign.ICON_UI, Color.WHITE);
+            bgColor = Color.rgb(42, 196, 155);
+            iconType = UiDesign.ICON_UI;
         } else if (Keys.StoriesSettings.equals(headerKey)) {
-            return GlassDesign.GlassIcons.badgeDrawable(Color.rgb(175, 82, 222), r, GlassDesign.ICON_STORIES, Color.WHITE);
+            bgColor = Color.rgb(175, 82, 222);
+            iconType = UiDesign.ICON_STORIES;
         } else if (Keys.PremiumSettings.equals(headerKey)) {
-            return GlassDesign.GlassIcons.badgeDrawable(Color.rgb(120, 92, 246), r, GlassDesign.ICON_PREMIUM, Color.WHITE);
+            bgColor = Color.rgb(120, 92, 246);
+            iconType = UiDesign.ICON_PREMIUM;
+        } else {
+            bgColor = Color.rgb(255, 138, 52);
+            iconType = UiDesign.ICON_SPARKLES;
         }
-        return GlassDesign.GlassIcons.badgeDrawable(Color.rgb(255, 138, 52), r, GlassDesign.ICON_SPARKLES, Color.WHITE);
+        return UiDesign.UiIcons.badgeDrawable(p, bgColor, r, iconType, Color.WHITE);
     }
 
-    private LinearLayout createGlassCard(GlassDesign.Palette p) {
+    private LinearLayout createSurfaceCard(UiDesign.Palette p) {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(GlassDesign.createGlassCardDrawable(p, dp(22)));
+        card.setBackground(UiDesign.createCardDrawable(p, dp(p.cardRadiusDp)));
         card.setClipToOutline(true);
         return card;
     }
 
-    private View createHairlineDivider(GlassDesign.Palette p) {
+    private View createHairlineDivider(UiDesign.Palette p) {
         return createHairlineDivider(p, dp(16));
     }
 
-    private View createHairlineDivider(GlassDesign.Palette p, int startMarginPx) {
+    private View createHairlineDivider(UiDesign.Palette p, int startMarginPx) {
         View div = new View(context);
         div.setBackgroundColor(p.divider);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -1577,24 +1813,6 @@ public class SettingsActivity {
         lp.rightMargin = isRtl ? startMarginPx : dp(16);
         div.setLayoutParams(lp);
         return div;
-    }
-
-    private String getCalendarLabel(int type) {
-        if (type == 1) return Translator.get(Keys.Hijri);
-        if (type == 2) return Translator.get(Keys.Persian);
-        return Translator.get(Keys.Gregorian);
-    }
-
-    private String getDownloadSpeedLabel(int mode) {
-        if (mode == 1) return Translator.get(Keys.SpeedFast);
-        if (mode == 2) return Translator.get(Keys.SpeedUltra);
-        return Translator.get(Keys.SpeedOff);
-    }
-
-    private String getHidePhoneLabel(int mode) {
-        if (mode == HidePhone.MODE_HIDE) return Translator.get(Keys.HidePhoneHide);
-        if (mode == HidePhone.MODE_SPOILER) return Translator.get(Keys.HidePhoneSpoiler);
-        return Translator.get(Keys.HidePhoneOff);
     }
 
     private String getCopyAttributionLabel(boolean enabled) {
@@ -1606,12 +1824,6 @@ public class SettingsActivity {
                 MediaFileSizeConfig.load(),
                 Translator.get(Keys.MediaFileSizeOn),
                 Translator.get(Keys.MediaFileSizeOff));
-    }
-
-    private String getProxyDisplayLabel(int mode) {
-        if (mode == 1) return Translator.get(Keys.ProxyDisplayMenu);
-        if (mode == 2) return Translator.get(Keys.ProxyDisplayTopBar);
-        return Translator.get(Keys.ProxyDisplayOff);
     }
 
     private LinearLayout.LayoutParams marginLp(int l, int t, int r, int b) {
