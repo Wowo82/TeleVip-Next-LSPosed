@@ -11,6 +11,7 @@ import com.magiii.televipnext.features.ui.DisableProfileSwipeBack;
 import com.magiii.televipnext.features.ui.EnableNewsFeed;
 import com.magiii.televipnext.features.stories.DisableStories;
 import com.magiii.televipnext.features.connections.DownloadSpeed;
+import com.magiii.televipnext.features.connections.ProxyScraper;
 import com.magiii.televipnext.features.connections.UploadSpeed;
 import com.magiii.televipnext.features.media.EnableSavingStories;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
@@ -97,6 +98,7 @@ public class ConfigManager {
     public static ConfigItem connections;
     public static ConfigItem downloadSpeed;
     public static ConfigItem uploadSpeed;
+    public static ConfigItem proxyScraper;
 
     // Media
     public static ConfigItem media;
@@ -291,6 +293,12 @@ public class ConfigManager {
 
         uploadSpeed = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.UploadSpeed, ConfigPreferences.getBoolean(Keys.UploadSpeed), UploadSpeed::init));
         items.add(uploadSpeed);
+
+        if (!ConfigPreferences.contains(Keys.ProxyScraper)) {
+            ConfigPreferences.putBoolean(Keys.ProxyScraper, true);
+        }
+        proxyScraper = new ConfigItem(ConfigItem.SWITCH, Keys.ProxyScraper, ConfigPreferences.getBoolean(Keys.ProxyScraper), ProxyScraper::init);
+        items.add(proxyScraper);
 
         items.add(shadows);
 
@@ -558,6 +566,9 @@ public class ConfigManager {
 
             if (alwaysShowProxy != null && !alwaysShowProxy.isNativeBuiltIn()) {
                 AlwaysShowProxy.init();
+            }
+            if (proxyScraper != null && !proxyScraper.isNativeBuiltIn()) {
+                ProxyScraper.init();
             }
             if (alwaysShowDownloads != null && !alwaysShowDownloads.isNativeBuiltIn()) {
                 AlwaysShowDownloads.init();

@@ -1576,6 +1576,7 @@ final class CoreMappingResolver {
         if (sharedConfigDesc != null) {
             ctx.addClass(ClassNames.SHARED_CONFIG, sharedConfigDesc);
             resolveSharedConfigUpdate(ctx, scanner, sharedConfigDesc, launchActDesc);
+            resolveSharedConfigProxy(ctx, scanner, sharedConfigDesc);
         }
         resolveLiquidGlass(ctx, scanner, sharedConfigDesc);
 
@@ -2316,6 +2317,87 @@ final class CoreMappingResolver {
         }
 
         resolveAppUpdateHooks(ctx, scanner, launchActDesc, tlAppUpdateDesc);
+    }
+
+    static void resolveSharedConfigProxy(
+            MappingContext ctx, DexScanner scanner, String sharedConfigDesc) {
+        String proxyInfoDesc = null;
+        String addProxyMethod = null;
+        String proxyListField = null;
+        String currentProxyField = null;
+
+        if (MappingContext.hasClass(scanner, "Lorg/telegram/messenger/SharedConfig$ProxyInfo;")) {
+            proxyInfoDesc = "Lorg/telegram/messenger/SharedConfig$ProxyInfo;";
+        }
+
+        // Locate SharedConfig.addProxy(ProxyInfo) -> ProxyInfo via unique static T -> T signature
+        for (DexScanner.MethodInfo m : scanner.getMethods(sharedConfigDesc)) {
+            if (!m.isStatic || m.paramDescs.length != 1) continue;
+            String argDesc = m.paramDescs[0];
+            if (!argDesc.equals(m.returnDesc) || !argDesc.startsWith("L")) continue;
+            if (argDesc.startsWith("Ljava/") || argDesc.startsWith("Landroid/")) continue;
+            if (proxyInfoDesc != null && !proxyInfoDesc.equals(argDesc)) continue;
+
+            String curField = scanner.findSingleField(sharedConfigDesc, true, argDesc);
+            if (curField == null) continue;
+
+            String listField = null;
+            for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                    sharedConfigDesc, m.name, m.paramDescs, sharedConfigDesc)) {
+                if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) {
+                    listField = rf.name;
+                    break;
+                }
+            }
+            if (listField == null && !"addProxy".equals(m.name)) continue;
+
+            proxyInfoDesc = argDesc;
+            addProxyMethod = m.name;
+            currentProxyField = curField;
+            proxyListField = listField;
+            if ("addProxy".equals(m.name)) break;
+        }
+
+        if (proxyInfoDesc == null) return;
+        ctx.addClass(ClassNames.PROXY_INFO, proxyInfoDesc);
+
+        if (addProxyMethod != null) {
+            ctx.addMethod("SharedConfig", "addProxy", addProxyMethod);
+        }
+        if (proxyListField == null && MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "proxyList")) {
+            proxyListField = "proxyList";
+        }
+        if (proxyListField != null) {
+            ctx.addField("SharedConfig", "proxyList", proxyListField);
+        }
+        if (currentProxyField == null && MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "currentProxy")) {
+            currentProxyField = "currentProxy";
+        }
+        if (currentProxyField != null) {
+            ctx.addField("SharedConfig", "currentProxy", currentProxyField);
+        }
+
+        // Telegram 13.4+ wraps address/port/secret inside a ProxyData value object parsed from Uri
+        for (DexScanner.MethodInfo m : scanner.getMethods(proxyInfoDesc)) {
+            if (!"<init>".equals(m.name) || m.paramDescs.length != 1) continue;
+            String candidateDataDesc = m.paramDescs[0];
+            if (!candidateDataDesc.startsWith("L")
+                    || candidateDataDesc.startsWith("Ljava/")
+                    || candidateDataDesc.startsWith("Landroid/")) {
+                continue;
+            }
+            String parseUriMethod = scanner.findSingleMethod(
+                    candidateDataDesc, true, candidateDataDesc, "Landroid/net/Uri;");
+            if (parseUriMethod != null) {
+                ctx.addClass(ClassNames.PROXY_DATA, candidateDataDesc);
+                ctx.addMethod("ProxyData", "parse", parseUriMethod);
+                String dataField = scanner.findSingleField(proxyInfoDesc, false, candidateDataDesc);
+                if (dataField != null) {
+                    ctx.addField("ProxyInfo", "proxy", dataField);
+                }
+                break;
+            }
+        }
     }
 
     private static void resolveAppUpdateHooks(

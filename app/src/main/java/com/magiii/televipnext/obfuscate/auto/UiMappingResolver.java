@@ -1226,6 +1226,7 @@ final class UiMappingResolver {
         }
         if (proxyListDesc != null && MappingContext.hasClass(scanner, proxyListDesc)) {
             ctx.addClass(ClassNames.PROXY_LIST_ACTIVITY, proxyListDesc);
+            resolveProxyListActivity(ctx, scanner, proxyListDesc);
         }
 
         String filterTabsDesc = "Lorg/telegram/ui/Components/FilterTabsView;";
@@ -2815,6 +2816,63 @@ final class UiMappingResolver {
             }
         }
         return count == 1 ? single : null;
+    }
+
+    private static void resolveProxyListActivity(
+            MappingContext ctx, DexScanner scanner, String proxyListDesc) {
+        String updateRowsName = null;
+        java.util.LinkedHashSet<String> rowFields = new java.util.LinkedHashSet<>();
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(proxyListDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !"Z".equals(m.paramDescs[0])) {
+                continue;
+            }
+            java.util.LinkedHashSet<String> intFields = new java.util.LinkedHashSet<>();
+            for (DexScanner.FieldInfo f : scanner.getWrittenFieldsInMethod(
+                    proxyListDesc, m.name, m.paramDescs, proxyListDesc)) {
+                if ("I".equals(f.typeDesc)) {
+                    intFields.add(f.name);
+                }
+            }
+            if ("updateRows".equals(m.name) || intFields.size() >= 4) {
+                if (updateRowsName == null || "updateRows".equals(m.name) || intFields.size() > rowFields.size()) {
+                    updateRowsName = m.name;
+                    rowFields = intFields;
+                }
+                if ("updateRows".equals(m.name)) break;
+            }
+        }
+
+        if (updateRowsName != null) {
+            ctx.addMethod("ProxyListActivity", "updateRows", updateRowsName);
+        }
+        if (!rowFields.isEmpty()) {
+            ctx.addField("ProxyListActivity", "rowFields", String.join(",", rowFields));
+        }
+        if (MappingContext.hasFieldNamed(scanner, proxyListDesc, "useProxyRow")) {
+            ctx.addField("ProxyListActivity", "useProxyRow", "useProxyRow");
+        }
+        if (MappingContext.hasFieldNamed(scanner, proxyListDesc, "proxyAddRow")) {
+            ctx.addField("ProxyListActivity", "proxyAddRow", "proxyAddRow");
+        }
+
+        for (DexScanner.FieldInfo f : scanner.getFields(proxyListDesc)) {
+            if (f.isStatic || !f.typeDesc.startsWith("L")) continue;
+            if (scanner.isSubclassOf(f.typeDesc, "Landroidx/recyclerview/widget/RecyclerView;")) {
+                ctx.addField("ProxyListActivity", "listView", f.name);
+            } else if (!"Ljava/util/ArrayList;".equals(f.typeDesc)) {
+                for (DexScanner.MethodInfo ctor : scanner.getMethods(f.typeDesc)) {
+                    if ("<init>".equals(ctor.name)
+                            && ctor.paramDescs.length == 2
+                            && proxyListDesc.equals(ctor.paramDescs[0])
+                            && "Landroid/content/Context;".equals(ctor.paramDescs[1])) {
+                        ctx.addField("ProxyListActivity", "listAdapter", f.name);
+                        break;
+                    }
+                }
+            }
+        }
     }
 
 }

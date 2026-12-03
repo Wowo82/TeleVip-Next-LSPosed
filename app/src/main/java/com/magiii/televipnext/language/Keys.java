@@ -209,6 +209,13 @@ public class Keys {
     public static final String CreditsSpecialThanks = "CreditsSpecialThanks";
     public static final String ShowTimeSeconds = "ShowTimeSeconds";
     public static final String AlwaysShowProxy = "AlwaysShowProxy";
+    public static final String ProxyScraper = "ProxyScraper";
+    public static final String ProxyScraperRowTitle = "ProxyScraperRowTitle";
+    public static final String ProxyScraperFetching = "ProxyScraperFetching";
+    public static final String ProxyScraperAdded = "ProxyScraperAdded";
+    public static final String ProxyScraperUpToDate = "ProxyScraperUpToDate";
+    public static final String ProxyScraperFailed = "ProxyScraperFailed";
+    public static final String ProxyScraperEmpty = "ProxyScraperEmpty";
     public static final String AlwaysShowDownloads = "AlwaysShowDownloads";
     public static final String LiquidGlass = "LiquidGlass";
     public static final String LiquidGlassDefault = "LiquidGlassDefault";

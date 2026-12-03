@@ -354,6 +354,10 @@ final class TgnetMappingResolver {
         ctorTargets.put(0x1bf89d74, ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA);
         ctorTargets.put(0x37b74355, ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA);
         ctorTargets.put(0xcc0110cb, ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA);
+        ctorTargets.put(0x725afbbc, ClassNames.TL_CONTACTS_RESOLVE_USERNAME);
+        ctorTargets.put(0xf93ccba3, ClassNames.TL_CONTACTS_RESOLVE_USERNAME);
+        ctorTargets.put(0x7f077ad9, ClassNames.TL_CONTACTS_RESOLVED_PEER);
+        ctorTargets.put(0x4423e6c5, ClassNames.TL_MESSAGES_GET_HISTORY);
 
         // Peer & InputPeer concrete subtypes (for deterministic field resolution via serializeToStream)
         final String PEER_USER_KEY = "_TL_peerUser";
@@ -430,7 +434,7 @@ final class TgnetMappingResolver {
             ctx.addField("TLRPC$Peer", "channel_id", MappingContext.findFirstReadLongField(scanner, found.get(PEER_CHANNEL_KEY), peerDesc));
         }
 
-        // Resolve TLRPC$InputPeer (user_id, chat_id, channel_id) via serializeToStream on TL_inputPeer* subclasses
+        // Resolve TLRPC$InputPeer (user_id, chat_id, channel_id, access_hash) via serializeToStream on TL_inputPeer* subclasses
         String inputPeerChannelDesc = found.get(ClassNames.TL_INPUT_PEER_CHANNEL);
         String inputPeerDesc = inputPeerChannelDesc != null
                 ? scanner.getSuperClass(inputPeerChannelDesc)
@@ -440,6 +444,52 @@ final class TgnetMappingResolver {
             ctx.addField("TLRPC$InputPeer", "user_id", MappingContext.findFirstReadLongField(scanner, found.get(INPUT_PEER_USER_KEY), inputPeerDesc));
             ctx.addField("TLRPC$InputPeer", "chat_id", MappingContext.findFirstReadLongField(scanner, found.get(INPUT_PEER_CHAT_KEY), inputPeerDesc));
             ctx.addField("TLRPC$InputPeer", "channel_id", MappingContext.findFirstReadLongField(scanner, inputPeerChannelDesc, inputPeerDesc));
+            String accessHashField = MappingContext.hasFieldNamed(scanner, inputPeerDesc, "access_hash")
+                    ? "access_hash"
+                    : findNthReadFieldInSerialize(scanner, inputPeerChannelDesc, inputPeerDesc, "J", 1);
+            if (accessHashField != null) {
+                ctx.addField("TLRPC$InputPeer", "access_hash", accessHashField);
+            }
+        }
+
+        // Resolve TL_contacts_resolveUsername, TL_contacts_resolvedPeer, TL_messages_getHistory fields
+        String resolveUserDesc = ctx.classMap.containsKey(ClassNames.TL_CONTACTS_RESOLVE_USERNAME)
+                ? found.get(ClassNames.TL_CONTACTS_RESOLVE_USERNAME) : null;
+        if (resolveUserDesc != null) {
+            String userField = MappingContext.hasFieldNamed(scanner, resolveUserDesc, "username")
+                    ? "username"
+                    : findNthReadFieldInSerialize(scanner, resolveUserDesc, resolveUserDesc, "Ljava/lang/String;", 0);
+            if (userField != null) {
+                ctx.addField("TL_contacts_resolveUsername", "username", userField);
+            }
+        }
+        String resolvedPeerDesc = ctx.classMap.containsKey(ClassNames.TL_CONTACTS_RESOLVED_PEER)
+                ? found.get(ClassNames.TL_CONTACTS_RESOLVED_PEER) : null;
+        if (resolvedPeerDesc != null) {
+            String chatsField = MappingContext.hasFieldNamed(scanner, resolvedPeerDesc, "chats")
+                    ? "chats"
+                    : findNthReadFieldInSerialize(scanner, resolvedPeerDesc, resolvedPeerDesc, "Ljava/util/ArrayList;", 0);
+            if (chatsField != null) {
+                ctx.addField("TL_contacts_resolvedPeer", "chats", chatsField);
+            }
+        }
+        String getHistoryDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_GET_HISTORY)
+                ? found.get(ClassNames.TL_MESSAGES_GET_HISTORY) : null;
+        if (getHistoryDesc != null) {
+            if (inputPeerDesc != null) {
+                String peerField = MappingContext.hasFieldNamed(scanner, getHistoryDesc, "peer")
+                        ? "peer"
+                        : scanner.findSingleField(getHistoryDesc, false, inputPeerDesc);
+                if (peerField != null) {
+                    ctx.addField("TL_messages_getHistory", "peer", peerField);
+                }
+            }
+            String limitField = MappingContext.hasFieldNamed(scanner, getHistoryDesc, "limit")
+                    ? "limit"
+                    : findNthReadFieldInSerialize(scanner, getHistoryDesc, getHistoryDesc, "I", 3);
+            if (limitField != null) {
+                ctx.addField("TL_messages_getHistory", "limit", limitField);
+            }
         }
 
         String delMsgDesc = ctx.classMap.containsKey(ClassNames.TL_UPDATE_DELETE_MESSAGES)
@@ -1392,6 +1442,25 @@ final class TgnetMappingResolver {
                 }
             }
         }
+    }
+
+    private static String findNthReadFieldInSerialize(
+            DexScanner scanner, String subDesc, String ownerDesc, String typeDesc, int targetIndex) {
+        if (subDesc == null || ownerDesc == null || typeDesc == null || targetIndex < 0) return null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(subDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1) continue;
+            List<String> seen = new ArrayList<>();
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    subDesc, m.name, m.paramDescs, ownerDesc)) {
+                if (typeDesc.equals(rf.typeDesc) && !seen.contains(rf.name)) {
+                    seen.add(rf.name);
+                    if (seen.size() - 1 == targetIndex) {
+                        return rf.name;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
 }

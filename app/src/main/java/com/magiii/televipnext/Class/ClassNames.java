@@ -136,4 +136,9 @@ public class ClassNames {
     public static final String TL_MESSAGES_DELETE_HISTORY = "org.telegram.tgnet.TLRPC$TL_messages_deleteHistory";
     public static final String APP_CONFIG_INT = "org.telegram.messenger.AppConfig$IntConfig";
     public static final String UNPIN_DIALOGS_RUNNABLE = "org.telegram.messenger.MessagesStorage$UnpinDialogsRunnable";
+    public static final String PROXY_INFO = "org.telegram.messenger.SharedConfig$ProxyInfo";
+    public static final String PROXY_DATA = "org.telegram.messenger.ProxyData";
+    public static final String TL_CONTACTS_RESOLVE_USERNAME = "org.telegram.tgnet.TLRPC$TL_contacts_resolveUsername";
+    public static final String TL_CONTACTS_RESOLVED_PEER = "org.telegram.tgnet.TLRPC$TL_contacts_resolvedPeer";
+    public static final String TL_MESSAGES_GET_HISTORY = "org.telegram.tgnet.TLRPC$TL_messages_getHistory";
 }
