@@ -60,7 +60,9 @@ public class ForwardAsCopyHelper {
     private static final long LARGE_DOWNLOAD_TIMEOUT_MS = 180_000L;
     private static final long LARGE_MEDIA_THRESHOLD_BYTES = 20_000_000L;
 
-    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static final class MainHandlerHolder {
+        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
     private static final ScheduledExecutorService DOWNLOAD_POLL_EXECUTOR =
             Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "TeleVip-ForwardDownload");
@@ -123,6 +125,7 @@ public class ForwardAsCopyHelper {
                     int scheduleDate = param.args.length > 5 && param.args[5] instanceof Integer ? (Integer) param.args[5] : 0;
                     int scheduleRepeat = param.args.length > 6 && param.args[6] instanceof Integer ? (Integer) param.args[6] : 0;
                     Object replyToTopMsg = extractReplyToTopMsg(param.args);
+                    long monoForumPeer = extractMonoForumPeer(param.args);
 
                     boolean copyNormalFallback = attrEnabled && !forwardFromMyName;
                     int account = resolveAccount(param.thisObject);
@@ -158,7 +161,7 @@ public class ForwardAsCopyHelper {
                         if (hasAnyHandled && hookedMethod != null && showInteractiveForwardPicker(
                                 param.thisObject, hookedMethod, param.args, restrictedMsgs, normalMsgs,
                                 removeSaving, allowNative, peer, hideCaption, notify,
-                                scheduleDate, scheduleRepeat, replyToTopMsg, attrConfig)) {
+                                scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, attrConfig)) {
                             param.setResult(0);
                             return;
                         }
@@ -168,11 +171,11 @@ public class ForwardAsCopyHelper {
 
                     if (!restrictedCopy.isEmpty()) {
                         sendCopies(param.thisObject, restrictedCopy, peer, forwardFromMyName, hideCaption,
-                                notify, scheduleDate, scheduleRepeat, replyToTopMsg, false, attrConfig);
+                                notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, false, attrConfig);
                     }
                     if (!normalCopy.isEmpty()) {
                         sendCopies(param.thisObject, normalCopy, peer, forwardFromMyName, hideCaption,
-                                notify, scheduleDate, scheduleRepeat, replyToTopMsg, true, attrConfig);
+                                notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, true, attrConfig);
                     }
 
                     if (passthrough.isEmpty()) {
@@ -311,7 +314,7 @@ public class ForwardAsCopyHelper {
 
         long peer = (Long) param.args[1];
         sendCopies(smh, restrictedCopy, peer, true, false,
-                notify, scheduleDate, 0, replyToTopMsg, false, null);
+                notify, scheduleDate, 0, replyToTopMsg, 0L, false, null);
 
         if (passthrough.isEmpty()) {
             param.setResult(null);
@@ -544,6 +547,7 @@ public class ForwardAsCopyHelper {
         final int scheduleDate;
         final int scheduleRepeat;
         final Object replyToTopMsg;
+        final long monoForumPeer;
         final CopyAttributionFormatter.Config attrConfig;
 
         PendingForwardTarget(
@@ -559,6 +563,7 @@ public class ForwardAsCopyHelper {
                 int scheduleDate,
                 int scheduleRepeat,
                 Object replyToTopMsg,
+                long monoForumPeer,
                 CopyAttributionFormatter.Config attrConfig) {
             this.smhRef = smhRef;
             this.hookedMethod = hookedMethod;
@@ -572,6 +577,7 @@ public class ForwardAsCopyHelper {
             this.scheduleDate = scheduleDate;
             this.scheduleRepeat = scheduleRepeat;
             this.replyToTopMsg = replyToTopMsg;
+            this.monoForumPeer = monoForumPeer;
             this.attrConfig = attrConfig;
         }
     }
@@ -595,10 +601,11 @@ public class ForwardAsCopyHelper {
             int scheduleDate,
             int scheduleRepeat,
             Object replyToTopMsg,
+            long monoForumPeer,
             CopyAttributionFormatter.Config attrConfig) {
         PendingForwardTarget target = new PendingForwardTarget(
                 smhRef, hookedMethod, rawArgs, restrictedMsgs, normalMsgs, removeSaving,
-                peer, hideCaption, notify, scheduleDate, scheduleRepeat, replyToTopMsg, attrConfig);
+                peer, hideCaption, notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, attrConfig);
 
         if (Looper.myLooper() == Looper.getMainLooper() && activePickerBatch != null) {
             activePickerBatch.targets.add(target);
@@ -655,13 +662,13 @@ public class ForwardAsCopyHelper {
 
         if (!restrictedCopy.isEmpty()) {
             sendCopies(t.smhRef, restrictedCopy, t.peer, hideSender, t.hideCaption,
-                    t.notify, t.scheduleDate, t.scheduleRepeat, t.replyToTopMsg, false, t.attrConfig);
+                    t.notify, t.scheduleDate, t.scheduleRepeat, t.replyToTopMsg, t.monoForumPeer, false, t.attrConfig);
         }
 
         if (choice == ForwardModePickerSheet.CHOICE_SOURCE) {
             if (!t.normalMsgs.isEmpty()) {
                 sendCopies(t.smhRef, t.normalMsgs, t.peer, false, t.hideCaption,
-                        t.notify, t.scheduleDate, t.scheduleRepeat, t.replyToTopMsg, true, t.attrConfig);
+                        t.notify, t.scheduleDate, t.scheduleRepeat, t.replyToTopMsg, t.monoForumPeer, true, t.attrConfig);
             }
             if (!unbypassableRestricted.isEmpty()) {
                 invokeOriginalForward(t.smhRef, t.hookedMethod, t.savedArgs, unbypassableRestricted, false);
@@ -693,7 +700,7 @@ public class ForwardAsCopyHelper {
         }
     }
 
-    private static Object extractReplyToTopMsg(Object[] args) {
+    static Object extractReplyToTopMsg(Object[] args) {
         if (args == null) return null;
         for (int i = 5; i < args.length; i++) {
             Object arg = args[i];
@@ -701,7 +708,43 @@ public class ForwardAsCopyHelper {
                 return arg;
             }
         }
-        return (args.length > 7 && !(args[7] instanceof Integer) && !(args[7] instanceof Long)) ? args[7] : null;
+        return null;
+    }
+
+    static long extractMonoForumPeer(Object[] args) {
+        if (args == null) return 0L;
+        if (args.length == 7 && args[6] instanceof Long) {
+            return (Long) args[6];
+        }
+        int longCount = 0;
+        for (int i = 6; i < args.length; i++) {
+            if (args[i] instanceof Long) {
+                longCount++;
+                if (longCount == 2) {
+                    return (Long) args[i];
+                }
+            }
+        }
+        return 0L;
+    }
+
+    static boolean shouldAssignTopicReply(int msgObjIdx) {
+        return msgObjIdx == 0 || msgObjIdx == 1;
+    }
+
+    static void applyMonoForumPeer(Object params, long monoForumPeer) {
+        if (params == null || monoForumPeer == 0L) return;
+        String fieldName = Obfuscate.getFieldName("SendMessageParams", "monoForumPeer");
+        if (fieldName == null || fieldName.isEmpty()) {
+            fieldName = "monoForumPeer";
+        }
+        Field f = ReflectHelper.findFieldIfExists(params.getClass(), fieldName);
+        if (f != null && f.getType() == long.class) {
+            try {
+                f.setAccessible(true);
+                f.setLong(params, monoForumPeer);
+            } catch (Throwable ignored) {}
+        }
     }
 
     private static boolean isMessageObjectInstance(Object arg) {
@@ -854,7 +897,7 @@ public class ForwardAsCopyHelper {
     private static void sendCopies(Object smh, List<Object> messages, long peer,
                                    boolean forwardFromMyName, boolean hideCaption,
                                    boolean notify, int scheduleDate, int scheduleRepeat,
-                                   Object replyToTopMsg, boolean allowServerMediaRef,
+                                   Object replyToTopMsg, long monoForumPeer, boolean allowServerMediaRef,
                                    CopyAttributionFormatter.Config attrConfig) {
         // Group consecutive album items sharing non-zero grouped_id
         Map<Long, List<Object>> albumBuckets = new LinkedHashMap<>();
@@ -887,7 +930,7 @@ public class ForwardAsCopyHelper {
         boolean sendFailedNotified = false;
         while (idx < orderedBuckets.size() && isBucketReady(orderedBuckets.get(idx), account, allowServerMediaRef)) {
             int r = sendBucket(smh, account, orderedBuckets.get(idx), peer, forwardFromMyName, hideCaption,
-                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, allowServerMediaRef, attrConfig);
+                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, attrConfig);
             if (r == RESULT_MISSING_MEDIA) missingMediaNotified = true;
             else if (r == RESULT_SEND_FAILED) sendFailedNotified = true;
             idx++;
@@ -911,7 +954,7 @@ public class ForwardAsCopyHelper {
         if (!startedAny) {
             for (int i = idx; i < orderedBuckets.size(); i++) {
                 int r = sendBucket(smh, account, orderedBuckets.get(i), peer, forwardFromMyName, hideCaption,
-                        notify, scheduleDate, scheduleRepeat, replyToTopMsg, allowServerMediaRef, attrConfig);
+                        notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, attrConfig);
                 if (r == RESULT_MISSING_MEDIA) missingMediaNotified = true;
                 else if (r == RESULT_SEND_FAILED) sendFailedNotified = true;
             }
@@ -922,7 +965,7 @@ public class ForwardAsCopyHelper {
         showToast(Translator.get(Keys.DownloadingMediaToForward));
         PendingForwardTask task = new PendingForwardTask(
                 smh, account, orderedBuckets, idx, peer, forwardFromMyName, hideCaption,
-                notify, scheduleDate, scheduleRepeat, replyToTopMsg, allowServerMediaRef, attrConfig);
+                notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, attrConfig);
         task.start();
     }
 
@@ -937,6 +980,7 @@ public class ForwardAsCopyHelper {
         final int scheduleDate;
         final int scheduleRepeat;
         final Object replyToTopMsg;
+        final long monoForumPeer;
         final boolean allowServerMediaRef;
         final CopyAttributionFormatter.Config attrConfig;
 
@@ -950,7 +994,7 @@ public class ForwardAsCopyHelper {
         PendingForwardTask(Object smh, int account, List<List<Object>> buckets, int startIdx, long peer,
                            boolean forwardFromMyName, boolean hideCaption, boolean notify,
                            int scheduleDate, int scheduleRepeat, Object replyToTopMsg,
-                           boolean allowServerMediaRef, CopyAttributionFormatter.Config attrConfig) {
+                           long monoForumPeer, boolean allowServerMediaRef, CopyAttributionFormatter.Config attrConfig) {
             this.smh = smh;
             this.account = account;
             this.buckets = buckets;
@@ -962,6 +1006,7 @@ public class ForwardAsCopyHelper {
             this.scheduleDate = scheduleDate;
             this.scheduleRepeat = scheduleRepeat;
             this.replyToTopMsg = replyToTopMsg;
+            this.monoForumPeer = monoForumPeer;
             this.allowServerMediaRef = allowServerMediaRef;
             this.attrConfig = attrConfig;
             this.bucketStartMs = System.currentTimeMillis();
@@ -986,7 +1031,7 @@ public class ForwardAsCopyHelper {
                     long timeoutMs = hasLargeMedia(head) ? LARGE_DOWNLOAD_TIMEOUT_MS : DEFAULT_DOWNLOAD_TIMEOUT_MS;
                     if (!retriggered && elapsed >= RETRIGGER_DOWNLOAD_MS) {
                         retriggered = true;
-                        MAIN_HANDLER.post(() -> triggerDownloadsForBucket(head, account));
+                        MainHandlerHolder.INSTANCE.post(() -> triggerDownloadsForBucket(head, account));
                     }
                     if (elapsed >= timeoutMs) {
                         dispatchBucket(head);
@@ -1006,9 +1051,9 @@ public class ForwardAsCopyHelper {
         }
 
         private void dispatchBucket(List<Object> head) {
-            MAIN_HANDLER.post(() -> {
+            MainHandlerHolder.INSTANCE.post(() -> {
                 int r = sendBucket(smh, account, head, peer, forwardFromMyName, hideCaption,
-                        notify, scheduleDate, scheduleRepeat, replyToTopMsg, allowServerMediaRef, attrConfig);
+                        notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, attrConfig);
                 if (r == RESULT_MISSING_MEDIA && !missingToastShown) {
                     missingToastShown = true;
                     showToast(Translator.get(Keys.DownloadMediaForForwardFailed));
@@ -1037,19 +1082,19 @@ public class ForwardAsCopyHelper {
     private static int sendBucket(Object smh, int account, List<Object> bucket, long peer,
                                   boolean forwardFromMyName, boolean hideCaption,
                                   boolean notify, int scheduleDate, int scheduleRepeat,
-                                  Object replyToTopMsg, boolean allowServerMediaRef,
+                                  Object replyToTopMsg, long monoForumPeer, boolean allowServerMediaRef,
                                   CopyAttributionFormatter.Config attrConfig) {
         if (bucket == null || bucket.isEmpty()) return RESULT_OK;
         if (bucket.size() > 1) {
             if (sendMediaAlbum(account, bucket, peer, forwardFromMyName, hideCaption,
-                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, attrConfig)) {
+                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, attrConfig)) {
                 return RESULT_OK;
             }
         }
         int status = RESULT_OK;
         for (Object m : bucket) {
             int r = sendSingleCopy(smh, account, m, peer, forwardFromMyName, hideCaption,
-                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, allowServerMediaRef, attrConfig);
+                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, attrConfig);
             if (r == RESULT_MISSING_MEDIA) {
                 status = RESULT_MISSING_MEDIA;
             } else if (r == RESULT_SEND_FAILED && status == RESULT_OK) {
@@ -1289,7 +1334,7 @@ public class ForwardAsCopyHelper {
     private static int sendSingleCopy(Object smh, int account, Object msgObj, long peer,
                                       boolean forwardFromMyName, boolean hideCaption,
                                       boolean notify, int scheduleDate, int scheduleRepeat,
-                                      Object replyToTopMsg, boolean allowServerMediaRef,
+                                      Object replyToTopMsg, long monoForumPeer, boolean allowServerMediaRef,
                                       CopyAttributionFormatter.Config attrConfig) {
         try {
             Object owner = getOwner(msgObj);
@@ -1307,7 +1352,7 @@ public class ForwardAsCopyHelper {
                 if (TextUtils.isEmpty(composed.text)) return RESULT_OK;
                 ArrayList<Object> entities = combineEntities(resolved, composed, rawEntities, true);
                 Object webPage = media != null ? getField(media, "webpage") : null;
-                boolean ok = sendTextParams(smh, composed.text, peer, replyToTopMsg, webPage, entities, notify, scheduleDate, scheduleRepeat);
+                boolean ok = sendTextParams(smh, composed.text, peer, replyToTopMsg, monoForumPeer, webPage, entities, notify, scheduleDate, scheduleRepeat);
                 if (!ok) Logger.w("ForwardAsCopy: sendTextParams failed peer=" + peer);
                 return ok ? RESULT_OK : RESULT_SEND_FAILED;
             }
@@ -1321,7 +1366,7 @@ public class ForwardAsCopyHelper {
 
                 File f = resolvePhotoFile(account, owner, photo);
                 if (allowServerMediaRef && hasServerRef(photo)) {
-                    if (sendExistingPhotoParams(smh, photo, f, peer, replyToTopMsg,
+                    if (sendExistingPhotoParams(smh, photo, f, peer, replyToTopMsg, monoForumPeer,
                             composed.text, entities, notify, scheduleDate, scheduleRepeat, msgObj)) {
                         return RESULT_OK;
                     }
@@ -1330,9 +1375,9 @@ public class ForwardAsCopyHelper {
                     Logger.w("ForwardAsCopy: photo file missing f=" + f);
                     return RESULT_MISSING_MEDIA;
                 }
-                boolean ok = sendPhotoFile(account, f, peer, replyToTopMsg, composed.text, entities, notify, scheduleDate);
+                boolean ok = sendPhotoFile(account, f, peer, replyToTopMsg, monoForumPeer, composed.text, entities, notify, scheduleDate);
                 if (!ok) {
-                    ok = sendSingleFileAsMedia(account, f, false, false, peer, replyToTopMsg, composed.text, entities,
+                    ok = sendSingleFileAsMedia(account, f, false, false, peer, replyToTopMsg, monoForumPeer, composed.text, entities,
                             notify, scheduleDate, scheduleRepeat);
                 }
                 if (!ok) Logger.w("ForwardAsCopy: sendPhotoFile failed path=" + f.getAbsolutePath());
@@ -1344,11 +1389,11 @@ public class ForwardAsCopyHelper {
                 if (isStickerMessage(msgObj, document)) {
                     boolean bottomAttr = attrConfig != null && attrConfig.position == CopyAttributionFormatter.POS_BOTTOM;
                     if (!bottomAttr && resolved != null) {
-                        sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
+                        sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, monoForumPeer, notify, scheduleDate, scheduleRepeat);
                     }
-                    boolean ok = sendStickerDocument(smh, document, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
+                    boolean ok = sendStickerDocument(smh, document, peer, replyToTopMsg, monoForumPeer, notify, scheduleDate, scheduleRepeat);
                     if (ok && bottomAttr && resolved != null) {
-                        sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
+                        sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, monoForumPeer, notify, scheduleDate, scheduleRepeat);
                     }
                     if (!ok) Logger.w("ForwardAsCopy: sendStickerDocument failed");
                     return ok ? RESULT_OK : RESULT_SEND_FAILED;
@@ -1360,7 +1405,7 @@ public class ForwardAsCopyHelper {
 
                 File f = resolveDocumentFile(account, owner, document);
                 if (allowServerMediaRef && hasServerRef(document)) {
-                    if (sendExistingDocumentParams(smh, document, f, peer, replyToTopMsg,
+                    if (sendExistingDocumentParams(smh, document, f, peer, replyToTopMsg, monoForumPeer,
                             composed.text, entities, notify, scheduleDate, scheduleRepeat, msgObj)) {
                         return RESULT_OK;
                     }
@@ -1370,12 +1415,12 @@ public class ForwardAsCopyHelper {
                     return RESULT_MISSING_MEDIA;
                 }
                 if (isVideoDocument(document)) {
-                    if (sendSingleVideoAsMedia(account, f, peer, replyToTopMsg, composed.text, entities,
+                    if (sendSingleVideoAsMedia(account, f, peer, replyToTopMsg, monoForumPeer, composed.text, entities,
                             notify, scheduleDate, scheduleRepeat)) {
                         return RESULT_OK;
                     }
                 } else {
-                    if (sendSingleDocumentAsMedia(account, f, peer, replyToTopMsg, composed.text, entities,
+                    if (sendSingleDocumentAsMedia(account, f, peer, replyToTopMsg, monoForumPeer, composed.text, entities,
                             notify, scheduleDate, scheduleRepeat)) {
                         return RESULT_OK;
                     }
@@ -1395,11 +1440,11 @@ public class ForwardAsCopyHelper {
             String mediaClassName = media.getClass().getSimpleName();
             if (mediaClassName.contains("Geo") || mediaClassName.contains("Venue")) {
                 if (!bottomAttr && resolved != null) {
-                    sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
+                    sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, monoForumPeer, notify, scheduleDate, scheduleRepeat);
                 }
-                boolean ok = sendMediaParams(smh, media, peer, replyToTopMsg, notify, scheduleDate);
+                boolean ok = sendMediaParams(smh, media, peer, replyToTopMsg, monoForumPeer, notify, scheduleDate);
                 if (ok && bottomAttr && resolved != null) {
-                    sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
+                    sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, monoForumPeer, notify, scheduleDate, scheduleRepeat);
                 }
                 return ok ? RESULT_OK : RESULT_SEND_FAILED;
             }
@@ -1407,11 +1452,11 @@ public class ForwardAsCopyHelper {
             String phone = getStringField(media, "phone_number");
             if (phone != null) {
                 if (!bottomAttr && resolved != null) {
-                    sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
+                    sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, monoForumPeer, notify, scheduleDate, scheduleRepeat);
                 }
-                boolean ok = sendContactParams(smh, media, phone, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
+                boolean ok = sendContactParams(smh, media, phone, peer, replyToTopMsg, monoForumPeer, notify, scheduleDate, scheduleRepeat);
                 if (ok && bottomAttr && resolved != null) {
-                    sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, notify, scheduleDate, scheduleRepeat);
+                    sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, monoForumPeer, notify, scheduleDate, scheduleRepeat);
                 }
                 return ok ? RESULT_OK : RESULT_SEND_FAILED;
             }
@@ -1421,7 +1466,7 @@ public class ForwardAsCopyHelper {
                 CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
                         header, attrConfig, rawText, CopyAttributionFormatter.MAX_TEXT_LENGTH, false);
                 ArrayList<Object> entities = combineEntities(resolved, composed, rawEntities, true);
-                return sendTextParams(smh, composed.text, peer, replyToTopMsg, null, entities, notify, scheduleDate, scheduleRepeat)
+                return sendTextParams(smh, composed.text, peer, replyToTopMsg, monoForumPeer, null, entities, notify, scheduleDate, scheduleRepeat)
                         ? RESULT_OK : RESULT_SEND_FAILED;
             }
         } catch (Throwable t) {
@@ -1432,19 +1477,19 @@ public class ForwardAsCopyHelper {
     }
 
     private static void sendSeparateAttribution(
-            Object smh, ResolvedHeader resolved, long peer, Object replyToTopMsg,
+            Object smh, ResolvedHeader resolved, long peer, Object replyToTopMsg, long monoForumPeer,
             boolean notify, int scheduleDate, int scheduleRepeat) {
         if (resolved == null || resolved.header == null) return;
         CopyAttributionFormatter.ComposedText composed = new CopyAttributionFormatter.ComposedText(
                 resolved.header.headerText, 0, 0, 0);
         ArrayList<Object> ents = combineEntities(resolved, composed, null, false);
-        sendTextParams(smh, composed.text, peer, replyToTopMsg, null, ents, notify, scheduleDate, scheduleRepeat);
+        sendTextParams(smh, composed.text, peer, replyToTopMsg, monoForumPeer, null, ents, notify, scheduleDate, scheduleRepeat);
     }
 
     private static boolean sendMediaAlbum(int account, List<Object> bucket, long peer,
                                           boolean forwardFromMyName, boolean hideCaption,
                                           boolean notify, int scheduleDate, int scheduleRepeat,
-                                          Object replyToTopMsg, CopyAttributionFormatter.Config attrConfig) {
+                                          Object replyToTopMsg, long monoForumPeer, CopyAttributionFormatter.Config attrConfig) {
         try {
             Class<?> smiClass = ClassLoad.getClass(ClassNames.SENDING_MEDIA_INFO, Utils.classLoader, false);
             if (smiClass == null) return false;
@@ -1495,27 +1540,27 @@ public class ForwardAsCopyHelper {
             }
 
             if (mediaList.isEmpty()) return false;
-            return invokePrepareSendingMedia(account, mediaList, peer, replyToTopMsg, false, true, notify, scheduleDate, scheduleRepeat);
+            return invokePrepareSendingMedia(account, mediaList, peer, replyToTopMsg, monoForumPeer, false, true, notify, scheduleDate, scheduleRepeat);
         } catch (Throwable t) {
             Logger.e(t);
             return false;
         }
     }
 
-    private static boolean sendSingleVideoAsMedia(int account, File file, long peer, Object replyToTopMsg,
+    private static boolean sendSingleVideoAsMedia(int account, File file, long peer, Object replyToTopMsg, long monoForumPeer,
                                                   String caption, ArrayList<Object> entities,
                                                   boolean notify, int scheduleDate, int scheduleRepeat) {
-        return sendSingleFileAsMedia(account, file, true, false, peer, replyToTopMsg, caption, entities, notify, scheduleDate, scheduleRepeat);
+        return sendSingleFileAsMedia(account, file, true, false, peer, replyToTopMsg, monoForumPeer, caption, entities, notify, scheduleDate, scheduleRepeat);
     }
 
-    private static boolean sendSingleDocumentAsMedia(int account, File file, long peer, Object replyToTopMsg,
+    private static boolean sendSingleDocumentAsMedia(int account, File file, long peer, Object replyToTopMsg, long monoForumPeer,
                                                      String caption, ArrayList<Object> entities,
                                                      boolean notify, int scheduleDate, int scheduleRepeat) {
-        return sendSingleFileAsMedia(account, file, false, true, peer, replyToTopMsg, caption, entities, notify, scheduleDate, scheduleRepeat);
+        return sendSingleFileAsMedia(account, file, false, true, peer, replyToTopMsg, monoForumPeer, caption, entities, notify, scheduleDate, scheduleRepeat);
     }
 
     private static boolean sendSingleFileAsMedia(int account, File file, boolean isVideo, boolean forceDocument,
-                                                 long peer, Object replyToTopMsg,
+                                                 long peer, Object replyToTopMsg, long monoForumPeer,
                                                  String caption, ArrayList<Object> entities,
                                                  boolean notify, int scheduleDate, int scheduleRepeat) {
         try {
@@ -1532,14 +1577,14 @@ public class ForwardAsCopyHelper {
             }
             ArrayList<Object> mediaList = new ArrayList<>(1);
             mediaList.add(smi);
-            return invokePrepareSendingMedia(account, mediaList, peer, replyToTopMsg, forceDocument, false, notify, scheduleDate, scheduleRepeat);
+            return invokePrepareSendingMedia(account, mediaList, peer, replyToTopMsg, monoForumPeer, forceDocument, false, notify, scheduleDate, scheduleRepeat);
         } catch (Throwable t) {
             Logger.e(t);
             return false;
         }
     }
 
-    private static boolean sendTextParams(Object smh, String text, long peer, Object replyToTopMsg,
+    private static boolean sendTextParams(Object smh, String text, long peer, Object replyToTopMsg, long monoForumPeer,
                                           Object webPage, ArrayList<Object> entities,
                                           boolean notify, int scheduleDate, int scheduleRepeat) {
         Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
@@ -1575,7 +1620,7 @@ public class ForwardAsCopyHelper {
                     } else if (webPage != null && t.isInstance(webPage)) {
                         args[i] = webPage;
                     } else if (isMessageObjectParam(t, replyToTopMsg)) {
-                        if (msgObjIdx == 1) args[i] = replyToTopMsg;
+                        if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
                         msgObjIdx++;
                     }
                 }
@@ -1586,10 +1631,10 @@ public class ForwardAsCopyHelper {
                 } catch (Throwable ignored) {}
             }
         }
-        return invokeSendMessageParams(smh, params);
+        return invokeSendMessageParams(smh, params, monoForumPeer);
     }
 
-    private static boolean sendMediaParams(Object smh, Object media, long peer, Object replyToTopMsg,
+    private static boolean sendMediaParams(Object smh, Object media, long peer, Object replyToTopMsg, long monoForumPeer,
                                            boolean notify, int scheduleDate) {
         Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
         if (paramsCls == null) return false;
@@ -1605,14 +1650,15 @@ public class ForwardAsCopyHelper {
                 Object[] args = new Object[pt.length];
                 args[0] = media;
                 args[1] = peer;
+                int intIdx = 0;
                 int msgObjIdx = 0;
                 for (int i = 2; i < pt.length; i++) {
                     if (pt[i] == boolean.class) args[i] = notify;
-                    else if (pt[i] == int.class) args[i] = scheduleDate;
-                    else if (msgObjIdx == 1 && replyToTopMsg != null && pt[i].isInstance(replyToTopMsg)) {
-                        args[i] = replyToTopMsg;
-                    }
-                    if (isMessageObjectParam(pt[i], replyToTopMsg)) {
+                    else if (pt[i] == int.class) {
+                        args[i] = (intIdx == 0) ? scheduleDate : 0;
+                        intIdx++;
+                    } else if (isMessageObjectParam(pt[i], replyToTopMsg)) {
+                        if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
                         msgObjIdx++;
                     }
                 }
@@ -1623,11 +1669,11 @@ public class ForwardAsCopyHelper {
                 } catch (Throwable ignored) {}
             }
         }
-        return invokeSendMessageParams(smh, params);
+        return invokeSendMessageParams(smh, params, monoForumPeer);
     }
 
     private static boolean sendContactParams(Object smh, Object media, String phone, long peer,
-                                             Object replyToTopMsg, boolean notify, int scheduleDate, int scheduleRepeat) {
+                                             Object replyToTopMsg, long monoForumPeer, boolean notify, int scheduleDate, int scheduleRepeat) {
         try {
             Class<?> userOldCls = ReflectHelper.findClassIfExists("org.telegram.tgnet.TLRPC$TL_userContact_old2", Utils.classLoader);
             if (userOldCls == null) return false;
@@ -1656,10 +1702,8 @@ public class ForwardAsCopyHelper {
                     for (int i = 2; i < pt.length; i++) {
                         if (pt[i] == boolean.class) args[i] = notify;
                         else if (pt[i] == int.class) { args[i] = (intIdx == 0) ? scheduleDate : scheduleRepeat; intIdx++; }
-                        else if (msgObjIdx == 1 && replyToTopMsg != null && pt[i].isInstance(replyToTopMsg)) {
-                            args[i] = replyToTopMsg;
-                        }
-                        if (isMessageObjectParam(pt[i], replyToTopMsg)) {
+                        else if (isMessageObjectParam(pt[i], replyToTopMsg)) {
+                            if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
                             msgObjIdx++;
                         }
                     }
@@ -1668,7 +1712,7 @@ public class ForwardAsCopyHelper {
                     break;
                 }
             }
-            return invokeSendMessageParams(smh, params);
+            return invokeSendMessageParams(smh, params, monoForumPeer);
         } catch (Throwable t) {
             Logger.e(t);
             return false;
@@ -1676,7 +1720,7 @@ public class ForwardAsCopyHelper {
     }
 
     private static boolean sendExistingPhotoParams(
-            Object smh, Object photo, File localFile, long peer, Object replyToTopMsg,
+            Object smh, Object photo, File localFile, long peer, Object replyToTopMsg, long monoForumPeer,
             String caption, ArrayList<Object> entities, boolean notify,
             int scheduleDate, int scheduleRepeat, Object parentObj) {
         Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
@@ -1726,14 +1770,14 @@ public class ForwardAsCopyHelper {
             } else if (t == Object.class) {
                 args[i] = parentObj;
             } else if (isMessageObjectParam(t, replyToTopMsg)) {
-                if (msgObjIdx == 1) args[i] = replyToTopMsg;
+                if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
                 msgObjIdx++;
             }
         }
         try {
             best.setAccessible(true);
             Object params = best.invoke(null, args);
-            return invokeSendMessageParams(smh, params);
+            return invokeSendMessageParams(smh, params, monoForumPeer);
         } catch (Throwable t) {
             Logger.e(t);
             return false;
@@ -1741,7 +1785,7 @@ public class ForwardAsCopyHelper {
     }
 
     private static boolean sendExistingDocumentParams(
-            Object smh, Object document, File localFile, long peer, Object replyToTopMsg,
+            Object smh, Object document, File localFile, long peer, Object replyToTopMsg, long monoForumPeer,
             String caption, ArrayList<Object> entities, boolean notify,
             int scheduleDate, int scheduleRepeat, Object parentObj) {
         Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
@@ -1779,7 +1823,7 @@ public class ForwardAsCopyHelper {
                     } else if (t == Object.class) {
                         args[i] = parentObj;
                     } else if (isMessageObjectParam(t, replyToTopMsg)) {
-                        if (msgObjIdx == 1) args[i] = replyToTopMsg;
+                        if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
                         msgObjIdx++;
                     }
                 }
@@ -1790,11 +1834,11 @@ public class ForwardAsCopyHelper {
                 } catch (Throwable ignored) {}
             }
         }
-        return invokeSendMessageParams(smh, params);
+        return invokeSendMessageParams(smh, params, monoForumPeer);
     }
 
     private static boolean sendStickerDocument(Object smh, Object document, long peer,
-                                               Object replyToTopMsg, boolean notify, int scheduleDate, int scheduleRepeat) {
+                                               Object replyToTopMsg, long monoForumPeer, boolean notify, int scheduleDate, int scheduleRepeat) {
         Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
         if (paramsCls == null) return false;
         String ofDoc = Obfuscate.getMethodName("SendMessageParams", "ofDocument");
@@ -1814,10 +1858,8 @@ public class ForwardAsCopyHelper {
                     if (pt[i] == long.class) args[i] = peer;
                     else if (pt[i] == boolean.class) { args[i] = (boolIdx == 0) ? notify : Boolean.FALSE; boolIdx++; }
                     else if (pt[i] == int.class) { args[i] = (intIdx == 0) ? scheduleDate : (intIdx == 1 ? scheduleRepeat : 0); intIdx++; }
-                    else if (msgObjIdx == 1 && replyToTopMsg != null && pt[i].isInstance(replyToTopMsg)) {
-                        args[i] = replyToTopMsg;
-                    }
-                    if (isMessageObjectParam(pt[i], replyToTopMsg)) {
+                    else if (isMessageObjectParam(pt[i], replyToTopMsg)) {
+                        if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
                         msgObjIdx++;
                     }
                 }
@@ -1828,11 +1870,12 @@ public class ForwardAsCopyHelper {
                 } catch (Throwable ignored) {}
             }
         }
-        return invokeSendMessageParams(smh, params);
+        return invokeSendMessageParams(smh, params, monoForumPeer);
     }
 
-    private static boolean invokeSendMessageParams(Object smh, Object params) {
+    private static boolean invokeSendMessageParams(Object smh, Object params, long monoForumPeer) {
         if (smh == null || params == null) return false;
+        applyMonoForumPeer(params, monoForumPeer);
         String sendParamsName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
         if (sendParamsName == null || "sendMessageParams".equals(sendParamsName)) sendParamsName = "sendMessage";
         try {
@@ -1844,7 +1887,7 @@ public class ForwardAsCopyHelper {
         }
     }
 
-    private static boolean sendPhotoFile(int account, File file, long peer, Object replyToTopMsg,
+    private static boolean sendPhotoFile(int account, File file, long peer, Object replyToTopMsg, long monoForumPeer,
                                          String caption, ArrayList<Object> entities,
                                          boolean notify, int scheduleDate) {
         Class<?> smhClass = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
@@ -1854,51 +1897,57 @@ public class ForwardAsCopyHelper {
         String methodName = Obfuscate.getMethodName("SendMessagesHelper", "prepareSendingPhoto");
         if (methodName == null || "prepareSendingPhoto".equals(methodName)) methodName = "prepareSendingPhoto";
 
+        Method best = null;
         for (Method m : smhClass.getDeclaredMethods()) {
             Class<?>[] pt = m.getParameterTypes();
             if (Modifier.isStatic(m.getModifiers()) && m.getName().equals(methodName)
                     && pt.length >= 18 && pt[0].isInstance(accInst)
                     && pt[1] == String.class && pt[3] == Uri.class && pt[4] == long.class) {
-                Object[] args = new Object[pt.length];
-                args[0] = accInst;
-                args[1] = file.getAbsolutePath();
-                int boolIdx = 0;
-                int intIdx = 0;
-                int listIdx = 0;
-                int longIdx = 0;
-                int msgObjIdx = 0;
-                for (int i = 2; i < pt.length; i++) {
-                    Class<?> t = pt[i];
-                    if (t == long.class) {
-                        args[i] = (longIdx == 0) ? peer : 0L;
-                        longIdx++;
-                    } else if (t == boolean.class) {
-                        args[i] = (boolIdx == 0) ? notify : Boolean.FALSE;
-                        boolIdx++;
-                    } else if (t == int.class) {
-                        args[i] = (intIdx == 1) ? scheduleDate : 0;
-                        intIdx++;
-                    } else if (t == CharSequence.class) {
-                        args[i] = caption;
-                    } else if (t == ArrayList.class) {
-                        args[i] = (listIdx == 0) ? entities : null;
-                        listIdx++;
-                    } else if (isMessageObjectParam(t, replyToTopMsg)) {
-                        if (msgObjIdx == 1) args[i] = replyToTopMsg;
-                        msgObjIdx++;
-                    }
-                }
-                try {
-                    m.setAccessible(true);
-                    m.invoke(null, args);
-                    return true;
-                } catch (Throwable t) {
-                    Logger.e(t);
-                    return false;
+                if (best == null || pt.length > best.getParameterTypes().length) {
+                    best = m;
                 }
             }
         }
-        return false;
+        if (best == null) return false;
+
+        Class<?>[] pt = best.getParameterTypes();
+        Object[] args = new Object[pt.length];
+        args[0] = accInst;
+        args[1] = file.getAbsolutePath();
+        int boolIdx = 0;
+        int intIdx = 0;
+        int listIdx = 0;
+        int longIdx = 0;
+        int msgObjIdx = 0;
+        for (int i = 2; i < pt.length; i++) {
+            Class<?> t = pt[i];
+            if (t == long.class) {
+                args[i] = (longIdx == 0) ? peer : (longIdx == 3 ? monoForumPeer : 0L);
+                longIdx++;
+            } else if (t == boolean.class) {
+                args[i] = (boolIdx == 0) ? notify : Boolean.FALSE;
+                boolIdx++;
+            } else if (t == int.class) {
+                args[i] = (intIdx == 1) ? scheduleDate : 0;
+                intIdx++;
+            } else if (t == CharSequence.class) {
+                args[i] = caption;
+            } else if (t == ArrayList.class) {
+                args[i] = (listIdx == 0) ? entities : null;
+                listIdx++;
+            } else if (isMessageObjectParam(t, replyToTopMsg)) {
+                if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
+                msgObjIdx++;
+            }
+        }
+        try {
+            best.setAccessible(true);
+            best.invoke(null, args);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
     }
 
     private static boolean sendDocumentFile(int account, File file, String mime, long peer, Object replyToTopMsg,
@@ -1933,7 +1982,7 @@ public class ForwardAsCopyHelper {
                     } else if (t == int.class) {
                         args[i] = 0;
                     } else if (isMessageObjectParam(t, replyToTopMsg)) {
-                        if (msgObjIdx == 1) args[i] = replyToTopMsg;
+                        if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
                         msgObjIdx++;
                     }
                 }
@@ -1951,7 +2000,7 @@ public class ForwardAsCopyHelper {
     }
 
     private static boolean invokePrepareSendingMedia(int account, ArrayList<Object> mediaList, long peer,
-                                                     Object replyToTopMsg, boolean forceDocument,
+                                                     Object replyToTopMsg, long monoForumPeer, boolean forceDocument,
                                                      boolean groupMedia, boolean notify,
                                                      int scheduleDate, int scheduleRepeat) {
         Class<?> smhClass = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
@@ -1961,49 +2010,55 @@ public class ForwardAsCopyHelper {
         String methodName = Obfuscate.getMethodName("SendMessagesHelper", "prepareSendingMedia");
         if (methodName == null || "prepareSendingMedia".equals(methodName)) methodName = "prepareSendingMedia";
 
+        Method best = null;
         for (Method m : smhClass.getDeclaredMethods()) {
             Class<?>[] pt = m.getParameterTypes();
             if (Modifier.isStatic(m.getModifiers()) && m.getName().equals(methodName)
                     && pt.length >= 18 && pt[0].isInstance(accInst)
                     && pt[1] == ArrayList.class && pt[2] == long.class) {
-                Object[] args = new Object[pt.length];
-                args[0] = accInst;
-                args[1] = mediaList;
-                args[2] = peer;
-                int boolIdx = 0;
-                int intIdx = 0;
-                int longIdx = 0;
-                int msgObjIdx = 0;
-                for (int i = 3; i < pt.length; i++) {
-                    Class<?> t = pt[i];
-                    if (t == long.class) {
-                        args[i] = 0L;
-                        longIdx++;
-                    } else if (t == boolean.class) {
-                        if (boolIdx == 0) args[i] = forceDocument;
-                        else if (boolIdx == 1) args[i] = groupMedia;
-                        else if (boolIdx == 2) args[i] = notify;
-                        else args[i] = Boolean.FALSE;
-                        boolIdx++;
-                    } else if (t == int.class) {
-                        args[i] = (intIdx == 0) ? scheduleDate : (intIdx == 1 ? scheduleRepeat : 0);
-                        intIdx++;
-                    } else if (isMessageObjectParam(t, replyToTopMsg)) {
-                        if (msgObjIdx == 1) args[i] = replyToTopMsg;
-                        msgObjIdx++;
-                    }
-                }
-                try {
-                    m.setAccessible(true);
-                    m.invoke(null, args);
-                    return true;
-                } catch (Throwable t) {
-                    Logger.e(t);
-                    return false;
+                if (best == null || pt.length > best.getParameterTypes().length) {
+                    best = m;
                 }
             }
         }
-        return false;
+        if (best == null) return false;
+
+        Class<?>[] pt = best.getParameterTypes();
+        Object[] args = new Object[pt.length];
+        args[0] = accInst;
+        args[1] = mediaList;
+        args[2] = peer;
+        int boolIdx = 0;
+        int intIdx = 0;
+        int longIdx = 0;
+        int msgObjIdx = 0;
+        for (int i = 3; i < pt.length; i++) {
+            Class<?> t = pt[i];
+            if (t == long.class) {
+                args[i] = (longIdx == 2) ? monoForumPeer : 0L;
+                longIdx++;
+            } else if (t == boolean.class) {
+                if (boolIdx == 0) args[i] = forceDocument;
+                else if (boolIdx == 1) args[i] = groupMedia;
+                else if (boolIdx == 2) args[i] = notify;
+                else args[i] = Boolean.FALSE;
+                boolIdx++;
+            } else if (t == int.class) {
+                args[i] = (intIdx == 0) ? scheduleDate : (intIdx == 1 ? scheduleRepeat : 0);
+                intIdx++;
+            } else if (isMessageObjectParam(t, replyToTopMsg)) {
+                if (shouldAssignTopicReply(msgObjIdx)) args[i] = replyToTopMsg;
+                msgObjIdx++;
+            }
+        }
+        try {
+            best.setAccessible(true);
+            best.invoke(null, args);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
     }
 
     private static boolean isMessageObjectParam(Class<?> t, Object replyToTopMsg) {
@@ -2569,7 +2624,7 @@ public class ForwardAsCopyHelper {
     }
 
     private static void showToast(String msg) {
-        MAIN_HANDLER.post(() -> {
+        MainHandlerHolder.INSTANCE.post(() -> {
             Activity act = Utils.getCurrentActivity();
             if (act != null) {
                 Toast.makeText(act, msg, Toast.LENGTH_SHORT).show();

@@ -2962,6 +2962,12 @@ final class CoreMappingResolver {
                 if (writtenStrs.size() >= 2) ctx.addField("SendMessageParams", "caption", writtenStrs.get(1));
                 if (writtenMsgObjs.size() >= 3) ctx.addField("SendMessageParams", "editingMessageObject", writtenMsgObjs.get(2));
             }
+            String monoForumField = MappingContext.hasFieldNamed(scanner, paramsDesc, "monoForumPeer")
+                    ? "monoForumPeer"
+                    : resolveUniqueWrittenLongField(scanner, smhDesc, fwdMethod, paramsDesc);
+            if (monoForumField != null) {
+                ctx.addField("SendMessageParams", "monoForumPeer", monoForumField);
+            }
         }
 
         String smiDesc = null;
@@ -3898,6 +3904,22 @@ final class CoreMappingResolver {
                 ctx.addField("BuildVars", "LOGS_ENABLED", logsEnabledField);
             }
         }
+    }
+
+    private static String resolveUniqueWrittenLongField(
+            DexScanner scanner, String callerDesc, DexScanner.MethodInfo method, String targetDesc) {
+        if (callerDesc == null || method == null || targetDesc == null) return null;
+        String match = null;
+        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                callerDesc, method.name, method.paramDescs, targetDesc)) {
+            if ("J".equals(wf.typeDesc)) {
+                if (match != null && !match.equals(wf.name)) {
+                    return null;
+                }
+                match = wf.name;
+            }
+        }
+        return match;
     }
 
     private static String resolveReadStaticBoolField(
