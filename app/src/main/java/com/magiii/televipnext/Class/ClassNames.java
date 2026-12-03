@@ -123,4 +123,5 @@ public class ClassNames {
     public static final String TL_MESSAGES_GET_DIALOG_FILTERS = "org.telegram.tgnet.TLRPC$TL_messages_getDialogFilters";
     public static final String TL_MESSAGES_DIALOG_FILTERS = "org.telegram.tgnet.TLRPC$TL_messages_dialogFilters";
     public static final String TL_DIALOG_FILTER_DEFAULT = "org.telegram.tgnet.TLRPC$TL_dialogFilterDefault";
+    public static final String USER_CELL = "org.telegram.ui.Cells.UserCell";
 }

@@ -934,6 +934,7 @@ final class CoreMappingResolver {
                         ctx.addField("TLRPC$User", "phone", phoneFld);
                     }
                 }
+                TgnetMappingResolver.resolveUserContactFields(ctx, scanner, resolvedUserDesc);
             }
 
             String msgStorageDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", baseControllerDesc, "DELETE FROM media_counts_v2");

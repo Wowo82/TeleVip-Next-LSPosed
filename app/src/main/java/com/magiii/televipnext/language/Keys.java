@@ -123,6 +123,8 @@ public class Keys {
     public static final String GregorianMonthNovember = "GregorianMonthNovember";
     public static final String GregorianMonthDecember = "GregorianMonthDecember";
     public static final String ShowUserID = "ShowUserID";
+    public static final String ShowMutualContactBadge = "ShowMutualContactBadge";
+    public static final String MutualContactShort = "MutualContactShort";
     public static final String HideSeenPrivateChat = "HideSeenPrivateChat";
     public static final String HideSeenChannel = "HideSeenChannel";
     public static final String ApproximateCreationDate = "ApproximateCreationDate";

@@ -27,6 +27,7 @@ import java.util.Set;
 public class DisableStories {
 
     public static boolean isEnable = false;
+    public static final ThreadLocal<Long> ORIGINAL_AVATAR_DIALOG_ID = new ThreadLocal<>();
     private static final ThreadLocal<Object> sBlockedAddPostText = new ThreadLocal<>();
 
     private static boolean isHideChatList() {
@@ -595,10 +596,16 @@ public class DisableStories {
                     hookMethodOnce(m, hooked, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
+                            ORIGINAL_AVATAR_DIALOG_ID.set(param.args[0] instanceof Long ? (Long) param.args[0] : 0L);
                             if (isHideRings() && !isDialogStoriesCell(param.args[4], hasIsDsc, isDscField)) {
                                 param.args[0] = 0L;
                                 param.args[3] = false;
                             }
+                        }
+
+                        @Override
+                        protected void afterMethod(MethodHookParam param) {
+                            ORIGINAL_AVATAR_DIALOG_ID.remove();
                         }
                     });
                 }

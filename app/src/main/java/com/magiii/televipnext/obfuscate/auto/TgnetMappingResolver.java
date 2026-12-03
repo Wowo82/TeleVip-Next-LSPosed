@@ -74,6 +74,34 @@ final class TgnetMappingResolver {
         return result[0];
     }
 
+    static void resolveUserContactFields(MappingContext ctx, DexScanner scanner, String userDesc) {
+        if (userDesc == null || MappingContext.hasFieldNamed(scanner, userDesc, "mutual_contact")) {
+            return;
+        }
+        scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            if (!userDesc.equals(scanner.getSuperClass(desc)) && !userDesc.equals(desc)) return false;
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1 && m.getInsnsSize() > 250) {
+                    List<String> boolReads = new ArrayList<>();
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, userDesc)) {
+                        if ("Z".equals(rf.typeDesc) && !boolReads.contains(rf.name)) {
+                            boolReads.add(rf.name);
+                        }
+                    }
+                    if (boolReads.size() >= 5) {
+                        ctx.addField("TLRPC$User", "self", boolReads.get(0));
+                        ctx.addField("TLRPC$User", "contact", boolReads.get(1));
+                        ctx.addField("TLRPC$User", "mutual_contact", boolReads.get(2));
+                        ctx.addField("TLRPC$User", "deleted", boolReads.get(3));
+                        ctx.addField("TLRPC$User", "bot", boolReads.get(4));
+                        return true;
+                    }
+                }
+            }
+            return false;
+        });
+    }
+
     static void resolveObfuscatedTgnetBase(MappingContext ctx, DexScanner scanner, String msgObjDesc, String chatActDesc) {
         String tlObjectDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
         String rawMsgDesc = DexScanner.javaToDesc(ClassNames.MESSAGE);

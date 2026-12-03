@@ -541,6 +541,81 @@ final class ProfileMappingResolver {
         }
 
         resolveNagramOrTelegraphInlineId(ctx, scanner, profileDesc);
+        String resolvedSimpleTv = ctx.classMap.get("org.telegram.ui.ActionBar.SimpleTextView");
+        resolveUserCell(ctx, scanner, resolvedSimpleTv != null ? DexScanner.javaToDesc(resolvedSimpleTv) : null);
+    }
+
+    private static void resolveUserCell(MappingContext ctx, DexScanner scanner, String simpleTextViewDesc) {
+        String stdDesc = "Lorg/telegram/ui/Cells/UserCell;";
+        String userCellDesc = MappingContext.hasClass(scanner, stdDesc) ? stdDesc : null;
+        if (userCellDesc == null && simpleTextViewDesc != null) {
+            userCellDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                if (!"Landroid/widget/FrameLayout;".equals(scanner.getSuperClass(desc))) return false;
+                int stvCount = 0;
+                for (DexScanner.FieldInfo f : fields) {
+                    if (!f.isStatic && scanner.isSubclassOf(f.typeDesc, simpleTextViewDesc)) {
+                        stvCount++;
+                    }
+                }
+                if (stvCount < 2) return false;
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && isUserCellSetDataSig(m.paramDescs)) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+        if (userCellDesc == null) return;
+
+        ctx.addClass(ClassNames.USER_CELL, userCellDesc);
+        String currentObjField = MappingContext.hasFieldNamed(scanner, userCellDesc, "currentObject")
+                ? "currentObject"
+                : null;
+        if (currentObjField == null) {
+            DexScanner.MethodInfo setData6 = null;
+            DexScanner.MethodInfo setData4 = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(userCellDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+                if (m.paramDescs.length == 6 && isUserCellSetDataSig(m.paramDescs)) {
+                    setData6 = m;
+                    break;
+                } else if (m.paramDescs.length == 4 && isUserCellSetDataSig(m.paramDescs)) {
+                    setData4 = m;
+                }
+            }
+            DexScanner.MethodInfo target = setData6 != null ? setData6 : setData4;
+            if (target != null) {
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        userCellDesc, target.name, target.paramDescs, userCellDesc)) {
+                    if ("Ljava/lang/Object;".equals(wf.typeDesc)) {
+                        currentObjField = wf.name;
+                        break;
+                    }
+                }
+            }
+        }
+        if (currentObjField != null) {
+            ctx.addField("UserCell", "currentObject", currentObjField);
+        }
+    }
+
+    private static boolean isUserCellSetDataSig(String[] p) {
+        if (p.length == 4) {
+            return "Ljava/lang/Object;".equals(p[0])
+                    && "Ljava/lang/CharSequence;".equals(p[1])
+                    && "Ljava/lang/CharSequence;".equals(p[2])
+                    && "I".equals(p[3]);
+        }
+        if (p.length == 6) {
+            return "Ljava/lang/Object;".equals(p[0])
+                    && "Ljava/lang/Object;".equals(p[1])
+                    && "Ljava/lang/CharSequence;".equals(p[2])
+                    && "Ljava/lang/CharSequence;".equals(p[3])
+                    && "I".equals(p[4])
+                    && "Z".equals(p[5]);
+        }
+        return false;
     }
 
     static void resolveNagramOrTelegraphInlineId(MappingContext ctx, DexScanner scanner, String profileDesc) {

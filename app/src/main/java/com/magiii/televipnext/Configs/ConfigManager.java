@@ -28,6 +28,7 @@ import com.magiii.televipnext.features.other.HideUpdateApp;
 import com.magiii.televipnext.features.other.LocalFolderOrder;
 import com.magiii.televipnext.features.ui.HijriDate;
 import com.magiii.televipnext.features.ui.LiquidGlass;
+import com.magiii.televipnext.features.ui.MutualContactBadge;
 import com.magiii.televipnext.features.media.PreventMedia;
 import com.magiii.televipnext.features.other.RemovesContentSaving;
 import com.magiii.televipnext.features.messages.SaveEditsHistory;
@@ -114,6 +115,7 @@ public class ConfigManager {
     public static ConfigItem hideProxySponsor;
     public static ConfigItem hideSponsoredAds;
     public static ConfigItem showUserID;
+    public static ConfigItem showMutualContactBadge;
     public static ConfigItem customCalendar;
     public static ConfigItem showTimeSeconds;
     public static ConfigItem alwaysShowProxy;
@@ -347,6 +349,9 @@ public class ConfigManager {
 
         showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID, ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
         items.add(showUserID);
+
+        showMutualContactBadge = new ConfigItem(ConfigItem.SWITCH, Keys.ShowMutualContactBadge, ConfigPreferences.getBoolean(Keys.ShowMutualContactBadge), MutualContactBadge::init);
+        items.add(showMutualContactBadge);
 
         showTimeSeconds = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowTimeSeconds, ConfigPreferences.getBoolean(Keys.ShowTimeSeconds), MessageTimeModifier::init));
         items.add(showTimeSeconds);
