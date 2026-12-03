@@ -100,6 +100,8 @@
   "Deleted": "yamefutwa",
   "DeveloperChannel": "Chaneli ya Msanidi Programu",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "Zima Kumbukumbu za Programu",
+  "DisableAppLoggingDesc": "Huzuia Telegram kuandika faili za kumbukumbu za utatuzi na mtandao",
   "DisableChannelSwipeBack": "Zima Kusogeza kwa Chaneli",
   "DisableChannelSwipeBackDesc": "Huzima kusogeza kushoto/kulia kuruka kati ya chaneli",
   "DisableNumberRounding": "Zima Ukadiriaji wa Nambari",

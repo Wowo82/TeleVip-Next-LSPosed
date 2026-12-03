@@ -100,6 +100,8 @@
   "Deleted": "తొలగించబడింది",
   "DeveloperChannel": "డెవలపర్ ఛానెల్",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "యాప్ లాగ్‌లను నిలిపివేయండి",
+  "DisableAppLoggingDesc": "డీబగ్ మరియు నెట్‌వర్క్ లాగ్ ఫైల్‌లను టెలిగ్రామ్ వ్రాయకుండా నిరోధిస్తుంది",
   "DisableChannelSwipeBack": "ఛానెల్ స్వైప్ బ్యాక్ నిలిపివేయండి",
   "DisableChannelSwipeBackDesc": "ఛానెల్‌ల మధ్య వెళ్లడానికి ఎడమ/కుడి స్వైప్‌ను నిలిపివేస్తుంది",
   "DisableNumberRounding": "నంబర్ రౌండింగ్ నిలిపివేయండి",

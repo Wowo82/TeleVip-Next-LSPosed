@@ -100,6 +100,8 @@
   "Deleted": "মুছে ফেলা",
   "DeveloperChannel": "ডেভেলপার চ্যানেল",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "অ্যাপ লগ নিষ্ক্রিয় করুন",
+  "DisableAppLoggingDesc": "টেলিগ্রামকে ডিবাগ এবং নেটওয়ার্ক লগ ফাইল লেখা থেকে বিরত রাখে",
   "DisableChannelSwipeBack": "চ্যানেল সোয়াইপ ব্যাক বন্ধ করুন",
   "DisableChannelSwipeBackDesc": "চ্যানেলের মধ্যে যেতে বাম/ডান সোয়াইপ বন্ধ করে",
   "DisableNumberRounding": "সংখ্যা রাউন্ডিং বন্ধ করুন",

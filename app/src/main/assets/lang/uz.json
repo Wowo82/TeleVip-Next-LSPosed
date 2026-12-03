@@ -100,6 +100,8 @@
   "Deleted": "oʻchirildi",
   "DeveloperChannel": "Dasturchi kanali",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "Ilova jurnallarini oʻchirish",
+  "DisableAppLoggingDesc": "Telegram-ning tuzatish va tarmoq jurnal fayllarini yozishini oldini oladi",
   "DisableChannelSwipeBack": "Kanallardagi svaypni oʻchirish",
   "DisableChannelSwipeBackDesc": "Kanallar oʻrtasida oʻtish uchun chapga/oʻngga svayp qilishni oʻchiradi",
   "DisableNumberRounding": "Raqamlarni yaxlitlashni oʻchirish",

@@ -100,6 +100,8 @@
   "Deleted": "удалено",
   "DeveloperChannel": "Канал разработчика",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "Отключить журналы приложения",
+  "DisableAppLoggingDesc": "Запрещает Telegram записывать файлы отладочных и сетевых логов",
   "DisableChannelSwipeBack": "Отключить свайп между каналами",
   "DisableChannelSwipeBackDesc": "Отключает перелистывание влево/вправо для перехода между каналами",
   "DisableNumberRounding": "Отключить округление чисел",

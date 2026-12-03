@@ -100,6 +100,8 @@
   "Deleted": "đã xóa",
   "DeveloperChannel": "Kênh nhà phát triển",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "Tắt ghi log ứng dụng",
+  "DisableAppLoggingDesc": "Ngăn Telegram ghi các tệp nhật ký gỡ lỗi và mạng",
   "DisableChannelSwipeBack": "Tắt vuốt chuyển kênh",
   "DisableChannelSwipeBackDesc": "Tắt thao tác vuốt trái/phải để nhảy sang kênh khác",
   "DisableNumberRounding": "Tắt làm tròn số",

@@ -1,5 +1,7 @@
 package com.magiii.televipnext.obfuscate;
 
+import android.content.Context;
+
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.obfuscate.auto.AutoMappingResolver;
@@ -21,15 +23,23 @@ public class ObfuscationManager {
     private static volatile boolean attemptedLoad = false;
 
     public static void initRuntimeResolver() {
+        initRuntimeResolver(null);
+    }
+
+    public static void initRuntimeResolver(Context appContext) {
         if (currentClientData != null) return;
         synchronized (ObfuscationManager.class) {
             if (currentClientData != null) return;
             attemptedLoad = false;
         }
-        current();
+        resolveCurrent(appContext);
     }
 
     public static ClientObfuscationData current() {
+        return resolveCurrent(null);
+    }
+
+    private static ClientObfuscationData resolveCurrent(Context appContext) {
         if (currentClientData != null) return currentClientData;
         if (attemptedLoad) return null;
 
@@ -50,8 +60,12 @@ public class ObfuscationManager {
                 return currentClientData;
             }
 
-            // Defer runtime auto-resolution until LaunchActivity / Context is available
-            if (Utils.getCurrentActivity() == null || Utils.sourceDir == null) {
+            Context ctx = Utils.getCurrentActivity();
+            if (ctx == null) {
+                ctx = appContext;
+            }
+            // Defer runtime auto-resolution until a Context (Application or LaunchActivity) is available
+            if (ctx == null || Utils.sourceDir == null) {
                 return null;
             }
 
@@ -59,7 +73,7 @@ public class ObfuscationManager {
             // Scan DEX if the client is fully or partially obfuscated
             if (needsAutoMapping(Utils.classLoader)) {
                 currentClientData = AutoMappingResolver.resolveOrLoadCache(
-                        Utils.getCurrentActivity(),
+                        ctx,
                         Utils.sourceDir,
                         Utils.classLoader
                 );

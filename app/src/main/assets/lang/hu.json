@@ -100,6 +100,8 @@
   "Deleted": "törölt",
   "DeveloperChannel": "Fejlesztői csatorna",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "Alkalmazásnaplók letiltása",
+  "DisableAppLoggingDesc": "Megakadályozza, hogy a Telegram hibakeresési és hálózati naplófájlokat írjon",
   "DisableChannelSwipeBack": "Csatornák visszacsúsztásának letiltása",
   "DisableChannelSwipeBackDesc": "Letiltja a balra/jobbra csúsztatást a csatornák közötti váltáshoz",
   "DisableNumberRounding": "Számkerekítés letiltása",

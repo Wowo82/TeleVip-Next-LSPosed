@@ -43,6 +43,7 @@ public class Keys {
     public static final String HideStoriesProfile = "HideStoriesProfile";
     public static final String DisableStoriesPosting = "DisableStoriesPosting";
     public static final String HideUpdateApp = "HideUpdateApp";
+    public static final String DisableAppLogging = "DisableAppLogging";
     public static final String JoinTeleVip = "JoinTeleVip";
     public static final String Join = "Join";
     public static final String DontShowAgain = "DontShowAgain";

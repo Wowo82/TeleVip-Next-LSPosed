@@ -100,6 +100,8 @@
   "Deleted": "poistettu",
   "DeveloperChannel": "Kehittäjäkanava",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "Poista sovelluslokit käytöstä",
+  "DisableAppLoggingDesc": "Estää Telegramia kirjoittamasta virheenkorjaus- ja verkkolokitiedostoja",
   "DisableChannelSwipeBack": "Poista kanavien välillä pyyhkäisy käytöstä",
   "DisableChannelSwipeBackDesc": "Poistaa vasemmalle/oikealle suuntautuvan pyyhkäisyn käytöstä kanavien välillä siirtymistä varten",
   "DisableNumberRounding": "Poista lukujen pyöristys käytöstä",

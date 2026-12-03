@@ -100,6 +100,8 @@
   "Deleted": "削除済み",
   "DeveloperChannel": "開発者チャンネル",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "アプリログを無効化",
+  "DisableAppLoggingDesc": "Telegramがデバッグおよびネットワークログファイルを書き込むのを防ぎます",
   "DisableChannelSwipeBack": "チャンネルのスワイプ切り替えを無効化",
   "DisableChannelSwipeBackDesc": "左右にスワイプしてチャンネルを切り替える操作を無効化します",
   "DisableNumberRounding": "数値の丸めを無効化",

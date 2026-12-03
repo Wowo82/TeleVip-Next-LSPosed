@@ -100,6 +100,8 @@
   "Deleted": "silindi",
   "DeveloperChannel": "Geliştirici Kanalı",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "Uygulama Günlüklerini Devre Dışı Bırak",
+  "DisableAppLoggingDesc": "Telegram'ın hata ayıklama ve ağ günlük dosyalarını yazmasını engeller",
   "DisableChannelSwipeBack": "Kanal Geri Kaydırmasını Devre Dışı Bırak",
   "DisableChannelSwipeBackDesc": "Kanallar arasında geçiş yapmak için sola/sağa kaydırma hareketini devre dışı bırakır",
   "DisableNumberRounding": "Sayı Yuvarlamayı Devre Dışı Bırak",

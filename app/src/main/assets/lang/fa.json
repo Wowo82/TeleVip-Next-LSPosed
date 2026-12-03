@@ -100,6 +100,8 @@
   "Deleted": "پاک شد",
   "DeveloperChannel": "کانال توسعه‌دهنده",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "غیرفعال کردن لاگ‌های برنامه",
+  "DisableAppLoggingDesc": "از نوشتن فایل‌های لاگ اشکال‌زدایی و شبکه توسط تلگرام جلوگیری می‌کند",
   "DisableChannelSwipeBack": "غیرفعال کردن بک زدن تو کانال",
   "DisableChannelSwipeBackDesc": "غیرفعال کردن کشیدن چپ/راست برای جابه‌جایی بین کانال‌ها",
   "DisableNumberRounding": "غیرفعال کردن گرد کردن اعداد",

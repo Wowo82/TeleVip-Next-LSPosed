@@ -100,6 +100,8 @@
   "Deleted": "șters",
   "DeveloperChannel": "Canalul dezvoltatorului",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "Dezactivează jurnalele aplicației",
+  "DisableAppLoggingDesc": "Împiedică Telegram să scrie fișiere jurnal de depanare și rețea",
   "DisableChannelSwipeBack": "Dezactivează glisarea înapoi în canale",
   "DisableChannelSwipeBackDesc": "Dezactivează glisarea stânga/dreapta pentru a sări între canale",
   "DisableNumberRounding": "Dezactivează rotunjirea numerelor",

@@ -22,6 +22,7 @@ import com.magiii.televipnext.features.ui.HidePinnedMessages;
 import com.magiii.televipnext.features.ui.HideProxySponsor;
 import com.magiii.televipnext.features.ui.HideSponsoredAds;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
+import com.magiii.televipnext.features.other.DisableAppLogging;
 import com.magiii.televipnext.features.ui.HideNewChatButton;
 import com.magiii.televipnext.features.other.HideUpdateApp;
 import com.magiii.televipnext.features.other.LocalFolderOrder;
@@ -134,6 +135,7 @@ public class ConfigManager {
     public static ConfigItem disableNumberRounding;
     public static ConfigItem hideUpdateApp;
     public static ConfigItem fixTLError;
+    public static ConfigItem disableAppLogging;
 
     // Button
     public static ConfigItem btnChannel;
@@ -416,8 +418,10 @@ public class ConfigManager {
 
         hideUpdateApp = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideUpdateApp, true, ConfigPreferences.getBoolean(Keys.HideUpdateApp), HideUpdateApp::init));
         fixTLError = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.FixTLError, ConfigPreferences.getBoolean(Keys.FixTLError), FixTLError::init));
+        disableAppLogging = new ConfigItem(ConfigItem.SWITCH, Keys.DisableAppLogging, true, ConfigPreferences.getBoolean(Keys.DisableAppLogging), DisableAppLogging::init);
         items.add(hideUpdateApp);
         items.add(fixTLError);
+        items.add(disableAppLogging);
 
         items.add(shadows);
 

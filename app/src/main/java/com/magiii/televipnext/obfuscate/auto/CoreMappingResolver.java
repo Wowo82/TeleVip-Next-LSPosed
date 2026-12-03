@@ -2726,6 +2726,7 @@ final class CoreMappingResolver {
             }
         }
         resolveMessageDrawable(ctx, scanner);
+        resolveLoggingHooks(ctx, scanner);
     }
 
     private static void resolveMessageDrawable(MappingContext ctx, DexScanner scanner) {
@@ -3844,6 +3845,72 @@ final class CoreMappingResolver {
                     return null;
                 }
                 match = m.name;
+            }
+        }
+        return match;
+    }
+
+    static void resolveLoggingHooks(MappingContext ctx, DexScanner scanner) {
+        String fileLogDesc = MappingContext.hasClass(scanner, "Lorg/telegram/messenger/FileLog;")
+                ? "Lorg/telegram/messenger/FileLog;"
+                : scanner.findClassByStrings("", null, "-----start log ");
+        String getInstanceMethod = null;
+        String initMethod = null;
+        if (fileLogDesc != null) {
+            ctx.addClass(ClassNames.FILE_LOG, fileLogDesc);
+
+            getInstanceMethod = MappingContext.hasZeroArgMethodNamed(scanner, fileLogDesc, "getInstance")
+                    ? "getInstance"
+                    : scanner.findSingleMethod(fileLogDesc, true, fileLogDesc);
+            if (getInstanceMethod != null) {
+                ctx.addMethod("FileLog", "getInstance", getInstanceMethod);
+            }
+
+            String instanceField = MappingContext.hasFieldNamed(scanner, fileLogDesc, "Instance")
+                    ? "Instance"
+                    : scanner.findSingleField(fileLogDesc, true, fileLogDesc);
+            if (instanceField != null) {
+                ctx.addField("FileLog", "Instance", instanceField);
+            }
+
+            initMethod = MappingContext.hasZeroArgMethodNamed(scanner, fileLogDesc, "init")
+                    ? "init"
+                    : scanner.findMethodByString(fileLogDesc, "-----start log ", false, "V");
+            if (initMethod != null) {
+                ctx.addMethod("FileLog", "init", initMethod);
+            }
+        }
+
+        String buildVarsDesc = MappingContext.hasClass(scanner, "Lorg/telegram/messenger/BuildVars;")
+                ? "Lorg/telegram/messenger/BuildVars;"
+                : scanner.findClassByStrings("", null,
+                        "https://play.google.com/store/apps/details?id=org.telegram.messenger");
+        if (buildVarsDesc != null) {
+            ctx.addClass(ClassNames.BUILD_VARS, buildVarsDesc);
+
+            String logsEnabledField = MappingContext.hasFieldNamed(scanner, buildVarsDesc, "LOGS_ENABLED")
+                    ? "LOGS_ENABLED"
+                    : resolveReadStaticBoolField(scanner, fileLogDesc, getInstanceMethod, buildVarsDesc);
+            if (logsEnabledField == null && initMethod != null) {
+                logsEnabledField = resolveReadStaticBoolField(scanner, fileLogDesc, initMethod, buildVarsDesc);
+            }
+            if (logsEnabledField != null) {
+                ctx.addField("BuildVars", "LOGS_ENABLED", logsEnabledField);
+            }
+        }
+    }
+
+    private static String resolveReadStaticBoolField(
+            DexScanner scanner, String callerDesc, String methodName, String targetDesc) {
+        if (callerDesc == null || methodName == null || targetDesc == null) return null;
+        String match = null;
+        for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                callerDesc, methodName, new String[0], targetDesc)) {
+            if ("Z".equals(rf.typeDesc)) {
+                if (match != null && !match.equals(rf.name)) {
+                    return null;
+                }
+                match = rf.name;
             }
         }
         return match;

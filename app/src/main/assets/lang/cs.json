@@ -100,6 +100,8 @@
   "Deleted": "smazáno",
   "DeveloperChannel": "Kanál vývojáře",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "Zakázat protokoly aplikace",
+  "DisableAppLoggingDesc": "Zabrání Telegramu v zápisu souborů protokolu ladění a sítě",
   "DisableChannelSwipeBack": "Zakázat zpětné posunutí u kanálů",
   "DisableChannelSwipeBackDesc": "Zakáže posouvání doleva/doprava pro přechod mezi kanály",
   "DisableNumberRounding": "Zakázat zaokrouhlování čísel",

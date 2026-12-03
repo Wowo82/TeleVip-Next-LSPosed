@@ -100,6 +100,8 @@
   "Deleted": "נמחק",
   "DeveloperChannel": "ערוץ המפתחים",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "השבתת יומני אפליקציה",
+  "DisableAppLoggingDesc": "מונע מטלגרם לכתוב קובצי יומן ניפוי שגיאות ורשת",
   "DisableChannelSwipeBack": "השבתת החלקה בין ערוצים",
   "DisableChannelSwipeBackDesc": "משבית החלקה שמאלה/ימינה למעבר בין ערוצים",
   "DisableNumberRounding": "השבתת עיגול מספרים",

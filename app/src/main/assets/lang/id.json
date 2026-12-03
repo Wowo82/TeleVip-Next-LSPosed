@@ -100,6 +100,8 @@
   "Deleted": "dihapus",
   "DeveloperChannel": "Channel Pengembang",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "Nonaktifkan Log Aplikasi",
+  "DisableAppLoggingDesc": "Mencegah Telegram menulis file log debug dan jaringan",
   "DisableChannelSwipeBack": "Nonaktifkan Gestur Pindah Channel",
   "DisableChannelSwipeBackDesc": "Nonaktifkan geser kiri atau kanan untuk berpindah channel.",
   "DisableNumberRounding": "Tampilkan Angka Utuh",

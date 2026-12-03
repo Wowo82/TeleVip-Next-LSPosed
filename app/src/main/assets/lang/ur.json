@@ -100,6 +100,8 @@
   "Deleted": "حذف شدہ",
   "DeveloperChannel": "ڈویلپر چینل",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "ایپ لاگز بند کریں",
+  "DisableAppLoggingDesc": "ٹیلی گرام کو ڈیبگ اور نیٹ ورک لاگ فائلیں لکھنے سے روکتا ہے",
   "DisableChannelSwipeBack": "چینل سوائپ بیک بند کریں",
   "DisableChannelSwipeBackDesc": "چینلز کے درمیان منتقلی کے لیے بائیں/دائیں سوائپ بند کرتا ہے",
   "DisableNumberRounding": "نمبر راؤنڈنگ بند کریں",

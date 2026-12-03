@@ -100,6 +100,8 @@
   "Deleted": "محذوفة",
   "DeveloperChannel": "قناة المطور",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "تعطيل سجلات التطبيق",
+  "DisableAppLoggingDesc": "يمنع تيليجرام من كتابة ملفات سجلات التصحيح والشبكة",
   "DisableChannelSwipeBack": "تعطيل الرجوع بالسحب في القنوات",
   "DisableChannelSwipeBackDesc": "تعطيل السحب يميناً أو يساراً للانتقال بين القنوات",
   "DisableNumberRounding": "تعطيل تقريب الأرقام",

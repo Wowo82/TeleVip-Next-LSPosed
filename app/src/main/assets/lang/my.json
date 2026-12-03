@@ -100,6 +100,8 @@
   "Deleted": "ပယ်ဖျက်ပြီး",
   "DeveloperChannel": "ဖန်တီးသူ ချန်နယ်",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "App မှတ်တမ်းများ ပိတ်ရန်",
+  "DisableAppLoggingDesc": "Telegram မှ debug နှင့် ကွန်ရက် မှတ်တမ်းဖိုင်များ ရေးသားခြင်းကို တားဆီးသည်",
   "DisableChannelSwipeBack": "ချန်နယ်များကြား Swipe ရွှေ့ခြင်း ပိတ်ရန်",
   "DisableChannelSwipeBackDesc": "ချန်နယ်များကြား ရွှေ့ရန် ဘယ်/ညာ Swipe ကို ပိတ်သည်",
   "DisableNumberRounding": "နံပါတ် အနီးစပ်ဆုံးပြောင်းခြင်း ပိတ်ရန်",

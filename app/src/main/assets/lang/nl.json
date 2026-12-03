@@ -100,6 +100,8 @@
   "Deleted": "verwijderd",
   "DeveloperChannel": "Ontwikkelaarskanaal",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "App-logs uitschakelen",
+  "DisableAppLoggingDesc": "Voorkomt dat Telegram foutopsporings- en netwerklogbestanden schrijft",
   "DisableChannelSwipeBack": "Schakel vegen in kanalen uit",
   "DisableChannelSwipeBackDesc": "Schakelt het vegen naar links/rechts om tussen kanalen te springen uit",
   "DisableNumberRounding": "Afronding van getallen uitschakelen",

@@ -100,6 +100,8 @@
   "Deleted": "διαγράφηκε",
   "DeveloperChannel": "Κανάλι προγραμματιστή",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "Απενεργοποίηση αρχείων καταγραφής",
+  "DisableAppLoggingDesc": "Εμποδίζει το Telegram να γράφει αρχεία καταγραφής σφαλμάτων και δικτύου",
   "DisableChannelSwipeBack": "Απενεργοποίηση ολίσθησης επιστροφής στα κανάλια",
   "DisableChannelSwipeBackDesc": "Απενεργοποιεί την ολίσθηση αριστερά/δεξιά για μετάβαση μεταξύ καναλιών",
   "DisableNumberRounding": "Απενεργοποίηση στρογγυλοποίησης αριθμών",

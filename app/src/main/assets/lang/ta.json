@@ -100,6 +100,8 @@
   "Deleted": "நீக்கப்பட்டது",
   "DeveloperChannel": "டெவலப்பர் சேனல்",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "ஆப் பதிவுகளை முடக்கு",
+  "DisableAppLoggingDesc": "டெலிகிராம் பிழைத்திருத்த மற்றும் பிணைய பதிவு கோப்புகளை எழுதுவதைத் தடுக்கிறது",
   "DisableChannelSwipeBack": "சேனல் ஸ்வைப் பேக்கை முடக்கு",
   "DisableChannelSwipeBackDesc": "சேனல்களுக்கு இடையில் தாவ இடது/வலது ஸ்வைப்பை முடக்கும்",
   "DisableNumberRounding": "எண் வட்டமைப்பை முடக்கு",

@@ -100,6 +100,8 @@
   "Deleted": "已删除",
   "DeveloperChannel": "开发者频道",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "禁用应用日志",
+  "DisableAppLoggingDesc": "阻止 Telegram 写入调试和网络日志文件",
   "DisableChannelSwipeBack": "禁用频道滑动返回",
   "DisableChannelSwipeBackDesc": "禁用左右滑动切换频道",
   "DisableNumberRounding": "禁用数字四舍五入",

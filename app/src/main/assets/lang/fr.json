@@ -100,6 +100,8 @@
   "Deleted": "supprimé",
   "DeveloperChannel": "Canal du développeur",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "Désactiver les journaux",
+  "DisableAppLoggingDesc": "Empêche Telegram d'écrire des fichiers journaux de débogage et réseau",
   "DisableChannelSwipeBack": "Désactiver le balayage dans les canaux",
   "DisableChannelSwipeBackDesc": "Désactive le balayage gauche/droite pour passer d'un canal à un autre",
   "DisableNumberRounding": "Désactiver l'arrondi des nombres",

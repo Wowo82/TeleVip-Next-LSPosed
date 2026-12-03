@@ -1,6 +1,7 @@
 package com.magiii.televipnext;
 
 import android.app.Activity;
+import android.app.Application;
 import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 
@@ -8,6 +9,7 @@ import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.other.DisableAppLogging;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.Utils;
@@ -31,6 +33,15 @@ public final class HookEntry {
         Utils.classLoader = classLoader;
         Utils.pkgName = packageName;
         Utils.sourceDir = appInfo != null ? appInfo.sourceDir : null;
+
+        HMethod.hookMethod(Application.class, "onCreate", new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (param.thisObject instanceof Application) {
+                    DisableAppLogging.initEarly((Application) param.thisObject);
+                }
+            }
+        });
 
         HMethod.hookMethod(ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY), "onCreate", Bundle.class, new BaseMethodHook() {
             @Override

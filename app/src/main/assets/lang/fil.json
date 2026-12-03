@@ -100,6 +100,8 @@
   "Deleted": "binura",
   "DeveloperChannel": "Channel ng Developer",
   "DeveloperChannelDesc": "t.me/televipnext",
+  "DisableAppLogging": "I-disable ang Mga Log ng App",
+  "DisableAppLoggingDesc": "Pinipigilan ang Telegram na magsulat ng mga debug at network log file",
   "DisableChannelSwipeBack": "I-disable ang Pag-swipe Pabalik sa Channel",
   "DisableChannelSwipeBackDesc": "Hindi pinapagana ang pag-swipe kaliwa/kanan para lumipat sa pagitan ng mga channel",
   "DisableNumberRounding": "I-disable ang Pag-round ng mga Numero",
