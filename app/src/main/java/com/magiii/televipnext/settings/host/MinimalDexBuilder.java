@@ -30,7 +30,7 @@ public final class MinimalDexBuilder {
     private static final String DESC_MOTION_EVENT = "Landroid/view/MotionEvent;";
     private static final String DESC_OBJECT = "Ljava/lang/Object;";
     private static final String DESC_FUNCTION = "Ljava/util/function/Function;";
-    private static final String DESC_BOOL_SUPPLIER = "Ljava/util/function/BooleanSupplier;";
+    private static final String DESC_INT_PREDICATE = "Ljava/util/function/IntPredicate;";
     private static final String DESC_PREDICATE = "Ljava/util/function/Predicate;";
     private static final String DESC_RUNNABLE = "Ljava/lang/Runnable;";
 
@@ -204,7 +204,7 @@ public final class MinimalDexBuilder {
 
         // Declare callback fields on host class
         FieldKey fCreateView = new FieldKey(spec.classDesc, FIELD_CREATE_VIEW_FN, DESC_FUNCTION);
-        FieldKey fOnBack = new FieldKey(spec.classDesc, FIELD_ON_BACK_FN, DESC_BOOL_SUPPLIER);
+        FieldKey fOnBack = new FieldKey(spec.classDesc, FIELD_ON_BACK_FN, DESC_INT_PREDICATE);
         FieldKey fSwipeBack = new FieldKey(spec.classDesc, FIELD_SWIPE_BACK_FN, DESC_PREDICATE);
         FieldKey fOnResume = new FieldKey(spec.classDesc, FIELD_ON_RESUME_FN, DESC_RUNNABLE);
         FieldKey fOnDestroy = new FieldKey(spec.classDesc, FIELD_ON_DESTROY_FN, DESC_RUNNABLE);
@@ -216,6 +216,7 @@ public final class MinimalDexBuilder {
         ProtoKey pCreateView = new ProtoKey(DESC_VIEW, DESC_CONTEXT);
         ProtoKey pFnApply = new ProtoKey(DESC_OBJECT, DESC_OBJECT);
         ProtoKey pBoolGet = new ProtoKey("Z");
+        ProtoKey pIntPredTest = new ProtoKey("Z", "I");
         ProtoKey pPredTest = new ProtoKey("Z", DESC_OBJECT);
         ProtoKey pVoid = new ProtoKey("V");
         ProtoKey pBackBool = new ProtoKey("Z", "Z");
@@ -225,7 +226,7 @@ public final class MinimalDexBuilder {
         MethodKey mSuperInit = new MethodKey(spec.superDesc, "<init>", pInit);
         MethodKey mHostInit = new MethodKey(spec.classDesc, "<init>", pInit);
         MethodKey mFnApply = new MethodKey(DESC_FUNCTION, "apply", pFnApply);
-        MethodKey mBoolGet = new MethodKey(DESC_BOOL_SUPPLIER, "getAsBoolean", pBoolGet);
+        MethodKey mIntPredTest = new MethodKey(DESC_INT_PREDICATE, "test", pIntPredTest);
         MethodKey mPredTest = new MethodKey(DESC_PREDICATE, "test", pPredTest);
         MethodKey mRun = new MethodKey(DESC_RUNNABLE, "run", pVoid);
 
@@ -237,7 +238,7 @@ public final class MinimalDexBuilder {
         types.add(spec.superDesc);
         types.add(DESC_VIEW);
 
-        if (spec.onBackPressedMethod != null) methods.add(mBoolGet);
+        if (spec.onBackPressedMethod != null) methods.add(mIntPredTest);
         if (spec.isSwipeBackEnabledMethod != null) methods.add(mPredTest);
         if (spec.onResumeMethod != null || spec.onFragmentDestroyMethod != null) methods.add(mRun);
 
@@ -399,10 +400,10 @@ public final class MinimalDexBuilder {
             virtualMethods.add(new EncodedMethodSpec(
                     mHostBack,
                     ACC_PUBLIC,
-                    new CodeSpec(3, 2, 1, new short[]{
+                    new CodeSpec(3, 2, 2, new short[]{
                             0x1054, (short) fieldIdx.get(fOnBack).intValue(),
                             0x0038, 0x0007,
-                            0x1072, (short) methodIdx.get(mBoolGet).intValue(), 0x0000,
+                            0x2072, (short) methodIdx.get(mIntPredTest).intValue(), 0x0020,
                             0x000a,
                             0x000f,
                             0x1012,

@@ -330,4 +330,8 @@ public class Keys {
     public static final String UiStyleClean = "UiStyleClean";
     public static final String UiStyleLiquidGlass = "UiStyleLiquidGlass";
     public static final String UiStyleNeonAurora = "UiStyleNeonAurora";
+    public static final String PullToSearch = "PullToSearch";
+    public static final String ReleaseToSearch = "ReleaseToSearch";
+    public static final String SearchSettingsHint = "SearchSettingsHint";
+    public static final String SearchNoResults = "SearchNoResults";
 }

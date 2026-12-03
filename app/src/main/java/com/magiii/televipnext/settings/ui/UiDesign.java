@@ -1883,6 +1883,17 @@ public final class UiDesign {
             };
         }
 
+        public static Drawable searchIcon(int color) {
+            return new VectorDrawable24(color, false) {
+                @Override
+                protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                    stroke.setStrokeWidth(2.15f);
+                    c.drawCircle(10.6f, 10.6f, 6.2f, stroke);
+                    c.drawLine(15.1f, 15.1f, 19.6f, 19.6f, stroke);
+                }
+            };
+        }
+
         public static Drawable openInClientIcon(int color, boolean rtl) {
             return new VectorDrawable24(color, true, rtl) {
                 @Override

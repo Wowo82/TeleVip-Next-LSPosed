@@ -56,7 +56,7 @@ public class SettingsController {
                         UpdateBanner.bringToFrontIfShown(act);
                         return v;
                     },
-                    () -> handleBackRequest(fragHolder[0], ui),
+                    invokedInt -> handleBackRequest(fragHolder[0], ui, invokedInt != 0),
                     ev -> canSwipeBack(ui, ev, fragHolder[0]),
                     () -> {
                         activeUiRef = new WeakReference<>(ui);
@@ -96,17 +96,23 @@ public class SettingsController {
             return false;
         }
         if (ui.hasPendingRestartChanges()) {
-            handleBackRequest(fragment, ui);
+            handleBackRequest(fragment, ui, true);
             return false;
         }
         return true;
     }
 
-    private boolean handleBackRequest(Object fragment, SettingsActivity ui) {
+    private boolean handleBackRequest(Object fragment, SettingsActivity ui, boolean invoked) {
+        if (ui != null && ui.handleBackPress(invoked)) {
+            return false;
+        }
         if (restartPromptDialog != null && restartPromptDialog.isShowing()) {
             return false;
         }
         if (ui != null && ui.hasPendingRestartChanges()) {
+            if (!invoked) {
+                return false;
+            }
             Context ctx = getContext();
             if (ctx != null) {
                 Dialog dlg = new UiDialog.Builder(ctx)
@@ -136,7 +142,7 @@ public class SettingsController {
     }
 
     private void requestClose(Object fragment, SettingsActivity ui) {
-        if (handleBackRequest(fragment, ui)) {
+        if (handleBackRequest(fragment, ui, true)) {
             TeleVipFragmentFactory.finishFragment(fragment);
         }
     }

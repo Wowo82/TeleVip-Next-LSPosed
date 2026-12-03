@@ -93,7 +93,7 @@ public class MinimalDexBuilderTest {
             fields.put(f.name, f.typeDesc);
         }
         assertEquals("Ljava/util/function/Function;", fields.get(MinimalDexBuilder.FIELD_CREATE_VIEW_FN));
-        assertEquals("Ljava/util/function/BooleanSupplier;", fields.get(MinimalDexBuilder.FIELD_ON_BACK_FN));
+        assertEquals("Ljava/util/function/IntPredicate;", fields.get(MinimalDexBuilder.FIELD_ON_BACK_FN));
         assertEquals("Ljava/util/function/Predicate;", fields.get(MinimalDexBuilder.FIELD_SWIPE_BACK_FN));
         assertEquals("Ljava/lang/Runnable;", fields.get(MinimalDexBuilder.FIELD_ON_RESUME_FN));
         assertEquals("Ljava/lang/Runnable;", fields.get(MinimalDexBuilder.FIELD_ON_DESTROY_FN));
@@ -116,6 +116,11 @@ public class MinimalDexBuilderTest {
         assertNotNull(methods.get("onBackPressed"));
         assertArrayEquals(new String[]{"Z"}, methods.get("onBackPressed").paramDescs);
         assertEquals("Z", methods.get("onBackPressed").returnDesc);
+        List<DexScanner.MethodRef> onBackCalls = scanner.getCalledMethodsInMethod(
+                "Ltelevip/HostFragment;", "onBackPressed", new String[]{"Z"}, "Ljava/util/function/IntPredicate;");
+        assertEquals(1, onBackCalls.size());
+        assertEquals("test", onBackCalls.get(0).name);
+        assertArrayEquals(new String[]{"I"}, onBackCalls.get(0).paramDescs);
 
         assertNotNull(methods.get("isSwipeBackEnabled"));
         assertNotNull(methods.get("onResume"));

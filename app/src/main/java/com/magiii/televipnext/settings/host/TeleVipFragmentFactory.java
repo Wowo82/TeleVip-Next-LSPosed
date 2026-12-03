@@ -13,8 +13,8 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Constructor;
 import java.nio.ByteBuffer;
-import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
 import dalvik.system.InMemoryDexClassLoader;
@@ -36,14 +36,14 @@ public final class TeleVipFragmentFactory {
 
     public static final class Callbacks {
         public final Function<Context, View> onCreateView;
-        public final BooleanSupplier onBackPressed;
+        public final IntPredicate onBackPressed;
         public final Predicate<MotionEvent> onSwipeBackEnabled;
         public final Runnable onResume;
         public final Runnable onDestroy;
 
         public Callbacks(
                 Function<Context, View> onCreateView,
-                BooleanSupplier onBackPressed,
+                IntPredicate onBackPressed,
                 Predicate<MotionEvent> onSwipeBackEnabled,
                 Runnable onResume,
                 Runnable onDestroy) {
