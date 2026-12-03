@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "Liquid Glass",
   "UiStyleNeonAurora": "Neon Aurora",
   "UiStyleSettings": "Gaya Antarmuka",
+  "UnlimitedPinnedChats": "Pin Chat Tanpa Batas (Lokal)",
+  "UnlimitedPinnedChatsDesc": "Sematkan lebih dari 5 chat secara lokal di daftar utama tanpa hilang saat restart atau memengaruhi perangkat lain",
   "UpdateAllowUnknownSources": "Izinkan pemasangan pembaruan dari TeleVip Next",
   "UpdateCheckFailed": "Gagal memeriksa pembaruan",
   "UpdateChecking": "Memeriksa...",

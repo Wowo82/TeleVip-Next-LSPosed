@@ -124,4 +124,16 @@ public class ClassNames {
     public static final String TL_MESSAGES_DIALOG_FILTERS = "org.telegram.tgnet.TLRPC$TL_messages_dialogFilters";
     public static final String TL_DIALOG_FILTER_DEFAULT = "org.telegram.tgnet.TLRPC$TL_dialogFilterDefault";
     public static final String USER_CELL = "org.telegram.ui.Cells.UserCell";
+    public static final String TLRPC_TL_DIALOG_FOLDER = "org.telegram.tgnet.TLRPC$TL_dialogFolder";
+    public static final String TL_MESSAGES_TOGGLE_DIALOG_PIN = "org.telegram.tgnet.TLRPC$TL_messages_toggleDialogPin";
+    public static final String TL_MESSAGES_REORDER_PINNED_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_reorderPinnedDialogs";
+    public static final String TL_MESSAGES_GET_PINNED_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_getPinnedDialogs";
+    public static final String TL_MESSAGES_GET_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_getDialogs";
+    public static final String TL_MESSAGES_PEER_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_peerDialogs";
+    public static final String TL_MESSAGES_DIALOGS = "org.telegram.tgnet.TLRPC$messages_Dialogs";
+    public static final String TL_BOOL_TRUE = "org.telegram.tgnet.TLRPC$TL_boolTrue";
+    public static final String TL_CHANNELS_LEAVE_CHANNEL = "org.telegram.tgnet.TLRPC$TL_channels_leaveChannel";
+    public static final String TL_MESSAGES_DELETE_HISTORY = "org.telegram.tgnet.TLRPC$TL_messages_deleteHistory";
+    public static final String APP_CONFIG_INT = "org.telegram.messenger.AppConfig$IntConfig";
+    public static final String UNPIN_DIALOGS_RUNNABLE = "org.telegram.messenger.MessagesStorage$UnpinDialogsRunnable";
 }

@@ -1333,6 +1333,7 @@ final class CoreMappingResolver {
                 TgnetMappingResolver.resolveDialogMessageField(ctx, scanner, msgCtrlDesc, deleteMeth);
 
                 TgnetMappingResolver.resolveMessagesControllerExtras(ctx, scanner, msgCtrlDesc);
+                TgnetMappingResolver.resolvePinnedDialogsMappings(ctx, scanner, msgCtrlDesc, msgStorageDesc);
                 if (chatActDesc != null) {
                     String jumpToDate = resolveJumpToDateMethod(scanner, chatActDesc, msgCtrlDesc);
                     if (jumpToDate != null) {
@@ -1781,6 +1782,23 @@ final class CoreMappingResolver {
                         notifCenterDesc, "I", "TL Error");
                 if (tlErrField != null) {
                     ctx.addField("NotificationCenter", "tlSchemeParseException", tlErrField);
+                }
+            }
+            if (MappingContext.hasFieldNamed(scanner, notifCenterDesc, "dialogsNeedReload")) {
+                ctx.addField("NotificationCenter", "dialogsNeedReload", "dialogsNeedReload");
+            } else {
+                String mcDesc = ctx.classMap.get(ClassNames.MESSAGES_CONTROLLER) != null
+                        ? DexScanner.javaToDesc(ctx.classMap.get(ClassNames.MESSAGES_CONTROLLER))
+                        : null;
+                String pinDialogMeth = ctx.methodMap.get("MessagesController#pinDialog");
+                if (mcDesc != null && pinDialogMeth != null) {
+                    for (DexScanner.FieldInfo sf : scanner.getReadStaticFieldsInMethod(
+                            mcDesc, pinDialogMeth, null, notifCenterDesc)) {
+                        if ("I".equals(sf.typeDesc)) {
+                            ctx.addField("NotificationCenter", "dialogsNeedReload", sf.name);
+                            break;
+                        }
+                    }
                 }
             }
         }

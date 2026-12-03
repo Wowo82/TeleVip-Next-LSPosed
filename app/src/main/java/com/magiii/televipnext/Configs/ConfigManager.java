@@ -26,6 +26,7 @@ import com.magiii.televipnext.features.other.DisableAppLogging;
 import com.magiii.televipnext.features.ui.HideNewChatButton;
 import com.magiii.televipnext.features.other.HideUpdateApp;
 import com.magiii.televipnext.features.other.LocalFolderOrder;
+import com.magiii.televipnext.features.other.LocalPinnedChats;
 import com.magiii.televipnext.features.ui.HijriDate;
 import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.features.ui.MutualContactBadge;
@@ -129,6 +130,7 @@ public class ConfigManager {
     public static ConfigItem premiumSettings;
     public static ConfigItem localPremiumStatus;
     public static ConfigItem customDefaultFolder;
+    public static ConfigItem unlimitedPinnedChats;
 
     // Other Features
     public static ConfigItem otherFeatures;
@@ -408,6 +410,10 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init));
         items.add(customDefaultFolder);
 
+        unlimitedPinnedChats = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedPinnedChats,
+                ConfigPreferences.getBoolean(Keys.UnlimitedPinnedChats), LocalPinnedChats::init));
+        items.add(unlimitedPinnedChats);
+
         items.add(shadows);
 
         // Other Features
@@ -555,6 +561,9 @@ public class ConfigManager {
             }
             if (alwaysShowDownloads != null && !alwaysShowDownloads.isNativeBuiltIn()) {
                 AlwaysShowDownloads.init();
+            }
+            if (unlimitedPinnedChats != null && !unlimitedPinnedChats.isNativeBuiltIn()) {
+                LocalPinnedChats.init();
             }
             // Register HidePhone hooks unconditionally (no-op in MODE_OFF) so Experimental mode toggles work without restart.
             if (hidePhone != null && !hidePhoneInited) {

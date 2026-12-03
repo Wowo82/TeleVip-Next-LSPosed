@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "Liquid Glass",
   "UiStyleNeonAurora": "Neon Aurora",
   "UiStyleSettings": "Interface Style",
+  "UnlimitedPinnedChats": "Unlimited Pinned Chats",
+  "UnlimitedPinnedChatsDesc": "Pin more than 5 chats locally in the main chat list without losing them on restart or affecting other devices",
   "UpdateAllowUnknownSources": "Please allow installing updates from TeleVip Next",
   "UpdateCheckFailed": "Failed to check for updates",
   "UpdateChecking": "Checking...",

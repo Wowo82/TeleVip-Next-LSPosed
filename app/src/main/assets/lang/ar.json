@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "الزجاج السائل",
   "UiStyleNeonAurora": "نيون أورورا",
   "UiStyleSettings": "نمط الواجهة",
+  "UnlimitedPinnedChats": "تثبيت محادثات غير محدود (محلي)",
+  "UnlimitedPinnedChatsDesc": "تثبيت أكثر من 5 محادثات محليًا في القائمة الرئيسية دون فقدانها عند إعادة التشغيل أو التأثير على الأجهزة الأخرى",
   "UpdateAllowUnknownSources": "يرجى السماح بتثبيت التحديثات من TeleVip Next",
   "UpdateCheckFailed": "فشل التحقق من التحديثات",
   "UpdateChecking": "جارٍ التحقق...",

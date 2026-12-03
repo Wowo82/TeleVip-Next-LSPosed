@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "Verre liquide",
   "UiStyleNeonAurora": "Néon Aurore",
   "UiStyleSettings": "Style d'interface",
+  "UnlimitedPinnedChats": "Discussions épinglées illimitées",
+  "UnlimitedPinnedChatsDesc": "Épinglez localement plus de 5 discussions dans la liste principale sans perte au redémarrage ni impact sur vos autres appareils",
   "UpdateAllowUnknownSources": "Veuillez autoriser l'installation de mises à jour depuis TeleVip Next",
   "UpdateCheckFailed": "Échec de la recherche de mises à jour",
   "UpdateChecking": "Recherche...",

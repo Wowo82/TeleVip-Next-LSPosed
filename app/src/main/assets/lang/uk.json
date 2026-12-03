@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "Рідке скло",
   "UiStyleNeonAurora": "Неон Аврора",
   "UiStyleSettings": "Стиль інтерфейсу",
+  "UnlimitedPinnedChats": "Безлімітні закріплені чати",
+  "UnlimitedPinnedChatsDesc": "Закріплюйте локально понад 5 чатів у головному списку без скидання після перезапуску та впливу на інші пристрої",
   "UpdateAllowUnknownSources": "Дозвольте встановлення оновлень із TeleVip Next",
   "UpdateCheckFailed": "Не вдалося перевірити оновлення",
   "UpdateChecking": "Перевірка...",

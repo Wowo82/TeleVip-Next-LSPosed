@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "Flytande glas",
   "UiStyleNeonAurora": "Neon Aurora",
   "UiStyleSettings": "Gränssnittsstil",
+  "UnlimitedPinnedChats": "Obegränsat antal fästa chattar",
+  "UnlimitedPinnedChatsDesc": "Fäst fler än 5 chattar lokalt i huvudlistan utan att de tappas vid omstart eller påverkar andra enheter",
   "UpdateAllowUnknownSources": "Tillåt installation av uppdateringar från TeleVip Next",
   "UpdateCheckFailed": "Kunde inte söka efter uppdateringar",
   "UpdateChecking": "Kontrollerar...",

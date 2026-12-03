@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "리퀴드 글래스",
   "UiStyleNeonAurora": "네온 오로라",
   "UiStyleSettings": "인터페이스 스타일",
+  "UnlimitedPinnedChats": "무제한 로컬 채팅 고정",
+  "UnlimitedPinnedChatsDesc": "재시작 시 풀리거나 다른 기기에 영향을 주지 않고 기본 목록에 5개 이상의 채팅을 로컬로 고정합니다",
   "UpdateAllowUnknownSources": "TeleVip Next에서 업데이트를 설치할 수 있도록 허용해 주세요",
   "UpdateCheckFailed": "업데이트 확인 실패",
   "UpdateChecking": "확인 중...",

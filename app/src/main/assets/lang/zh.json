@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "液态玻璃",
   "UiStyleNeonAurora": "霓虹极光",
   "UiStyleSettings": "界面风格",
+  "UnlimitedPinnedChats": "本地无限置顶对话",
+  "UnlimitedPinnedChatsDesc": "在主对话列表中本地置顶超过 5 个对话，重启不丢失且不影响其他设备",
   "UpdateAllowUnknownSources": "请允许 TeleVip Next 安装应用更新",
   "UpdateCheckFailed": "检查更新失败",
   "UpdateChecking": "正在检查...",

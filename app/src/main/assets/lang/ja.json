@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "リキッドグラス",
   "UiStyleNeonAurora": "ネオンオーロラ",
   "UiStyleSettings": "インターフェーススタイル",
+  "UnlimitedPinnedChats": "無制限ピン留め（ローカル）",
+  "UnlimitedPinnedChatsDesc": "再起動で消えたり他の端末に影響を与えたりせず、メイン一覧に5件を超えてローカルにピン留めします",
   "UpdateAllowUnknownSources": "TeleVip Nextからのアップデートのインストールを許可してください。",
   "UpdateCheckFailed": "アップデートの確認に失敗しました。",
   "UpdateChecking": "確認しています...",

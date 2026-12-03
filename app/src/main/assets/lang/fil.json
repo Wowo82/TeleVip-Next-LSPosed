@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "Liquid Glass",
   "UiStyleNeonAurora": "Neon Aurora",
   "UiStyleSettings": "Istilo ng Interface",
+  "UnlimitedPinnedChats": "Walang Limitasyong Naka-pin na Chat",
+  "UnlimitedPinnedChatsDesc": "Mag-pin ng higit sa 5 chat nang lokal sa pangunahing listahan nang hindi nawawala sa restart o naaapektuhan ang ibang device",
   "UpdateAllowUnknownSources": "Pakapayagan ang pag-install ng mga update mula sa TeleVip Next",
   "UpdateCheckFailed": "Nabigong mag-check ng mga update",
   "UpdateChecking": "Nagche-check...",

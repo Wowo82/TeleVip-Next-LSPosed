@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "Liquid Glass",
   "UiStyleNeonAurora": "Neon Aurora",
   "UiStyleSettings": "Estilo de interfaz",
+  "UnlimitedPinnedChats": "Chats fijados ilimitados",
+  "UnlimitedPinnedChatsDesc": "Fija localmente más de 5 chats en la lista principal sin perderlos al reiniciar ni afectar a otros dispositivos",
   "UpdateAllowUnknownSources": "Permite instalar actualizaciones desde TeleVip Next",
   "UpdateCheckFailed": "No se pudo buscar actualizaciones",
   "UpdateChecking": "Buscando...",

@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "Течно стакло",
   "UiStyleNeonAurora": "Неон Аурора",
   "UiStyleSettings": "Стил интерфејса",
+  "UnlimitedPinnedChats": "Неограничено закачених четова",
+  "UnlimitedPinnedChatsDesc": "Закачите локално више од 5 четова на главној листи без губљења након рестарта и без утицаја на друге уређаје",
   "UpdateAllowUnknownSources": "Дозволите инсталацију ажурирања из TeleVip Next-а",
   "UpdateCheckFailed": "Није успела провера ажурирања",
   "UpdateChecking": "Проверавање...",

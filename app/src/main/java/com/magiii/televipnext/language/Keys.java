@@ -14,6 +14,7 @@ public class Keys {
     public static final String PremiumSettings = "PremiumSettings";
     public static final String LocalPremiumStatus = "LocalPremiumStatus";
     public static final String CustomDefaultFolder = "CustomDefaultFolder";
+    public static final String UnlimitedPinnedChats = "UnlimitedPinnedChats";
     public static final String RemovesContentSaving = "RemovesContentSaving";
     public static final String EnableSavingStories = "EnableSavingStories";
     public static final String GhostModeSettings = "GhostModeSettings";

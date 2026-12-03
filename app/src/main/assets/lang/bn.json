@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "লিকুইড গ্লাস",
   "UiStyleNeonAurora": "নিয়ন অরোরা",
   "UiStyleSettings": "ইন্টারফেস স্টাইল",
+  "UnlimitedPinnedChats": "সীমাহীন পিন করা চ্যাট (স্থানীয়)",
+  "UnlimitedPinnedChatsDesc": "রিস্টার্টে না হারিয়ে বা অন্য ডিভাইসে প্রভাব না ফেলে মূল তালিকায় ৫টির বেশি চ্যাট লোকালি পিন করুন",
   "UpdateAllowUnknownSources": "অনুগ্রহ করে TeleVip Next থেকে আপডেট ইনস্টল করার অনুমতি দিন",
   "UpdateCheckFailed": "আপডেট চেক করা যায়নি",
   "UpdateChecking": "চেক করা হচ্ছে...",

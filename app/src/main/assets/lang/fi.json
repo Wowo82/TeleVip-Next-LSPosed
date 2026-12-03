@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "Nestelasi",
   "UiStyleNeonAurora": "Neon Aurora",
   "UiStyleSettings": "Käyttöliittymätyyli",
+  "UnlimitedPinnedChats": "Rajattomat kiinnitetyt keskustelut",
+  "UnlimitedPinnedChatsDesc": "Kiinnitä paikallisesti yli 5 keskustelua pääluetteloon katoamatta uudelleenkäynnistyksessä tai vaikuttamatta muihin laitteisiin",
   "UpdateAllowUnknownSources": "Salli päivitysten asentaminen sovelluksesta TeleVip Next",
   "UpdateCheckFailed": "Päivitysten tarkistaminen epäonnistui",
   "UpdateChecking": "Tarkistetaan...",

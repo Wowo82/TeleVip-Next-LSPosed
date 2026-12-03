@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "အရည်ဖန်သား",
   "UiStyleNeonAurora": "နီယွန် အော်ရိုရာ",
   "UiStyleSettings": "အင်တာဖေ့စ် စတိုင်",
+  "UnlimitedPinnedChats": "အကန့်အသတ်မဲ့ စကားဝိုင်း Pin ခြင်း",
+  "UnlimitedPinnedChatsDesc": "အက်ပ်ပြန်ဖွင့်ချိန်တွင် မပျောက်ဘဲ အခြားစက်များကိုလည်း မထိခိုက်စေဘဲ ပင်မစာရင်းတွင် စကားဝိုင်း ၅ ခုထက်ပို၍ Pin ထားနိုင်သည်",
   "UpdateAllowUnknownSources": "TeleVip Next မှ မွမ်းမံမှုများ တပ်ဆင်ခွင့်ကို ခွင့်ပြုပါ",
   "UpdateCheckFailed": "မွမ်းမံမှုများ စစ်ဆေးခြင်း မအောင်မြင်ပါ",
   "UpdateChecking": "စစ်ဆေးနေပါသည်...",

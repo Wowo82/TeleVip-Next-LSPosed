@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "லிக்விட் கிளாஸ்",
   "UiStyleNeonAurora": "நியான் அரோரா",
   "UiStyleSettings": "இடைமுக பாணி",
+  "UnlimitedPinnedChats": "வரம்பற்ற பின் செய்த அரட்டைகள்",
+  "UnlimitedPinnedChatsDesc": "மறுதொடக்கத்தில் இழக்காமல் மற்றும் பிற சாதனங்களை பாதிக்காமல் முதன்மை பட்டியலில் 5-க்கு மேற்பட்ட அரட்டைகளை உள்ளூரில் பின் செய்யவும்",
   "UpdateAllowUnknownSources": "TeleVip Next-இலிருந்து புதுப்பிப்புகளை நிறுவ அனுமதிக்கவும்",
   "UpdateCheckFailed": "புதுப்பிப்புகளைச் சோதிக்க முடியவில்லை",
   "UpdateChecking": "சோதிக்கப்படுகிறது...",

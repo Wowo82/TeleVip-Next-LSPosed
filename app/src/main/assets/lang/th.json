@@ -358,6 +358,8 @@
   "UiStyleLiquidGlass": "ลิควิดกลาส",
   "UiStyleNeonAurora": "นีออนออโรรา",
   "UiStyleSettings": "สไตล์อินเทอร์เฟซ",
+  "UnlimitedPinnedChats": "ปักหมุดแชทไม่จำกัด (เฉพาะเครื่อง)",
+  "UnlimitedPinnedChatsDesc": "ปักหมุดแชทเกิน 5 แชทในหน้ารายการหลักแบบโลคอล โดยไม่หลุดเมื่อเปิดแอปใหม่และไม่กระทบอุปกรณ์อื่น",
   "UpdateAllowUnknownSources": "โปรดอนุญาตให้ติดตั้งอัปเดตจาก TeleVip Next",
   "UpdateCheckFailed": "ตรวจสอบอัปเดตไม่สำเร็จ",
   "UpdateChecking": "กำลังตรวจสอบ...",
