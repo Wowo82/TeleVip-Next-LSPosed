@@ -199,6 +199,7 @@
   "InputMessageId": "Xabar ID sini kiriting",
   "Join": "Qoʻshilish",
   "JoinTeleVip": "Eng soʻnggi yangilanishlar va yangi imkoniyatlardan birinchilardan boʻlib xabardor boʻlish uchun TeleVip Next kanaliga qoʻshiling",
+  "JoinedTeleVip": "TeleVip Next kanaliga qo'shildingiz",
   "Language": "Til",
   "LanguageAuto": "Avto (Standart)",
   "LanguageDesc": "TeleVip Next koʻrsatish tilini tanlang",
@@ -418,5 +419,10 @@
   "UserOffline": "Siz hozir onlayn emassiz",
   "VersionsCountMany": "%d versiya",
   "VersionsCountOne": "%d versiya",
+  "WelcomeChecking": "Tekshirilmoqda...",
+  "WelcomeClose": "Yopish",
+  "WelcomeJoinChannel": "@televipnext kanaliga qo'shilish",
+  "WelcomeJoining": "Qo'shilmoqda...",
+  "WelcomeSubtitle": "TeleVip Next-ni faollashtirish va foydalanishni boshlash uchun rasmiy @televipnext kanaliga qo'shiling",
   "YesterdayAt": "Kecha soat "
 }

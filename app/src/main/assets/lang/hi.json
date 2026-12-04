@@ -199,6 +199,7 @@
   "InputMessageId": "संदेश ID दर्ज करें",
   "Join": "जुड़ें",
   "JoinTeleVip": "नवीनतम अपडेट और नई सुविधाएँ सबसे पहले पाने के लिए TeleVip Next चैनल से जुड़ें",
+  "JoinedTeleVip": "TeleVip Next चैनल से जुड़ गए",
   "Language": "भाषा",
   "LanguageAuto": "ऑटो (डिफ़ॉल्ट)",
   "LanguageDesc": "TeleVip Next के लिए डिस्प्ले भाषा चुनें",
@@ -418,5 +419,10 @@
   "UserOffline": "आप अभी ऑफ़लाइन हैं",
   "VersionsCountMany": "%d संस्करण",
   "VersionsCountOne": "%d संस्करण",
+  "WelcomeChecking": "जाँच हो रही है...",
+  "WelcomeClose": "बंद करें",
+  "WelcomeJoinChannel": "@televipnext से जुड़ें",
+  "WelcomeJoining": "जुड़ रहे हैं...",
+  "WelcomeSubtitle": "TeleVip Next को सक्रिय करने और उपयोग शुरू करने के लिए आधिकारिक @televipnext चैनल से जुड़ें",
   "YesterdayAt": "कल "
 }

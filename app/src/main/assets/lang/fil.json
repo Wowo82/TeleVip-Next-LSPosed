@@ -199,6 +199,7 @@
   "InputMessageId": "Ilagay ang ID ng Mensahe",
   "Join": "Sumali",
   "JoinTeleVip": "Sumali sa channel ng TeleVip Next para isa sa mga unang makakuha ng pinakabagong update at mga bagong feature",
+  "JoinedTeleVip": "Sumali na sa channel ng TeleVip Next",
   "Language": "Wika",
   "LanguageAuto": "Awtomatiko (Default)",
   "LanguageDesc": "Pumili ng wika ng display para sa TeleVip Next",
@@ -418,5 +419,10 @@
   "UserOffline": "Offline ka sa ngayon",
   "VersionsCountMany": "%d na bersyon",
   "VersionsCountOne": "%d bersyon",
+  "WelcomeChecking": "Sinusuri...",
+  "WelcomeClose": "Isara",
+  "WelcomeJoinChannel": "Sumali sa @televipnext",
+  "WelcomeJoining": "Sumasali...",
+  "WelcomeSubtitle": "Sumali sa opisyal na @televipnext channel upang i-activate at simulan ang paggamit ng TeleVip Next",
   "YesterdayAt": "Kahapon sa "
 }

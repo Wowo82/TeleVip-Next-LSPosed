@@ -199,6 +199,7 @@
   "InputMessageId": "Zadať ID správy",
   "Join": "Pripojiť sa",
   "JoinTeleVip": "Pripojte sa ku kanálu TeleVip Next a medzi prvými získavajte najnovšie aktualizácie a nové funkcie",
+  "JoinedTeleVip": "Pripojené ku kanálu TeleVip Next",
   "Language": "Jazyk",
   "LanguageAuto": "Automaticky (predvolené)",
   "LanguageDesc": "Vyberte jazyk zobrazenia pre TeleVip Next",
@@ -418,5 +419,10 @@
   "UserOffline": "Momentálne ste offline",
   "VersionsCountMany": "%d verzií",
   "VersionsCountOne": "%d verzia",
+  "WelcomeChecking": "Overovanie...",
+  "WelcomeClose": "Zavrieť",
+  "WelcomeJoinChannel": "Pripojiť sa k @televipnext",
+  "WelcomeJoining": "Pripájanie...",
+  "WelcomeSubtitle": "Pripojte sa k oficiálnemu kanálu @televipnext pre aktiváciu a používanie TeleVip Next",
   "YesterdayAt": "Včera o "
 }

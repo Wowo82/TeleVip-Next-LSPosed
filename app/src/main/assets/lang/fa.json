@@ -199,6 +199,7 @@
   "InputMessageId": "شناسه پیام رو وارد کن",
   "Join": "عضویت",
   "JoinTeleVip": "به کانال TeleVip Next بپیوند تا اولین نفری باشی که از آپدیت‌ها و قابلیت‌های جدید باخبر میشی",
+  "JoinedTeleVip": "به کانال TeleVip Next پیوستید",
   "Language": "زبان",
   "LanguageAuto": "خودکار (پیش‌فرض)",
   "LanguageDesc": "انتخاب زبان نمایش TeleVip Next",
@@ -418,5 +419,10 @@
   "UserOffline": "الان آفلاینی",
   "VersionsCountMany": "%d نسخه",
   "VersionsCountOne": "%d نسخه",
+  "WelcomeChecking": "در حال بررسی...",
+  "WelcomeClose": "بستن",
+  "WelcomeJoinChannel": "عضویت در @televipnext",
+  "WelcomeJoining": "در حال عضویت...",
+  "WelcomeSubtitle": "برای فعال‌سازی و شروع استفاده از TeleVip Next عضو کانال رسمی @televipnext شوید",
   "YesterdayAt": "دیروز در "
 }

@@ -46,6 +46,12 @@ public class Keys {
     public static final String HideUpdateApp = "HideUpdateApp";
     public static final String DisableAppLogging = "DisableAppLogging";
     public static final String JoinTeleVip = "JoinTeleVip";
+    public static final String JoinedTeleVip = "JoinedTeleVip";
+    public static final String WelcomeSubtitle = "WelcomeSubtitle";
+    public static final String WelcomeJoinChannel = "WelcomeJoinChannel";
+    public static final String WelcomeJoining = "WelcomeJoining";
+    public static final String WelcomeChecking = "WelcomeChecking";
+    public static final String WelcomeClose = "WelcomeClose";
     public static final String Join = "Join";
     public static final String DontShowAgain = "DontShowAgain";
     public static final String RestartApp = "RestartApp";

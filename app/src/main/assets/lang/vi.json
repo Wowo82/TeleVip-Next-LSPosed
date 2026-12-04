@@ -199,6 +199,7 @@
   "InputMessageId": "Nhập ID tin nhắn",
   "Join": "Tham gia",
   "JoinTeleVip": "Tham gia kênh TeleVip Next để cập nhật sớm nhất các phiên bản và tính năng mới",
+  "JoinedTeleVip": "Đã tham gia kênh TeleVip Next",
   "Language": "Ngôn ngữ",
   "LanguageAuto": "Tự động (Mặc định)",
   "LanguageDesc": "Chọn ngôn ngữ hiển thị cho TeleVip Next",
@@ -418,5 +419,10 @@
   "UserOffline": "Bạn hiện đang ngoại tuyến",
   "VersionsCountMany": "%d phiên bản",
   "VersionsCountOne": "%d phiên bản",
+  "WelcomeChecking": "Đang kiểm tra...",
+  "WelcomeClose": "Đóng",
+  "WelcomeJoinChannel": "Tham gia @televipnext",
+  "WelcomeJoining": "Đang tham gia...",
+  "WelcomeSubtitle": "Tham gia kênh chính thức @televipnext để kích hoạt và bắt đầu sử dụng TeleVip Next",
   "YesterdayAt": "Hôm qua lúc "
 }

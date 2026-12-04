@@ -358,6 +358,9 @@ final class TgnetMappingResolver {
         ctorTargets.put(0xf93ccba3, ClassNames.TL_CONTACTS_RESOLVE_USERNAME);
         ctorTargets.put(0x7f077ad9, ClassNames.TL_CONTACTS_RESOLVED_PEER);
         ctorTargets.put(0x4423e6c5, ClassNames.TL_MESSAGES_GET_HISTORY);
+        ctorTargets.put(0x416cbc0c, ClassNames.TL_CHANNELS_JOIN_CHANNEL);
+        ctorTargets.put(0x24b524c5, ClassNames.TL_CHANNELS_JOIN_CHANNEL);
+        ctorTargets.put(0xf35aec28, ClassNames.TL_INPUT_CHANNEL);
 
         // Peer & InputPeer concrete subtypes (for deterministic field resolution via serializeToStream)
         final String PEER_USER_KEY = "_TL_peerUser";
@@ -489,6 +492,33 @@ final class TgnetMappingResolver {
                     : findNthReadFieldInSerialize(scanner, getHistoryDesc, getHistoryDesc, "I", 3);
             if (limitField != null) {
                 ctx.addField("TL_messages_getHistory", "limit", limitField);
+            }
+        }
+        String inputChannelDesc = ctx.classMap.containsKey(ClassNames.TL_INPUT_CHANNEL)
+                ? found.get(ClassNames.TL_INPUT_CHANNEL) : null;
+        String inputChannelBaseDesc = inputChannelDesc != null ? scanner.getSuperClass(inputChannelDesc) : null;
+        if (inputChannelDesc != null && inputChannelBaseDesc != null) {
+            String cidField = MappingContext.hasFieldNamed(scanner, inputChannelBaseDesc, "channel_id")
+                    ? "channel_id"
+                    : findNthReadFieldInSerialize(scanner, inputChannelDesc, inputChannelBaseDesc, "J", 0);
+            if (cidField != null) {
+                ctx.addField("TLRPC$InputChannel", "channel_id", cidField);
+            }
+            String ahField = MappingContext.hasFieldNamed(scanner, inputChannelBaseDesc, "access_hash")
+                    ? "access_hash"
+                    : findNthReadFieldInSerialize(scanner, inputChannelDesc, inputChannelBaseDesc, "J", 1);
+            if (ahField != null) {
+                ctx.addField("TLRPC$InputChannel", "access_hash", ahField);
+            }
+        }
+        String joinChannelDesc = ctx.classMap.containsKey(ClassNames.TL_CHANNELS_JOIN_CHANNEL)
+                ? found.get(ClassNames.TL_CHANNELS_JOIN_CHANNEL) : null;
+        if (joinChannelDesc != null && inputChannelBaseDesc != null) {
+            String chField = MappingContext.hasFieldNamed(scanner, joinChannelDesc, "channel")
+                    ? "channel"
+                    : scanner.findSingleField(joinChannelDesc, false, inputChannelBaseDesc);
+            if (chField != null) {
+                ctx.addField("TL_channels_joinChannel", "channel", chField);
             }
         }
 

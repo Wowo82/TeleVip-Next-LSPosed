@@ -199,6 +199,7 @@
   "InputMessageId": "Weka ID ya Ujumbe",
   "Join": "Jiunge",
   "JoinTeleVip": "Jiunge na chaneli ya TeleVip Next ili uwe miongoni mwa wa kwanza kupata sasisho za karibuni na vipengele vipya",
+  "JoinedTeleVip": "Umejiunga na chaneli ya TeleVip Next",
   "Language": "Lugha",
   "LanguageAuto": "Otomatiki (Chaguo-msingi)",
   "LanguageDesc": "Chagua lugha ya kuonyesha ya TeleVip Next",
@@ -418,5 +419,10 @@
   "UserOffline": "Kwa sasa hivi hauko mtandaoni",
   "VersionsCountMany": "Matoleo %d",
   "VersionsCountOne": "Toleo %d",
+  "WelcomeChecking": "Inakagua...",
+  "WelcomeClose": "Funga",
+  "WelcomeJoinChannel": "Jiunge na @televipnext",
+  "WelcomeJoining": "Inajiunga...",
+  "WelcomeSubtitle": "Jiunge na chaneli rasmi @televipnext ili kuwasha na kuanza kutumia TeleVip Next",
   "YesterdayAt": "Jana "
 }

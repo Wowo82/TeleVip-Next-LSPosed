@@ -199,6 +199,7 @@
   "InputMessageId": "Mesaj ID-sini daxil edin",
   "Join": "Qoşul",
   "JoinTeleVip": "Ən son yeniləmələri və yeni funksiyaları ilk alanlardan olmaq üçün TeleVip Next kanalına qoşulun",
+  "JoinedTeleVip": "TeleVip Next kanalına qoşuldunuz",
   "Language": "Dil",
   "LanguageAuto": "Avtomatik (Standart)",
   "LanguageDesc": "TeleVip Next üçün göstərmə dilini seçin",
@@ -418,5 +419,10 @@
   "UserOffline": "Hal-hazırda oflaynsınız",
   "VersionsCountMany": "%d versiya",
   "VersionsCountOne": "%d versiya",
+  "WelcomeChecking": "Yoxlanılır...",
+  "WelcomeClose": "Bağla",
+  "WelcomeJoinChannel": "@televipnext kanalına qoşul",
+  "WelcomeJoining": "Qoşulur...",
+  "WelcomeSubtitle": "TeleVip Next-i aktivləşdirmək və istifadəyə başlamaq üçün rəsmi @televipnext kanalına qoşulun",
   "YesterdayAt": "Dünən saat "
 }

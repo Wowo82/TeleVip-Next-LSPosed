@@ -199,6 +199,7 @@
   "InputMessageId": "Voer de bericht-ID in",
   "Join": "Lid worden",
   "JoinTeleVip": "Word lid van het TeleVip Next-kanaal om als een van de eersten de nieuwste updates en nieuwe functies te ontvangen",
+  "JoinedTeleVip": "Lid geworden van het TeleVip Next-kanaal",
   "Language": "Taal",
   "LanguageAuto": "Automatisch (standaard)",
   "LanguageDesc": "Kies de weergavetaal van TeleVip Next",
@@ -418,5 +419,10 @@
   "UserOffline": "Je bent momenteel offline",
   "VersionsCountMany": "%d versies",
   "VersionsCountOne": "%d versie",
+  "WelcomeChecking": "Controleren...",
+  "WelcomeClose": "Sluiten",
+  "WelcomeJoinChannel": "Lid worden van @televipnext",
+  "WelcomeJoining": "Lid worden...",
+  "WelcomeSubtitle": "Word lid van het officiële @televipnext-kanaal om TeleVip Next te activeren en te gebruiken",
   "YesterdayAt": "Gisteren om "
 }

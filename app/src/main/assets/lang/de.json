@@ -199,6 +199,7 @@
   "InputMessageId": "Nachrichten-ID eingeben",
   "Join": "Beitreten",
   "JoinTeleVip": "Tritt dem TeleVip Next-Kanal bei, um als einer der ersten die neuesten Updates und neuen Funktionen zu erhalten",
+  "JoinedTeleVip": "TeleVip Next-Kanal beigetreten",
   "Language": "Sprache",
   "LanguageAuto": "Automatisch (Standard)",
   "LanguageDesc": "Wähle die Anzeigesprache für TeleVip Next",
@@ -418,5 +419,10 @@
   "UserOffline": "Du bist derzeit offline",
   "VersionsCountMany": "%d Versionen",
   "VersionsCountOne": "%d Version",
+  "WelcomeChecking": "Wird geprüft...",
+  "WelcomeClose": "Schließen",
+  "WelcomeJoinChannel": "@televipnext beitreten",
+  "WelcomeJoining": "Wird beigetreten...",
+  "WelcomeSubtitle": "Tritt dem offiziellen Kanal @televipnext bei, um TeleVip Next zu aktivieren und zu starten",
   "YesterdayAt": "Gestern um "
 }

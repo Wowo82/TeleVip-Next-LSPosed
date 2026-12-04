@@ -199,6 +199,7 @@
   "InputMessageId": "Üzenet ID megadása",
   "Join": "Csatlakozás",
   "JoinTeleVip": "Csatlakozz a TeleVip Next csatornához, hogy az elsők között kapd meg a legújabb frissítéseket és új funkciókat",
+  "JoinedTeleVip": "Csatlakoztál a TeleVip Next csatornához",
   "Language": "Nyelv",
   "LanguageAuto": "Automatikus (alapértelmezett)",
   "LanguageDesc": "Válaszd ki a TeleVip Next megjelenítési nyelvét",
@@ -418,5 +419,10 @@
   "UserOffline": "Jelenleg offline vagy",
   "VersionsCountMany": "%d verzió",
   "VersionsCountOne": "%d verzió",
+  "WelcomeChecking": "Ellenőrzés...",
+  "WelcomeClose": "Bezárás",
+  "WelcomeJoinChannel": "Csatlakozás: @televipnext",
+  "WelcomeJoining": "Csatlakozás...",
+  "WelcomeSubtitle": "Csatlakozz a hivatalos @televipnext csatornához a TeleVip Next aktiválásához és használatához",
   "YesterdayAt": "Tegnap "
 }

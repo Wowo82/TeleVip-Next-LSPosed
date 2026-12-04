@@ -199,6 +199,7 @@
   "InputMessageId": "Masukkan ID Pesan",
   "Join": "Gabung",
   "JoinTeleVip": "Gabung ke channel TeleVip Next untuk mendapat kabar terbaru tentang pembaruan dan fitur baru",
+  "JoinedTeleVip": "Bergabung dengan saluran TeleVip Next",
   "Language": "Bahasa",
   "LanguageAuto": "Otomatis (Bawaan)",
   "LanguageDesc": "Pilih bahasa tampilan TeleVip Next.",
@@ -418,5 +419,10 @@
   "UserOffline": "Kamu sedang offline",
   "VersionsCountMany": "%d versi",
   "VersionsCountOne": "%d versi",
+  "WelcomeChecking": "Memeriksa...",
+  "WelcomeClose": "Tutup",
+  "WelcomeJoinChannel": "Gabung @televipnext",
+  "WelcomeJoining": "Bergabung...",
+  "WelcomeSubtitle": "Bergabunglah dengan saluran resmi @televipnext untuk mengaktifkan dan mulai menggunakan TeleVip Next",
   "YesterdayAt": "Kemarin pukul "
 }

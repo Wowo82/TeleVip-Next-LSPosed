@@ -199,6 +199,7 @@
   "InputMessageId": "సందేశం ID నమోదు చేయండి",
   "Join": "చేరండి",
   "JoinTeleVip": "తాజా అప్‌డేట్‌లు మరియు కొత్త ఫీచర్లను అందరికంటే ముందుగా పొందడానికి TeleVip Next ఛానెల్‌లో చేరండి",
+  "JoinedTeleVip": "TeleVip Next ఛానెల్‌లో చేరారు",
   "Language": "భాష",
   "LanguageAuto": "ఆటో (డిఫాల్ట్)",
   "LanguageDesc": "TeleVip Next కోసం ప్రదర్శన భాషను ఎంచుకోండి",
@@ -418,5 +419,10 @@
   "UserOffline": "మీరు ప్రస్తుతం ఆఫ్‌లైన్‌లో ఉన్నారు",
   "VersionsCountMany": "%d వెర్షన్లు",
   "VersionsCountOne": "%d వెర్షన్",
+  "WelcomeChecking": "తనిఖీ చేస్తోంది...",
+  "WelcomeClose": "మూసివేయి",
+  "WelcomeJoinChannel": "@televipnext లో చేరండి",
+  "WelcomeJoining": "చేరుతోంది...",
+  "WelcomeSubtitle": "TeleVip Next ను యాక్టివేట్ చేసి ఉపయోగించడానికి అధికారిక @televipnext ఛానెల్‌లో చేరండి",
   "YesterdayAt": "నిన్న "
 }

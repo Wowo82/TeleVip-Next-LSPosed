@@ -199,6 +199,7 @@
   "InputMessageId": "メッセージIDを入力",
   "Join": "参加",
   "JoinTeleVip": "TeleVip Nextチャンネルに参加して、最新のアップデートや新機能をいち早く受け取りましょう",
+  "JoinedTeleVip": "TeleVip Next チャンネルに参加しました",
   "Language": "言語",
   "LanguageAuto": "自動（デフォルト）",
   "LanguageDesc": "TeleVip Nextの表示言語を選択します",
@@ -418,5 +419,10 @@
   "UserOffline": "現在オフラインです",
   "VersionsCountMany": "%d 件の編集履歴",
   "VersionsCountOne": "%d 件の編集履歴",
+  "WelcomeChecking": "確認中...",
+  "WelcomeClose": "閉じる",
+  "WelcomeJoinChannel": "@televipnext に参加",
+  "WelcomeJoining": "参加中...",
+  "WelcomeSubtitle": "公式チャンネル @televipnext に参加して TeleVip Next を有効化し、利用を開始しましょう",
   "YesterdayAt": "昨日 "
 }

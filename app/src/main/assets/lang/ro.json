@@ -199,6 +199,7 @@
   "InputMessageId": "Introdu ID-ul mesajului",
   "Join": "Alătură-te",
   "JoinTeleVip": "Alătură-te canalului TeleVip Next pentru a fi printre primii care primesc cele mai noi actualizări și funcții noi",
+  "JoinedTeleVip": "Te-ai alăturat canalului TeleVip Next",
   "Language": "Limbă",
   "LanguageAuto": "Automat (implicit)",
   "LanguageDesc": "Alege limba de afișare pentru TeleVip Next",
@@ -418,5 +419,10 @@
   "UserOffline": "Ești în prezent deconectat",
   "VersionsCountMany": "%d versiuni",
   "VersionsCountOne": "%d versiune",
+  "WelcomeChecking": "Se verifică...",
+  "WelcomeClose": "Închide",
+  "WelcomeJoinChannel": "Alătură-te @televipnext",
+  "WelcomeJoining": "Se alătură...",
+  "WelcomeSubtitle": "Alătură-te canalului oficial @televipnext pentru a activa și a începe să folosești TeleVip Next",
   "YesterdayAt": "Ieri la "
 }

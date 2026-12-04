@@ -199,6 +199,7 @@
   "InputMessageId": "செய்தி ID-ஐ உள்ளிடு",
   "Join": "சேரவும்",
   "JoinTeleVip": "சமீபத்திய புதுப்பிப்புகள் மற்றும் புதிய அம்சங்களை முதலில் பெற TeleVip Next சேனலில் சேரவும்",
+  "JoinedTeleVip": "TeleVip Next சேனலில் இணைந்தீர்கள்",
   "Language": "மொழி",
   "LanguageAuto": "தானியங்கு (இயல்புநிலை)",
   "LanguageDesc": "TeleVip Next-க்குக் காட்சி மொழியைத் தேர்வு செய்",
@@ -418,5 +419,10 @@
   "UserOffline": "தற்போது ஆஃப்லைனில் உள்ளீர்கள்",
   "VersionsCountMany": "%d பதிப்புகள்",
   "VersionsCountOne": "%d பதிப்பு",
+  "WelcomeChecking": "சரிபார்க்கிறது...",
+  "WelcomeClose": "மூடு",
+  "WelcomeJoinChannel": "@televipnext-இல் இணை",
+  "WelcomeJoining": "இணைகிறது...",
+  "WelcomeSubtitle": "TeleVip Next-ஐ செயல்படுத்தி பயன்படுத்த அதிகாரப்பூர்வ @televipnext சேனலில் இணையுங்கள்",
   "YesterdayAt": "நேற்று "
 }

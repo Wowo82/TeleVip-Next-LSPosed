@@ -199,6 +199,7 @@
   "InputMessageId": "הזן מזהה הודעה",
   "Join": "הצטרפות",
   "JoinTeleVip": "הצטרפו לערוץ TeleVip Next כדי להיות בין הראשונים לקבל את העדכונים האחרונים והתכונות החדשות",
+  "JoinedTeleVip": "הצטרפת לערוץ TeleVip Next",
   "Language": "שפה",
   "LanguageAuto": "אוטומטי (ברירת מחדל)",
   "LanguageDesc": "בחירת שפת התצוגה עבור TeleVip Next",
@@ -418,5 +419,10 @@
   "UserOffline": "כרגע אינך מחובר/ת",
   "VersionsCountMany": "%d גרסאות",
   "VersionsCountOne": "%d גרסה",
+  "WelcomeChecking": "בודק...",
+  "WelcomeClose": "סגור",
+  "WelcomeJoinChannel": "הצטרף ל-@televipnext",
+  "WelcomeJoining": "מצטרף...",
+  "WelcomeSubtitle": "הצטרף לערוץ הרשמי @televipnext כדי להפעיל ולהתחיל להשתמש ב-TeleVip Next",
   "YesterdayAt": "אתמול בשעה "
 }

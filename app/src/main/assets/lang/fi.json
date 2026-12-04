@@ -199,6 +199,7 @@
   "InputMessageId": "Syötä viestin tunnus",
   "Join": "Liity",
   "JoinTeleVip": "Liity TeleVip Next -kanavaan ja saat uusimmat päivitykset ja uudet ominaisuudet ensimmäisten joukossa",
+  "JoinedTeleVip": "Liitytty TeleVip Next -kanavalle",
   "Language": "Kieli",
   "LanguageAuto": "Automaattinen (oletus)",
   "LanguageDesc": "Valitse TeleVip Nextin näyttökieli",
@@ -418,5 +419,10 @@
   "UserOffline": "Olet tällä hetkellä offline-tilassa",
   "VersionsCountMany": "%d versiota",
   "VersionsCountOne": "%d versio",
+  "WelcomeChecking": "Tarkistetaan...",
+  "WelcomeClose": "Sulje",
+  "WelcomeJoinChannel": "Liity @televipnext",
+  "WelcomeJoining": "Liitytään...",
+  "WelcomeSubtitle": "Liity viralliselle @televipnext-kanavalle aktivoidaksesi ja aloittaaksesi TeleVip Nextin käytön",
   "YesterdayAt": "Eilen klo "
 }

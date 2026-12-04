@@ -199,6 +199,7 @@
   "InputMessageId": "Хабарламаның ID-ін енгізіңіз",
   "Join": "Қосылу",
   "JoinTeleVip": "Соңғы жаңартулар мен жаңа мүмкіндіктерді бірінші болып алу үшін TeleVip Next арнасына қосылыңыз",
+  "JoinedTeleVip": "TeleVip Next арнасына қосылдыңыз",
   "Language": "Тіл",
   "LanguageAuto": "Авто (әдепкі)",
   "LanguageDesc": "TeleVip Next көрсетілетін тілін таңдаңыз",
@@ -418,5 +419,10 @@
   "UserOffline": "Сіз қазір желіде емессіз",
   "VersionsCountMany": "%d нұсқа",
   "VersionsCountOne": "%d нұсқа",
+  "WelcomeChecking": "Тексерілуде...",
+  "WelcomeClose": "Жабу",
+  "WelcomeJoinChannel": "@televipnext арнасына қосылу",
+  "WelcomeJoining": "Қосылуда...",
+  "WelcomeSubtitle": "TeleVip Next-ті іске қосу және пайдалану үшін ресми @televipnext арнасына қосылыңыз",
   "YesterdayAt": "Кеше сағат "
 }

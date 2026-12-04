@@ -199,6 +199,7 @@
   "InputMessageId": "Введіть ID повідомлення",
   "Join": "Підписатися",
   "JoinTeleVip": "Підпишіться на канал TeleVip Next, щоб одним із перших отримувати найновіші оновлення та нові функції",
+  "JoinedTeleVip": "Ви підписалися на канал TeleVip Next",
   "Language": "Мова",
   "LanguageAuto": "Авто (за замовчуванням)",
   "LanguageDesc": "Виберіть мову інтерфейсу TeleVip Next",
@@ -418,5 +419,10 @@
   "UserOffline": "Ви зараз не в мережі",
   "VersionsCountMany": "%d версій",
   "VersionsCountOne": "%d версія",
+  "WelcomeChecking": "Перевірка...",
+  "WelcomeClose": "Закрити",
+  "WelcomeJoinChannel": "Підписатися на @televipnext",
+  "WelcomeJoining": "Підписка...",
+  "WelcomeSubtitle": "Підпишіться на офіційний канал @televipnext, щоб активувати та почати користуватися TeleVip Next",
   "YesterdayAt": "Учора о "
 }

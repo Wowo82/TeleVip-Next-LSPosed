@@ -99,6 +99,9 @@ public class SettingsActivity {
     private final RestartChangeTracker restartTracker = new RestartChangeTracker();
     private ImageView headerRestartBtn;
     private Runnable onBackClick;
+    private Runnable onWelcomeUnlocked;
+    private WelcomeGate welcomeGate;
+    private boolean welcomeUnlockedForSession = false;
     private boolean lastLightTheme;
 
     private boolean isSearchActive = false;
@@ -146,7 +149,18 @@ public class SettingsActivity {
         return rootView != null && rootView.isAttachedToWindow();
     }
 
+    public void setOnWelcomeUnlocked(Runnable callback) {
+        this.onWelcomeUnlocked = callback;
+    }
+
+    public boolean isWelcomeGateActive() {
+        return welcomeGate != null && welcomeGate.isActive();
+    }
+
     public boolean canSwipeBack(MotionEvent ev) {
+        if (isWelcomeGateActive()) {
+            return true;
+        }
         if (isSearchActive) {
             return false;
         }
@@ -163,6 +177,9 @@ public class SettingsActivity {
     }
 
     public boolean handleBackPress(boolean invoked) {
+        if (isWelcomeGateActive()) {
+            return false;
+        }
         if (isSearchActive) {
             if (invoked) {
                 closeSearch();
@@ -181,6 +198,7 @@ public class SettingsActivity {
     }
 
     public void onHostDestroy() {
+        destroyWelcomeGate();
         hideSearchKeyboard();
         isSearchActive = false;
         searchAnimGeneration++;
@@ -217,6 +235,9 @@ public class SettingsActivity {
                     FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) floatingToastView.getLayoutParams();
                     lp.bottomMargin = navBottom + dp(22);
                     floatingToastView.setLayoutParams(lp);
+                }
+                if (welcomeGate != null) {
+                    welcomeGate.updateNavBarInset(navBottom);
                 }
             }
             return insets;
@@ -376,7 +397,36 @@ public class SettingsActivity {
             rootView.addView(searchOverlay, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-            // 5. Floating Toast overlay (for native-feature double-tap hints)
+            // 5. Full-screen first-run Welcome / channel join gate (only if not yet joined @televipnext)
+            destroyWelcomeGate();
+            if (!welcomeUnlockedForSession && WelcomeGate.shouldShowGate()) {
+                welcomeGate = new WelcomeGate(
+                        context, p, statusH, navH,
+                        new WelcomeGate.Callbacks() {
+                            @Override
+                            public void onUnlocked(boolean justJoined) {
+                                welcomeUnlockedForSession = true;
+                                welcomeGate = null;
+                                if (justJoined) {
+                                    showFloatingToast(Translator.get(Keys.JoinedTeleVip), 2200L);
+                                }
+                                if (onWelcomeUnlocked != null) {
+                                    onWelcomeUnlocked.run();
+                                }
+                            }
+
+                            @Override
+                            public void onCloseRequested() {
+                                if (onBackClick != null) {
+                                    onBackClick.run();
+                                }
+                            }
+                        });
+                rootView.addView(welcomeGate.getView(), new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            }
+
+            // 6. Floating Toast overlay (for native-feature double-tap hints & onboarding feedback)
             floatingToastView = buildFloatingToastView(p);
             FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1905,6 +1955,14 @@ public class SettingsActivity {
 
     private void clearTransientFeedback() {
         hideFloatingToastImmediate();
+    }
+
+    private void destroyWelcomeGate() {
+        if (welcomeGate != null) {
+            WelcomeGate gate = welcomeGate;
+            welcomeGate = null;
+            gate.destroy();
+        }
     }
 
     private String getClientDisplayName() {

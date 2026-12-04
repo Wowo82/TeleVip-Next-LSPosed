@@ -199,6 +199,7 @@
   "InputMessageId": "စာတို ID ရိုက်ထည့်ပါ",
   "Join": "ဝင်ရောက်ပါ",
   "JoinTeleVip": "နောက်ဆုံးရ မွမ်းမံမှုများနှင့် လုပ်ဆောင်ချက်အသစ်များကို ဦးစွာရရှိနိုင်ရန် TeleVip Next ချန်နယ်သို့ ဝင်ရောက်ပါ",
+  "JoinedTeleVip": "TeleVip Next ချန်နယ်သို့ ဝင်ရောက်ပြီးပါပြီ",
   "Language": "ဘာသာစကား",
   "LanguageAuto": "အလိုအလျောက် (ပုံသေ)",
   "LanguageDesc": "TeleVip Next ၏ ပြသမည့် ဘာသာစကား ရွေးပါ",
@@ -418,5 +419,10 @@
   "UserOffline": "သင်သည် လက်ရှိတွင် အွန်လိုင်းမဟုတ်ပါ",
   "VersionsCountMany": "ဗားရှင်း %d ခု",
   "VersionsCountOne": "ဗားရှင်း %d ခု",
+  "WelcomeChecking": "စစ်ဆေးနေသည်...",
+  "WelcomeClose": "ပိတ်ရန်",
+  "WelcomeJoinChannel": "@televipnext သို့ ဝင်ရောက်ရန်",
+  "WelcomeJoining": "ဝင်ရောက်နေသည်...",
+  "WelcomeSubtitle": "TeleVip Next ကို စတင်အသုံးပြုရန် တရားဝင် @televipnext ချန်နယ်သို့ ဝင်ရောက်ပါ",
   "YesterdayAt": "မနေ့ "
 }

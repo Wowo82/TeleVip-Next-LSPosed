@@ -199,6 +199,7 @@
   "InputMessageId": "输入消息 ID",
   "Join": "加入",
   "JoinTeleVip": "加入 TeleVip Next 频道，第一时间获取最新更新和新功能",
+  "JoinedTeleVip": "已加入 TeleVip Next 频道",
   "Language": "语言",
   "LanguageAuto": "自动（默认）",
   "LanguageDesc": "选择 TeleVip Next 的显示语言",
@@ -418,5 +419,10 @@
   "UserOffline": "您当前处于离线状态",
   "VersionsCountMany": "%d 个版本",
   "VersionsCountOne": "%d 个版本",
+  "WelcomeChecking": "正在检查...",
+  "WelcomeClose": "关闭",
+  "WelcomeJoinChannel": "加入 @televipnext",
+  "WelcomeJoining": "正在加入...",
+  "WelcomeSubtitle": "加入官方频道 @televipnext 以激活并开始使用 TeleVip Next",
   "YesterdayAt": "昨天 "
 }

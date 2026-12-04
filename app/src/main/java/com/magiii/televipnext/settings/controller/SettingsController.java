@@ -6,19 +6,17 @@ import android.content.Context;
 import android.view.MotionEvent;
 import android.view.View;
 
-import com.magiii.televipnext.Configs.ConfigPreferences;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.settings.host.TeleVipFragmentFactory;
-import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.settings.ui.SettingsActivity;
+import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.settings.ui.UpdateBanner;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.messenger.browser.Browser;
 
 import java.lang.ref.WeakReference;
 
@@ -45,15 +43,23 @@ public class SettingsController {
 
             final SettingsActivity ui = new SettingsActivity(act);
             final Object[] fragHolder = new Object[1];
+            ui.setOnWelcomeUnlocked(() -> {
+                Activity a = Utils.getCurrentActivity();
+                if (a != null) {
+                    UpdateManager.onTeleVipOpened(a);
+                    UpdateBanner.bringToFrontIfShown(a);
+                }
+            });
 
             TeleVipFragmentFactory.Callbacks callbacks = new TeleVipFragmentFactory.Callbacks(
                     ctx -> {
                         View v = ui.createView(() -> requestClose(fragHolder[0], ui));
                         TeleVipFragmentFactory.setFragmentView(fragHolder[0], v);
                         activeUiRef = new WeakReference<>(ui);
-                        showJoinTeleVip();
-                        UpdateManager.onTeleVipOpened(act);
-                        UpdateBanner.bringToFrontIfShown(act);
+                        if (!ui.isWelcomeGateActive()) {
+                            UpdateManager.onTeleVipOpened(act);
+                            UpdateBanner.bringToFrontIfShown(act);
+                        }
                         return v;
                     },
                     invokedInt -> handleBackRequest(fragHolder[0], ui, invokedInt != 0),
@@ -61,7 +67,9 @@ public class SettingsController {
                     () -> {
                         activeUiRef = new WeakReference<>(ui);
                         ui.onHostResume();
-                        UpdateBanner.bringToFrontIfShown(Utils.getCurrentActivity());
+                        if (!ui.isWelcomeGateActive()) {
+                            UpdateBanner.bringToFrontIfShown(Utils.getCurrentActivity());
+                        }
                     },
                     () -> {
                         dismissRestartPrompt();
@@ -89,6 +97,9 @@ public class SettingsController {
     }
 
     private boolean canSwipeBack(SettingsActivity ui, MotionEvent ev, Object fragment) {
+        if (ui != null && ui.isWelcomeGateActive()) {
+            return true;
+        }
         if (restartPromptDialog != null && restartPromptDialog.isShowing()) {
             return false;
         }
@@ -103,6 +114,9 @@ public class SettingsController {
     }
 
     private boolean handleBackRequest(Object fragment, SettingsActivity ui, boolean invoked) {
+        if (ui != null && ui.isWelcomeGateActive()) {
+            return true;
+        }
         if (ui != null && ui.handleBackPress(invoked)) {
             return false;
         }
@@ -144,34 +158,6 @@ public class SettingsController {
     private void requestClose(Object fragment, SettingsActivity ui) {
         if (handleBackRequest(fragment, ui, true)) {
             TeleVipFragmentFactory.finishFragment(fragment);
-        }
-    }
-
-    private void showJoinTeleVip() {
-        try {
-            if (!ConfigPreferences.getBoolean("JTV")) {
-                Context dialogCtx = getContext();
-                if (dialogCtx == null) return;
-                new UiDialog.Builder(dialogCtx)
-                        .setShowBrandEmblem(true)
-                        .setTitle("TeleVip Next")
-                        .setMessage(Translator.get(Keys.JoinTeleVip))
-                        .setPositiveButton(Translator.get(Keys.Join), () -> {
-                            Context ctx = getContext();
-                            if (ctx != null) {
-                                try {
-                                    Browser.openUrl(ctx, "https://t.me/televipnext");
-                                } catch (Throwable t) {
-                                    Logger.e(t);
-                                }
-                            }
-                        })
-                        .setNegativeButton(Translator.get(Keys.Cancel), null)
-                        .setNeutralButton(Translator.get(Keys.DontShowAgain), () -> ConfigPreferences.putBoolean("JTV", true))
-                        .show();
-            }
-        } catch (Throwable e) {
-            Logger.e(e);
         }
     }
 

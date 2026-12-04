@@ -199,6 +199,7 @@
   "InputMessageId": "Εισαγωγή ID μηνύματος",
   "Join": "Συμμετοχή",
   "JoinTeleVip": "Γίνετε μέλος του καναλιού TeleVip Next για να είστε από τους πρώτους που θα λαμβάνουν τις τελευταίες ενημερώσεις και νέες λειτουργίες",
+  "JoinedTeleVip": "Εγγραφήκατε στο κανάλι TeleVip Next",
   "Language": "Γλώσσα",
   "LanguageAuto": "Αυτόματο (Προεπιλογή)",
   "LanguageDesc": "Επιλέξτε τη γλώσσα εμφάνισης του TeleVip Next",
@@ -418,5 +419,10 @@
   "UserOffline": "Αυτή τη στιγμή είστε εκτός σύνδεσης",
   "VersionsCountMany": "%d εκδόσεις",
   "VersionsCountOne": "%d έκδοση",
+  "WelcomeChecking": "Έλεγχος...",
+  "WelcomeClose": "Κλείσιμο",
+  "WelcomeJoinChannel": "Εγγραφή στο @televipnext",
+  "WelcomeJoining": "Γίνεται εγγραφή...",
+  "WelcomeSubtitle": "Εγγραφείτε στο επίσημο κανάλι @televipnext για να ενεργοποιήσετε και να χρησιμοποιήσετε το TeleVip Next",
   "YesterdayAt": "Χθες στις "
 }

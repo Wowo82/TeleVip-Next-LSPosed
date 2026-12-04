@@ -141,4 +141,7 @@ public class ClassNames {
     public static final String TL_CONTACTS_RESOLVE_USERNAME = "org.telegram.tgnet.TLRPC$TL_contacts_resolveUsername";
     public static final String TL_CONTACTS_RESOLVED_PEER = "org.telegram.tgnet.TLRPC$TL_contacts_resolvedPeer";
     public static final String TL_MESSAGES_GET_HISTORY = "org.telegram.tgnet.TLRPC$TL_messages_getHistory";
+    public static final String TL_CHANNELS_JOIN_CHANNEL = "org.telegram.tgnet.TLRPC$TL_channels_joinChannel";
+    public static final String TL_INPUT_CHANNEL = "org.telegram.tgnet.TLRPC$TL_inputChannel";
+    public static final String TLRPC_UPDATES = "org.telegram.tgnet.TLRPC$Updates";
 }

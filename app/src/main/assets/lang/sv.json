@@ -199,6 +199,7 @@
   "InputMessageId": "Ange meddelande-ID",
   "Join": "Gå med",
   "JoinTeleVip": "Gå med i TeleVip Next-kanalen för att vara bland de första att få de senaste uppdateringarna och nya funktioner",
+  "JoinedTeleVip": "Gick med i TeleVip Next-kanalen",
   "Language": "Språk",
   "LanguageAuto": "Automatiskt (standard)",
   "LanguageDesc": "Välj visningsspråk för TeleVip Next",
@@ -418,5 +419,10 @@
   "UserOffline": "Du är för närvarande offline",
   "VersionsCountMany": "%d versioner",
   "VersionsCountOne": "%d version",
+  "WelcomeChecking": "Kontrollerar...",
+  "WelcomeClose": "Stäng",
+  "WelcomeJoinChannel": "Gå med i @televipnext",
+  "WelcomeJoining": "Går med...",
+  "WelcomeSubtitle": "Gå med i den officiella kanalen @televipnext för att aktivera och börja använda TeleVip Next",
   "YesterdayAt": "Igår kl. "
 }

@@ -199,6 +199,7 @@
   "InputMessageId": "സന്ദേശ ID നൽകുക",
   "Join": "ചേരുക",
   "JoinTeleVip": "ഏറ്റവും പുതിയ അപ്ഡേറ്റുകളും പുതിയ ഫീച്ചറുകളും ആദ്യം ലഭിക്കാൻ TeleVip Next ചാനലിൽ ചേരുക",
+  "JoinedTeleVip": "TeleVip Next ചാനലിൽ ചേർന്നു",
   "Language": "ഭാഷ",
   "LanguageAuto": "ഓട്ടോ (സ്ഥിരം)",
   "LanguageDesc": "TeleVip Next-ന്റെ ഡിസ്പ്ലേ ഭാഷ തിരഞ്ഞെടുക്കുക",
@@ -418,5 +419,10 @@
   "UserOffline": "നിങ്ങൾ നിലവിൽ ഓഫ്‌ലൈനാണ്",
   "VersionsCountMany": "%d പതിപ്പുകൾ",
   "VersionsCountOne": "%d പതിപ്പ്",
+  "WelcomeChecking": "പരിശോധിക്കുന്നു...",
+  "WelcomeClose": "അടയ്ക്കുക",
+  "WelcomeJoinChannel": "@televipnext-ൽ ചേരുക",
+  "WelcomeJoining": "ചേരുന്നു...",
+  "WelcomeSubtitle": "TeleVip Next സജീവമാക്കാനും ഉപയോഗിക്കാനും ഔദ്യോഗിക @televipnext ചാനലിൽ ചേരുക",
   "YesterdayAt": "ഇന്നലെ "
 }
