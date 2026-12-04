@@ -5,7 +5,11 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -156,5 +160,173 @@ public class ProxyScraperTest {
         assertEquals("abc+def/ghi=", ProxyScraper.percentDecode("abc+def%2Fghi%3D"));
         assertEquals("100%ZZok", ProxyScraper.percentDecode("100%ZZok"));
         assertEquals("trail%", ProxyScraper.percentDecode("trail%"));
+    }
+
+    @Test
+    public void configParsesNormalizesMergesAndFormatsChannels() {
+        assertEquals(
+                Collections.singletonList("ProxyMTProto"),
+                ProxyScraperConfig.parseChannelUsernames(null));
+        assertEquals(
+                Collections.singletonList("ProxyMTProto"),
+                ProxyScraperConfig.parseChannelUsernames("   ,,, invalid! @ab "));
+        assertTrue(ProxyScraperConfig.parseValidTokens("   ,,, invalid! @ab ").isEmpty());
+
+        List<String> parsed = ProxyScraperConfig.parseChannelUsernames(
+                "@ProxyMTProto, https://t.me/s/TelMTProto\n"
+                        + "http://telegram.me/mtproto_proxy/12345; "
+                        + "tg://resolve?domain=proxymtproto "
+                        + "bad-name 123invalid Valid_Channel_99");
+        assertEquals(
+                Arrays.asList("ProxyMTProto", "TelMTProto", "mtproto_proxy", "Valid_Channel_99"),
+                parsed);
+
+        assertEquals("@ProxyMTProto", ProxyScraperConfig.formatChannelsBadge(Collections.singletonList("ProxyMTProto")));
+        assertEquals("@ProxyMTProto +3", ProxyScraperConfig.formatChannelsBadge(parsed));
+        assertEquals("Off", ProxyScraperConfig.formatSummaryLabel(false, parsed, "Off"));
+        assertEquals("@ProxyMTProto +3", ProxyScraperConfig.formatSummaryLabel(true, parsed, "Off"));
+
+        assertEquals(false, ProxyScraperConfig.isCustomized(Collections.singletonList("ProxyMTProto")));
+        assertEquals(false, ProxyScraperConfig.canRemoveChannel(Collections.singletonList("ProxyMTProto"), "ProxyMTProto"));
+        assertTrue(ProxyScraperConfig.isCustomized(Collections.singletonList("TelMTProto")));
+        assertTrue(ProxyScraperConfig.canRemoveChannel(Collections.singletonList("TelMTProto"), "TelMTProto"));
+        assertTrue(ProxyScraperConfig.isCustomized(parsed));
+
+        // Merge additions, detect duplicates & invalid entries
+        ProxyScraperConfig.MergeResult addRes = ProxyScraperConfig.mergeChannels(
+                Collections.singletonList("ProxyMTProto"),
+                "@proxymtproto, https://t.me/TelMTProto, bad!");
+        assertEquals(1, addRes.addedCount);
+        assertEquals(1, addRes.duplicateCount);
+        assertEquals(1, addRes.invalidCount);
+        assertEquals(Arrays.asList("ProxyMTProto", "TelMTProto"), addRes.channels);
+
+        // Removing the only remaining custom channel falls back cleanly to @ProxyMTProto
+        assertEquals(
+                Collections.singletonList("TelMTProto"),
+                ProxyScraperConfig.removeChannelFromList(addRes.channels, "ProxyMTProto"));
+        assertEquals(
+                Collections.singletonList("ProxyMTProto"),
+                ProxyScraperConfig.removeChannelFromList(Collections.singletonList("TelMTProto"), "TelMTProto"));
+
+        // Enforce MAX_SOURCE_CHANNELS cap
+        List<String> ten = Arrays.asList("Chan01", "Chan02", "Chan03", "Chan04", "Chan05",
+                "Chan06", "Chan07", "Chan08", "Chan09", "Chan10");
+        ProxyScraperConfig.MergeResult capRes = ProxyScraperConfig.mergeChannels(ten, "@Chan11");
+        assertEquals(0, capRes.addedCount);
+        assertTrue(capRes.limitReached);
+        assertEquals(10, capRes.channels.size());
+    }
+
+    @Test
+    public void extractChannelsForPasteAndPruneWorkCleanly() {
+        assertEquals("@TelMTProto",
+                ProxyScraperConfig.extractChannelsForPaste("https://t.me/s/TelMTProto/9921"));
+        assertEquals("@FastProxy, @TelMTProto",
+                ProxyScraperConfig.extractChannelsForPaste(
+                        "Check @FastProxy or https://t.me/TelMTProto and ignore https://t.me/proxy?server=1.1.1.1&port=443&secret=12345678"));
+        assertEquals("@ValidChannel",
+                ProxyScraperConfig.extractChannelsForPaste("ValidChannel"));
+        assertEquals("", ProxyScraperConfig.extractChannelsForPaste("   "));
+
+        // Pruning a single invalid custom channel restores @ProxyMTProto and counts 1 removal
+        ProxyScraperConfig.PruneResult singleDead = ProxyScraperConfig.pruneChannelList(
+                Collections.singletonList("aaaaa"), Collections.singletonList("aaaaa"));
+        assertEquals(1, singleDead.removedCount);
+        assertEquals(Collections.singletonList("ProxyMTProto"), singleDead.channels);
+
+        // Pruning dead channel from multi-channel list keeps working channels
+        ProxyScraperConfig.PruneResult multiDead = ProxyScraperConfig.pruneChannelList(
+                Arrays.asList("ProxyMTProto", "DeadChan", "GoodChan"),
+                Collections.singletonList("deadchan"));
+        assertEquals(1, multiDead.removedCount);
+        assertEquals(Arrays.asList("ProxyMTProto", "GoodChan"), multiDead.channels);
+
+        // Never reports pruning when sole default @ProxyMTProto is the only channel
+        ProxyScraperConfig.PruneResult defaultOnly = ProxyScraperConfig.pruneChannelList(
+                Collections.singletonList("ProxyMTProto"),
+                Collections.singletonList("ProxyMTProto"));
+        assertEquals(0, defaultOnly.removedCount);
+        assertEquals(Collections.singletonList("ProxyMTProto"), defaultOnly.channels);
+
+        // Permanent vs transient MTProto error classification
+        assertTrue(ProxyScraper.isPermanentChannelError("USERNAME_NOT_OCCUPIED"));
+        assertTrue(ProxyScraper.isPermanentChannelError("400 CHANNEL_PRIVATE"));
+        assertTrue(ProxyScraper.isPermanentChannelError("USERNAME_INVALID"));
+        assertEquals(false, ProxyScraper.isPermanentChannelError("FLOOD_WAIT_30"));
+        assertEquals(false, ProxyScraper.isPermanentChannelError("TIMEOUT"));
+        assertEquals(false, ProxyScraper.isPermanentChannelError(null));
+    }
+
+    @Test
+    public void isProxyDeadProtectsCurrentCheckingWorkingAndUncheckedProxies() {
+        assertTrue(ProxyScraper.isProxyDead(false, false, false, 12345L));
+        // Never remove currently active proxy
+        assertEquals(false, ProxyScraper.isProxyDead(true, false, false, 12345L));
+        // Never remove while ping check is still in progress
+        assertEquals(false, ProxyScraper.isProxyDead(false, true, false, 12345L));
+        // Never remove working available proxy
+        assertEquals(false, ProxyScraper.isProxyDead(false, false, true, 12345L));
+        // Never remove freshly added unchecked proxy (availableCheckTime == 0)
+        assertEquals(false, ProxyScraper.isProxyDead(false, false, false, 0L));
+    }
+
+    @Test
+    public void optionsPeerCacheAndRoundRobinSequentialSelectionWorkCleanly() {
+        // Max count & fetch mode sanitization
+        assertEquals(10, ProxyScraperConfig.sanitizeMaxCount(10));
+        assertEquals(20, ProxyScraperConfig.sanitizeMaxCount(20));
+        assertEquals(30, ProxyScraperConfig.sanitizeMaxCount(30));
+        assertEquals(50, ProxyScraperConfig.sanitizeMaxCount(50));
+        assertEquals(30, ProxyScraperConfig.sanitizeMaxCount(99));
+        assertEquals(ProxyScraperConfig.MODE_ROUND_ROBIN, ProxyScraperConfig.sanitizeFetchMode(0));
+        assertEquals(ProxyScraperConfig.MODE_SEQUENTIAL, ProxyScraperConfig.sanitizeFetchMode(1));
+        assertEquals(ProxyScraperConfig.MODE_ROUND_ROBIN, ProxyScraperConfig.sanitizeFetchMode(42));
+
+        // Persisted peer cache serialization round-trip (including negative 64-bit accessHash)
+        Map<String, ProxyScraperConfig.CachedPeer> original = new LinkedHashMap<>();
+        original.put("777000:proxymtproto", new ProxyScraperConfig.CachedPeer(1234567890L, -987654321012345L, "ProxyMTProto"));
+        original.put("777000:telmtproto", new ProxyScraperConfig.CachedPeer(555444333L, 112233445566L, "TelMTProto"));
+        String serialized = ProxyScraperConfig.serializePeerCache(original);
+        LinkedHashMap<String, ProxyScraperConfig.CachedPeer> parsed =
+                ProxyScraperConfig.parsePeerCache(serialized + ";broken=abc:def;empty=");
+        assertEquals(2, parsed.size());
+        assertEquals(1234567890L, parsed.get("777000:proxymtproto").channelId);
+        assertEquals(-987654321012345L, parsed.get("777000:proxymtproto").accessHash);
+        assertEquals("ProxyMTProto", parsed.get("777000:proxymtproto").canonicalUsername);
+
+        // Build 3 channels where channel 1 has 1 existing proxy + 2 fresh, channel 2 shares a dup + 2 fresh, channel 3 has 1 fresh
+        ProxyScraper.ScrapedProxy existingP = new ProxyScraper.ScrapedProxy("old.example.com", 443, "aaaaaaaa11111111");
+        ProxyScraper.ScrapedProxy c1a = new ProxyScraper.ScrapedProxy("c1a.example.com", 443, "1111111111111111");
+        ProxyScraper.ScrapedProxy c1b = new ProxyScraper.ScrapedProxy("c1b.example.com", 443, "2222222222222222");
+        ProxyScraper.ScrapedProxy c2dup = new ProxyScraper.ScrapedProxy("c1a.example.com", 443, "1111111111111111");
+        ProxyScraper.ScrapedProxy c2a = new ProxyScraper.ScrapedProxy("c2a.example.com", 443, "3333333333333333");
+        ProxyScraper.ScrapedProxy c2b = new ProxyScraper.ScrapedProxy("c2b.example.com", 443, "4444444444444444");
+        ProxyScraper.ScrapedProxy c3a = new ProxyScraper.ScrapedProxy("c3a.example.com", 443, "5555555555555555");
+
+        List<List<ProxyScraper.ScrapedProxy>> perChannel = Arrays.asList(
+                Arrays.asList(existingP, c1a, c1b),
+                Arrays.asList(c2dup, c2a, c2b),
+                Collections.singletonList(c3a)
+        );
+        Set<String> existingKeys = new HashSet<>(Collections.singletonList(existingP.dedupKey()));
+
+        // Round-robin: takes 1 fresh from each channel per round (skipping existing & cross-channel dups)
+        List<ProxyScraper.ScrapedProxy> rr = ProxyScraper.selectProxies(
+                perChannel, existingKeys, 4, ProxyScraperConfig.MODE_ROUND_ROBIN);
+        assertEquals(4, rr.size());
+        assertEquals("c1a.example.com", rr.get(0).server);
+        assertEquals("c2a.example.com", rr.get(1).server);
+        assertEquals("c3a.example.com", rr.get(2).server);
+        assertEquals("c1b.example.com", rr.get(3).server);
+
+        // Sequential: drains channel 1 fresh proxies first, then channel 2
+        List<ProxyScraper.ScrapedProxy> seq = ProxyScraper.selectProxies(
+                perChannel, existingKeys, 4, ProxyScraperConfig.MODE_SEQUENTIAL);
+        assertEquals(4, seq.size());
+        assertEquals("c1a.example.com", seq.get(0).server);
+        assertEquals("c1b.example.com", seq.get(1).server);
+        assertEquals("c2a.example.com", seq.get(2).server);
+        assertEquals("c2b.example.com", seq.get(3).server);
     }
 }

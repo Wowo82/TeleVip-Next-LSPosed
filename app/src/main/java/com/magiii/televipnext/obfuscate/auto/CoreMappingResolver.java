@@ -2377,6 +2377,52 @@ final class CoreMappingResolver {
             ctx.addField("SharedConfig", "currentProxy", currentProxyField);
         }
 
+        // Locate SharedConfig.deleteProxy(ProxyInfo) -> void
+        String deleteProxyMethod = null;
+        if (MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "deleteProxy")) {
+            deleteProxyMethod = "deleteProxy";
+        } else {
+            deleteProxyMethod = scanner.findSingleMethod(sharedConfigDesc, true, "V", proxyInfoDesc);
+        }
+        if (deleteProxyMethod != null) {
+            ctx.addMethod("SharedConfig", "deleteProxy", deleteProxyMethod);
+        }
+
+        // Resolve ProxyInfo#checking, available, availableCheckTime
+        String availableField = MappingContext.hasFieldNamed(scanner, proxyInfoDesc, "available") ? "available" : null;
+        String checkingField = MappingContext.hasFieldNamed(scanner, proxyInfoDesc, "checking") ? "checking" : null;
+        String checkTimeField = MappingContext.hasFieldNamed(scanner, proxyInfoDesc, "availableCheckTime")
+                ? "availableCheckTime" : null;
+
+        if (availableField == null || checkingField == null || checkTimeField == null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(proxyInfoDesc)) {
+                if (!m.isStatic || !proxyInfoDesc.equals(m.returnDesc)
+                        || m.paramDescs.length != 2 || !"I".equals(m.paramDescs[0])) {
+                    continue;
+                }
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        proxyInfoDesc, m.name, m.paramDescs, proxyInfoDesc)) {
+                    if (availableField == null && "Z".equals(wf.typeDesc)) {
+                        availableField = wf.name;
+                    } else if (checkTimeField == null && "J".equals(wf.typeDesc)) {
+                        checkTimeField = wf.name;
+                    }
+                }
+                if (availableField != null) break;
+            }
+            if (checkingField == null && availableField != null) {
+                for (DexScanner.FieldInfo f : scanner.getFields(proxyInfoDesc)) {
+                    if (!f.isStatic && "Z".equals(f.typeDesc) && !availableField.equals(f.name)) {
+                        checkingField = f.name;
+                        break;
+                    }
+                }
+            }
+        }
+        if (availableField != null) ctx.addField("ProxyInfo", "available", availableField);
+        if (checkingField != null) ctx.addField("ProxyInfo", "checking", checkingField);
+        if (checkTimeField != null) ctx.addField("ProxyInfo", "availableCheckTime", checkTimeField);
+
         // Telegram 13.4+ wraps address/port/secret inside a ProxyData value object parsed from Uri
         for (DexScanner.MethodInfo m : scanner.getMethods(proxyInfoDesc)) {
             if (!"<init>".equals(m.name) || m.paramDescs.length != 1) continue;

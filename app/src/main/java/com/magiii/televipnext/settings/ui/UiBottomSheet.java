@@ -66,6 +66,8 @@ public final class UiBottomSheet {
     private ScrollView activeScrollView;
     private int maxScrimAlpha;
     private int appliedNavInsetBottom = -1;
+    private int appliedImeInsetBottom = -1;
+    private boolean keyboardInsetsEnabled = false;
     private TextView attachedToastView;
     private ValueAnimator activeAnimator;
     private ValueAnimator pageAnimator;
@@ -229,19 +231,34 @@ public final class UiBottomSheet {
             int navBottom = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                     ? insets.getInsets(WindowInsets.Type.systemBars()).bottom
                     : insets.getSystemWindowInsetBottom();
-            if (navBottom != appliedNavInsetBottom) {
+            int imeBottom = 0;
+            if (keyboardInsetsEnabled) {
+                imeBottom = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                        ? insets.getInsets(WindowInsets.Type.ime()).bottom
+                        : Math.max(0, insets.getSystemWindowInsetBottom() - getNavBarHeight(activity));
+            }
+            if (navBottom != appliedNavInsetBottom || imeBottom != appliedImeInsetBottom) {
                 appliedNavInsetBottom = navBottom;
+                appliedImeInsetBottom = imeBottom;
+                if (keyboardInsetsEnabled) {
+                    this.scrim.setPadding(0, 0, 0, imeBottom);
+                }
+                int contentBottom = (keyboardInsetsEnabled && imeBottom > 0)
+                        ? dp(activity, 14)
+                        : (navBottom + dp(activity, 22));
                 for (PageEntry entry : pageStack) {
                     entry.content.setPadding(
                             dp(activity, 14),
                             dp(activity, 2),
                             dp(activity, 14),
-                            navBottom + dp(activity, 22));
+                            contentBottom);
                 }
                 if (attachedToastView != null
                         && attachedToastView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
                     FrameLayout.LayoutParams toastLp = (FrameLayout.LayoutParams) attachedToastView.getLayoutParams();
-                    toastLp.bottomMargin = navBottom + dp(activity, 20);
+                    toastLp.bottomMargin = (keyboardInsetsEnabled && imeBottom > 0)
+                            ? dp(activity, 14)
+                            : (navBottom + dp(activity, 20));
                     attachedToastView.setLayoutParams(toastLp);
                 }
             }
@@ -268,6 +285,10 @@ public final class UiBottomSheet {
             float maxHeightRatio,
             int maxHeightDp) {
         return new UiBottomSheet(activity, p, mediumTf, title, subtitle, maxHeightRatio, maxHeightDp);
+    }
+
+    public void enableKeyboardInsets() {
+        this.keyboardInsetsEnabled = true;
     }
 
     public void refreshLayoutDirection() {
@@ -464,6 +485,11 @@ public final class UiBottomSheet {
             win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             win.setDimAmount(0f);
             win.setWindowAnimations(0);
+            if (keyboardInsetsEnabled) {
+                win.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+                win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                        | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+            }
         }
 
         sheet.setAlpha(0f);

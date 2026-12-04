@@ -42,6 +42,8 @@ import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.ConfigItem;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.NativeFeatureTarget;
+import com.magiii.televipnext.features.connections.ProxyScraper;
+import com.magiii.televipnext.features.connections.ProxyScraperConfig;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
@@ -1468,6 +1470,7 @@ public class SettingsActivity {
         boolean isCopyAttribution = Keys.SayWhereCopyCameFrom.equals(key);
         boolean isShowMediaFileSize = Keys.ShowMediaFileSize.equals(key);
         boolean isBottomBarTabs = Keys.HideBottomBarTabs.equals(key);
+        boolean isProxyScraper = Keys.ProxyScraper.equals(key);
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
@@ -1520,7 +1523,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1596,6 +1599,9 @@ public class SettingsActivity {
             valTv.setTextColor(p.accentBlue);
             valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
             valTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            valTv.setSingleLine(true);
+            valTv.setEllipsize(TextUtils.TruncateAt.END);
+            valTv.setMaxWidth(dp(145));
             GradientDrawable pill = new GradientDrawable();
             pill.setColor(p.accentSoft);
             pill.setCornerRadius(dp(10));
@@ -1606,6 +1612,8 @@ public class SettingsActivity {
                 valTv.setText(getCopyAttributionLabel(CopyAttributionConfig.isEnabled()));
             } else if (isShowMediaFileSize) {
                 valTv.setText(getMediaFileSizeLabel());
+            } else if (isProxyScraper) {
+                valTv.setText(getProxyScraperLabel());
             } else {
                 valTv.setText(getBottomBarTabsLabel());
             }
@@ -1638,6 +1646,15 @@ public class SettingsActivity {
                         valTv.setText(getMediaFileSizeLabel());
                         if (enabled) {
                             ShowMediaFileSize.init();
+                        }
+                    });
+                } else if (isProxyScraper) {
+                    ProxyScraperSheet.show(context, p, () -> {
+                        boolean enabled = ProxyScraperConfig.isEnabled();
+                        item.setEnable(enabled);
+                        valTv.setText(getProxyScraperLabel());
+                        if (enabled) {
+                            ProxyScraper.init();
                         }
                     });
                 } else {
@@ -1677,7 +1694,12 @@ public class SettingsActivity {
         }
 
         wrapper.addView(row);
-        registerSearchEntry(key, row, Translator.get(key), subtitle, null, null);
+        String extraTerms = isProxyScraper
+                ? (Translator.get(Keys.ProxyScraperRowTitle) + " "
+                        + Translator.get(Keys.ProxyScraperRemoveDeadTitle) + " "
+                        + Translator.get(Keys.ProxyScraperSourcesTitle) + " mtproto channel")
+                : null;
+        registerSearchEntry(key, row, Translator.get(key), subtitle, null, extraTerms);
         return wrapper;
     }
 
@@ -2013,6 +2035,13 @@ public class SettingsActivity {
                 Translator.get(Keys.BottomTabsDefault),
                 Translator.get(Keys.BottomTabsCustom),
                 Translator.get(Keys.BottomTabsHidden));
+    }
+
+    private String getProxyScraperLabel() {
+        return ProxyScraperConfig.formatSummaryLabel(
+                ProxyScraperConfig.isEnabled(),
+                ProxyScraperConfig.getChannels(),
+                Translator.get(Keys.ProxyScraperOff));
     }
 
     private LinearLayout.LayoutParams marginLp(int l, int t, int r, int b) {
