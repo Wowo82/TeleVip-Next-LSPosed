@@ -376,6 +376,14 @@ public class SettingsActivity {
 
             populateContent(p);
 
+            boolean christmas = ChristmasTheme.isActive();
+            if (christmas) {
+                ChristmasDecor.SnowfallOverlayView snowfall =
+                        new ChristmasDecor.SnowfallOverlayView(context, p.light);
+                rootView.addView(snowfall, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            }
+
             // 2. Pull-to-Search floating hint pill (shown while pulling down at top)
             pullHintPill = buildPullHintPill(p);
             FrameLayout.LayoutParams pullLp = new FrameLayout.LayoutParams(
@@ -388,6 +396,15 @@ public class SettingsActivity {
             normalHeader = buildFloatingHeader(p, statusH);
             rootView.addView(normalHeader, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP));
+
+            if (christmas) {
+                ChristmasDecor.FairyLightsView lights =
+                        new ChristmasDecor.FairyLightsView(context, p.light);
+                FrameLayout.LayoutParams lightsLp = new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, dp(26), Gravity.TOP);
+                lightsLp.topMargin = Math.max(0, statusH - dp(2));
+                rootView.addView(lights, lightsLp);
+            }
 
             // 4. Fullscreen Search Overlay (results + header, supports reverse Pull-to-Search dismiss)
             searchOverlay = new SearchOverlayLayout(context);
@@ -510,8 +527,9 @@ public class SettingsActivity {
                 Translator.get(Keys.TabTools)
         };
 
+        final boolean christmas = ChristmasTheme.isActive();
         if (p.usesFloatingChrome) {
-            headerBox.setPadding(0, statusH + dp(8), 0, dp(10));
+            headerBox.setPadding(0, statusH + dp(christmas ? 16 : 8), 0, dp(10));
 
             LinearLayout topBar = new LinearLayout(context);
             topBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -564,6 +582,13 @@ public class SettingsActivity {
                 emblemLp.leftMargin = dp(8);
                 brandPill.addView(chevronIv, chevLp);
                 brandPill.addView(updateDot, dotLp);
+                if (christmas) {
+                    ImageView hollyIv = new ImageView(context);
+                    hollyIv.setImageDrawable(ChristmasDecor.createHollyDrawable());
+                    LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(dp(16), dp(16));
+                    hLp.rightMargin = dp(5);
+                    brandPill.addView(hollyIv, hLp);
+                }
                 brandPill.addView(titleTv, titleTextLp);
                 brandPill.addView(emblemIv, emblemLp);
             } else {
@@ -572,6 +597,13 @@ public class SettingsActivity {
                 chevLp.leftMargin = dp(4);
                 brandPill.addView(emblemIv, emblemLp);
                 brandPill.addView(titleTv, titleTextLp);
+                if (christmas) {
+                    ImageView hollyIv = new ImageView(context);
+                    hollyIv.setImageDrawable(ChristmasDecor.createHollyDrawable());
+                    LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(dp(16), dp(16));
+                    hLp.leftMargin = dp(5);
+                    brandPill.addView(hollyIv, hLp);
+                }
                 brandPill.addView(updateDot, dotLp);
                 brandPill.addView(chevronIv, chevLp);
             }
@@ -633,7 +665,7 @@ public class SettingsActivity {
             tabLp.setMargins(dp(14), dp(10), dp(14), 0);
             headerBox.addView(segBar, tabLp);
         } else {
-            headerBox.setPadding(0, statusH, 0, 0);
+            headerBox.setPadding(0, statusH + dp(christmas ? 12 : 0), 0, 0);
 
             // Top Bar: [Back] [Title] [Theme | Restart | About]
             LinearLayout topBar = new LinearLayout(context);
@@ -646,6 +678,14 @@ public class SettingsActivity {
                 if (onBackClick != null) onBackClick.run();
             });
 
+            LinearLayout titleGroup = new LinearLayout(context);
+            titleGroup.setOrientation(LinearLayout.HORIZONTAL);
+            titleGroup.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            titleGroup.setGravity(Gravity.CENTER_VERTICAL | (isRtl ? Gravity.RIGHT : Gravity.LEFT));
+            titleGroup.setPadding(dp(8), dp(6), dp(8), dp(6));
+            titleGroup.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(10)));
+            titleGroup.setOnClickListener(v -> CreditsSheet.show(context, this::rebuildUi));
+
             TextView titleTv = new TextView(context);
             titleTv.setText(Translator.get(Keys.SettingsTitle));
             titleTv.setTextColor(p.textPrimary);
@@ -656,9 +696,23 @@ public class SettingsActivity {
             titleTv.setEllipsize(TextUtils.TruncateAt.END);
             titleTv.setGravity(Gravity.CENTER_VERTICAL | (isRtl ? Gravity.RIGHT : Gravity.LEFT));
             titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            titleTv.setPadding(dp(8), dp(6), dp(8), dp(6));
-            titleTv.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(10)));
-            titleTv.setOnClickListener(v -> CreditsSheet.show(context, this::rebuildUi));
+
+            if (christmas) {
+                ImageView hollyIv = new ImageView(context);
+                hollyIv.setImageDrawable(ChristmasDecor.createHollyDrawable());
+                LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+                if (isRtl) {
+                    hLp.rightMargin = dp(6);
+                    titleGroup.addView(hollyIv, hLp);
+                    titleGroup.addView(titleTv);
+                } else {
+                    hLp.leftMargin = dp(6);
+                    titleGroup.addView(titleTv);
+                    titleGroup.addView(hollyIv, hLp);
+                }
+            } else {
+                titleGroup.addView(titleTv);
+            }
 
             ImageView themeBtn = createBorderlessIconButton(p, themeIcon);
             themeBtn.setOnClickListener(v -> toggleTheme(v));
@@ -687,12 +741,12 @@ public class SettingsActivity {
                 topBar.addView(infoSlot, iconLp);
                 topBar.addView(restartBtn, iconLp);
                 topBar.addView(themeBtn, iconLp);
-                topBar.addView(titleTv, titleLp);
+                topBar.addView(titleGroup, titleLp);
                 topBar.addView(backBtn, iconLp);
             } else {
                 titleLp.leftMargin = dp(4);
                 topBar.addView(backBtn, iconLp);
-                topBar.addView(titleTv, titleLp);
+                topBar.addView(titleGroup, titleLp);
                 topBar.addView(themeBtn, iconLp);
                 topBar.addView(restartBtn, iconLp);
                 topBar.addView(infoSlot, iconLp);
@@ -793,6 +847,10 @@ public class SettingsActivity {
                     Translator.get(Keys.UiStyleSettings),
                     Translator.getOrDefault(Keys.UiStyleDesc, null),
                     null, uiStyleExtra);
+            registerSearchEntry(Keys.ChristmasMode, styleCard,
+                    Translator.get(Keys.ChristmasMode),
+                    Translator.getOrDefault(Keys.ChristmasModeDesc, null),
+                    null, "christmas noel xmas snow santa winter holiday giang sinh tuyet");
             appearanceCol.addView(styleCard, marginLp(hMargin, 0, hMargin, bMargin));
         }
 

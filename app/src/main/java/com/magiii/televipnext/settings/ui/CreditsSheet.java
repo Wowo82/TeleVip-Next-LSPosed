@@ -301,7 +301,12 @@ public final class CreditsSheet {
         }
         hero.addView(topRow);
 
-        // Host client + version pill below header
+        // Host client + version pill below header (+ festive greeting pill during Christmas)
+        LinearLayout pillsRow = new LinearLayout(activity);
+        pillsRow.setOrientation(LinearLayout.HORIZONTAL);
+        pillsRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        pillsRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+
         TextView clientPill = new TextView(activity);
         clientPill.setText(clientFull);
         clientPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
@@ -315,11 +320,64 @@ public final class CreditsSheet {
         clientBg.setColor(p.pillFillTop);
         clientPill.setBackground(clientBg);
 
-        LinearLayout.LayoutParams clientLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clientLp.topMargin = dp(activity, 12);
-        clientLp.gravity = rtl ? Gravity.RIGHT : Gravity.LEFT;
-        hero.addView(clientPill, clientLp);
+        if (ChristmasTheme.isActive()) {
+            clientPill.setMaxWidth(dp(activity, 185));
+            LinearLayout holidayPill = new LinearLayout(activity);
+            holidayPill.setOrientation(LinearLayout.HORIZONTAL);
+            holidayPill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            holidayPill.setGravity(Gravity.CENTER_VERTICAL);
+            holidayPill.setPadding(dp(activity, 9), dp(activity, 4.5f), dp(activity, 10), dp(activity, 4.5f));
+            int tintText = p.light ? Color.rgb(190, 32, 54) : Color.rgb(255, 168, 178);
+            GradientDrawable holBg = new GradientDrawable();
+            holBg.setCornerRadius(dp(activity, 8));
+            holBg.setColor(p.light ? Color.argb(24, 225, 48, 70) : Color.argb(42, 239, 68, 92));
+            holBg.setStroke(Math.max(1, dp(activity, 0.8f)),
+                    p.light ? Color.argb(56, 225, 48, 70) : Color.argb(85, 255, 130, 145));
+            holidayPill.setBackground(holBg);
+
+            ImageView flakeIv = new ImageView(activity);
+            flakeIv.setImageDrawable(ChristmasDecor.createSnowflakeIcon(tintText));
+            LinearLayout.LayoutParams flakeLp = new LinearLayout.LayoutParams(dp(activity, 12), dp(activity, 12));
+
+            TextView holTv = new TextView(activity);
+            holTv.setText(Translator.get(Keys.ChristmasGreeting));
+            holTv.setTextColor(tintText);
+            holTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            holTv.setTypeface(mediumTf);
+            holTv.setSingleLine(true);
+
+            if (rtl) {
+                flakeLp.leftMargin = dp(activity, 5);
+                holidayPill.addView(holTv);
+                holidayPill.addView(flakeIv, flakeLp);
+            } else {
+                flakeLp.rightMargin = dp(activity, 5);
+                holidayPill.addView(flakeIv, flakeLp);
+                holidayPill.addView(holTv);
+            }
+
+            LinearLayout.LayoutParams clientPillLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams holLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (rtl) {
+                holLp.rightMargin = dp(activity, 8);
+                pillsRow.addView(holidayPill, holLp);
+                pillsRow.addView(clientPill, clientPillLp);
+            } else {
+                holLp.leftMargin = dp(activity, 8);
+                pillsRow.addView(clientPill, clientPillLp);
+                pillsRow.addView(holidayPill, holLp);
+            }
+        } else {
+            pillsRow.addView(clientPill, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
+        LinearLayout.LayoutParams pillsRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pillsRowLp.topMargin = dp(activity, 12);
+        hero.addView(pillsRow, pillsRowLp);
 
         hero.setOnClickListener(v -> {
             String pkg = !TextUtils.isEmpty(Utils.pkgName) ? Utils.pkgName : activity.getPackageName();

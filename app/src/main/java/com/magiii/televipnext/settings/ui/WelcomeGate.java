@@ -22,6 +22,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -59,7 +60,7 @@ public final class WelcomeGate {
     private final Typeface mediumTf;
     private final Callbacks callbacks;
 
-    private final LinearLayout root;
+    private final FrameLayout root;
     private final LinearLayout bottomDock;
     private final LinearLayout optInCard;
     private final TextView joinDescTv;
@@ -107,18 +108,22 @@ public final class WelcomeGate {
         this.mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
         Typeface boldTf = Typeface.create("sans-serif-medium", Typeface.BOLD);
 
-        this.root = new LinearLayout(context);
-        this.root.setOrientation(LinearLayout.VERTICAL);
+        final boolean christmas = ChristmasTheme.isActive();
+
+        this.root = new FrameLayout(context);
         this.root.setBackground(UiDesign.createAuroraBackground(p));
         this.root.setClickable(true);
         this.root.setFocusable(true);
+
+        LinearLayout column = new LinearLayout(context);
+        column.setOrientation(LinearLayout.VERTICAL);
 
         // 1. Top bar: Back / Exit button
         LinearLayout topBar = new LinearLayout(context);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         topBar.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(14), statusBarHeight + dp(10), dp(14), dp(4));
+        topBar.setPadding(dp(14), statusBarHeight + dp(christmas ? 18 : 10), dp(14), dp(4));
 
         ImageView exitBtn = UiDesign.createBackCircleButton(context, p, () -> {
             if (callbacks != null) callbacks.onCloseRequested();
@@ -127,7 +132,7 @@ public final class WelcomeGate {
             exitBtn.setScaleX(-1f);
         }
         topBar.addView(exitBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        this.root.addView(topBar, new LinearLayout.LayoutParams(
+        column.addView(topBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // 2. Scrollable onboarding hero + "Before You Begin" notice card
@@ -171,8 +176,17 @@ public final class WelcomeGate {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         subLp.leftMargin = dp(8);
         subLp.rightMargin = dp(8);
-        subLp.bottomMargin = dp(18);
+        subLp.bottomMargin = dp(christmas ? 10 : 18);
         contentWrap.addView(subtitleTv, subLp);
+
+        if (christmas) {
+            LinearLayout greetPill = buildChristmasGreetingPill(p);
+            LinearLayout.LayoutParams greetLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            greetLp.gravity = Gravity.CENTER_HORIZONTAL;
+            greetLp.bottomMargin = dp(16);
+            contentWrap.addView(greetPill, greetLp);
+        }
 
         // Section label above Notice Card
         TextView noticeHeaderTv = new TextView(context);
@@ -223,13 +237,13 @@ public final class WelcomeGate {
 
         scroll.addView(contentWrap, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        this.root.addView(scroll, new LinearLayout.LayoutParams(
+        column.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // Subtle separator above pinned bottom action dock
         View dockDivider = new View(context);
         dockDivider.setBackgroundColor(p.divider);
-        this.root.addView(dockDivider, new LinearLayout.LayoutParams(
+        column.addView(dockDivider, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.7f))));
 
         // 3. Pinned bottom dock: Pre-checked optional @televipnext card + Accept & Continue + Close
@@ -353,8 +367,25 @@ public final class WelcomeGate {
         closeLp.topMargin = dp(6);
         this.bottomDock.addView(this.closeBtn, closeLp);
 
-        this.root.addView(this.bottomDock, new LinearLayout.LayoutParams(
+        column.addView(this.bottomDock, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        this.root.addView(column, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        if (christmas) {
+            ChristmasDecor.SnowfallOverlayView snowfall =
+                    new ChristmasDecor.SnowfallOverlayView(context, p.light);
+            this.root.addView(snowfall, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+            ChristmasDecor.FairyLightsView lights =
+                    new ChristmasDecor.FairyLightsView(context, p.light);
+            FrameLayout.LayoutParams lightsLp = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, dp(26), Gravity.TOP);
+            lightsLp.topMargin = Math.max(0, statusBarHeight - dp(2));
+            this.root.addView(lights, lightsLp);
+        }
 
         syncUiState(false);
         startSilentMembershipCheck();
@@ -379,6 +410,44 @@ public final class WelcomeGate {
         root.animate().cancel();
         joinCheckbox.cancelAnimation();
         cancelActiveHandle();
+    }
+
+    private LinearLayout buildChristmasGreetingPill(UiDesign.Palette p) {
+        LinearLayout pill = new LinearLayout(context);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(11), dp(4.5f), dp(12), dp(4.5f));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(999));
+        int tintText = p.light ? Color.rgb(190, 32, 54) : Color.rgb(255, 168, 178);
+        bg.setColor(p.light ? Color.argb(24, 225, 48, 70) : Color.argb(42, 239, 68, 92));
+        bg.setStroke(Math.max(1, dp(0.8f)),
+                p.light ? Color.argb(56, 225, 48, 70) : Color.argb(85, 255, 130, 145));
+        pill.setBackground(bg);
+
+        ImageView flakeIv = new ImageView(context);
+        flakeIv.setImageDrawable(ChristmasDecor.createSnowflakeIcon(tintText));
+        LinearLayout.LayoutParams flakeLp = new LinearLayout.LayoutParams(dp(13), dp(13));
+
+        TextView tv = new TextView(context);
+        tv.setText(Translator.get(Keys.ChristmasGreeting));
+        tv.setTextColor(tintText);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        tv.setTypeface(mediumTf);
+        tv.setSingleLine(true);
+
+        if (rtl) {
+            flakeLp.leftMargin = dp(6);
+            pill.addView(tv);
+            pill.addView(flakeIv, flakeLp);
+        } else {
+            flakeLp.rightMargin = dp(6);
+            pill.addView(flakeIv, flakeLp);
+            pill.addView(tv);
+        }
+        return pill;
     }
 
     private LinearLayout buildNoticeRow(Drawable badgeDrawable, String title, String description) {

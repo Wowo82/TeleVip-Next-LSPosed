@@ -10,6 +10,9 @@ import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 
+import com.magiii.televipnext.settings.ui.ChristmasDecor;
+import com.magiii.televipnext.settings.ui.ChristmasTheme;
+
 public class GhostDrawable extends Drawable {
 
     private final Paint paint;
@@ -67,12 +70,26 @@ public class GhostDrawable extends Drawable {
             canvas.scale(scaleX, scaleY);
         }
 
-        // رسم الجسم
-        canvas.drawPath(bodyPath, paint);
+        if (ChristmasTheme.isActive()) {
+            // Center combined ghost + tilted crimson Santa hat silhouette inside 24x24 icon
+            canvas.save();
+            canvas.translate(12f, 21.6f);
+            canvas.scale(0.78f, 0.78f);
+            canvas.translate(-12f, -21.6f);
+            canvas.drawPath(bodyPath, paint);
+            canvas.drawPath(eyeLeft, eyePaint);
+            canvas.drawPath(eyeRight, eyePaint);
+            canvas.restore();
 
-        // رسم العيون
-        canvas.drawPath(eyeLeft, eyePaint);
-        canvas.drawPath(eyeRight, eyePaint);
+            ChristmasDecor.drawSantaHat(canvas, 11.6f, 7.45f, 0.94f);
+        } else {
+            // رسم الجسم
+            canvas.drawPath(bodyPath, paint);
+
+            // رسم العيون
+            canvas.drawPath(eyeLeft, eyePaint);
+            canvas.drawPath(eyeRight, eyePaint);
+        }
 
         canvas.restore();
     }

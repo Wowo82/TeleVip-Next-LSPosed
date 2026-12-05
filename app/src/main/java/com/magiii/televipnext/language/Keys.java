@@ -383,6 +383,12 @@ public class Keys {
     public static final String UiStyleClean = "UiStyleClean";
     public static final String UiStyleLiquidGlass = "UiStyleLiquidGlass";
     public static final String UiStyleNeonAurora = "UiStyleNeonAurora";
+    public static final String ChristmasMode = "ChristmasMode";
+    public static final String ChristmasModeDesc = "ChristmasModeDesc";
+    public static final String ChristmasModeAuto = "ChristmasModeAuto";
+    public static final String ChristmasModeOn = "ChristmasModeOn";
+    public static final String ChristmasModeOff = "ChristmasModeOff";
+    public static final String ChristmasGreeting = "ChristmasGreeting";
     public static final String PullToSearch = "PullToSearch";
     public static final String ReleaseToSearch = "ReleaseToSearch";
     public static final String SearchSettingsHint = "SearchSettingsHint";

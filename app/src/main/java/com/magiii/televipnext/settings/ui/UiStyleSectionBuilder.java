@@ -165,9 +165,104 @@ final class UiStyleSectionBuilder {
         }
 
         card.addView(body);
+
+        // Seasonal Christmas Atmosphere selector row right inside the Interface Style card
+        card.addView(createDivider(context, p, isRtl, dp(context, 16)));
+        card.addView(buildChristmasModeSection(context, p, isRtl, mediumTf, onStyleSelected));
+
         sectionWrap.addView(card, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return sectionWrap;
+    }
+
+    private static LinearLayout buildChristmasModeSection(
+            Context context,
+            UiDesign.Palette p,
+            boolean isRtl,
+            Typeface mediumTf,
+            Runnable onStyleSelected) {
+        LinearLayout wrapper = new LinearLayout(context);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+
+        int initialMode = ChristmasTheme.getMode();
+        String[] modeLabels = new String[]{
+                Translator.get(Keys.ChristmasModeAuto),
+                Translator.get(Keys.ChristmasModeOn),
+                Translator.get(Keys.ChristmasModeOff)
+        };
+
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        ImageView hollyIv = new ImageView(context);
+        hollyIv.setImageDrawable(ChristmasDecor.createHollyDrawable());
+        LinearLayout.LayoutParams hollyLp = new LinearLayout.LayoutParams(dp(context, 22), dp(context, 22));
+
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+
+        TextView titleTv = new TextView(context);
+        titleTv.setText(Translator.get(Keys.ChristmasMode));
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        titleTv.setTypeface(mediumTf);
+        titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(titleTv);
+
+        TextView subTv = new TextView(context);
+        subTv.setText(Translator.get(Keys.ChristmasModeDesc));
+        subTv.setTextColor(p.textSecondary);
+        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        subTv.setLineSpacing(dp(context, 1.5f), 1.0f);
+        subTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(context, 2);
+        textCol.addView(subTv, subLp);
+
+        UiDesign.ValuePillBadge pill = UiDesign.createExpandableValuePill(
+                context, p, modeLabels[initialMode], isRtl);
+        UiDesign.ExpandableOptionTray tray = new UiDesign.ExpandableOptionTray(
+                context, modeLabels, initialMode, p, isRtl, pill.chevron);
+        tray.setOnOptionSelectListener((idx, commitAndCollapse) -> {
+            ChristmasTheme.setMode(idx);
+            pill.label.setText(modeLabels[idx]);
+            commitAndCollapse.run();
+            if (onStyleSelected != null) {
+                wrapper.postDelayed(onStyleSelected, 150L);
+            }
+        });
+
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+
+        if (isRtl) {
+            pillLp.rightMargin = dp(context, 10);
+            hollyLp.leftMargin = dp(context, 10);
+            row.addView(pill.root, pillLp);
+            row.addView(textCol, textLp);
+            row.addView(hollyIv, hollyLp);
+        } else {
+            hollyLp.rightMargin = dp(context, 10);
+            pillLp.leftMargin = dp(context, 10);
+            row.addView(hollyIv, hollyLp);
+            row.addView(textCol, textLp);
+            row.addView(pill.root, pillLp);
+        }
+
+        row.setOnClickListener(v -> tray.toggle());
+        wrapper.addView(row);
+        wrapper.addView(tray);
+        return wrapper;
     }
 
     private static GradientDrawable createTileBackground(
@@ -219,7 +314,7 @@ final class UiStyleSectionBuilder {
         StylePreviewThumbView(Context context, boolean light, UiStyle style) {
             super(context);
             this.previewPalette = UiDesign.Palette.of(light, style);
-            this.canvasBg = UiDesign.createAuroraBackground(previewPalette);
+            this.canvasBg = UiDesign.createAuroraBackground(previewPalette, false);
             this.miniCardBg = UiDesign.createCardDrawable(previewPalette, dp(context, 6));
             this.miniPillBg = UiDesign.createPillDrawable(previewPalette, dp(context, 5));
             this.cornerPx = dp(context, 10);

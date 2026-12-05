@@ -1,10 +1,12 @@
 package com.magiii.televipnext.settings.hook;
 
 
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
@@ -15,7 +17,10 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.controller.SettingsController;
+import com.magiii.televipnext.settings.ui.ChristmasDecor;
+import com.magiii.televipnext.settings.ui.ChristmasTheme;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.ActionBar.Theme;
 import com.magiii.televipnext.virtuals.Adapters.DrawerLayoutAdapter;
 import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.messenger.LocaleController;
@@ -39,6 +44,7 @@ public class SettingsHook {
     static final int MAX_BUILTIN_VIEW_TYPE = 1000;
     private static final int TELEVIP_ITEM_ID = 8353847;
     private static final String EXTRA_TELEVIP_ICON = "isTeleVipIcon";
+    private static final String TAG_CHRISTMAS_TRAIL = "televip_xmas_trail";
 
     private Constructor<?> itemConstructor;
 
@@ -61,12 +67,14 @@ public class SettingsHook {
 
                     @Override
                     protected void afterMethod(MethodHookParam param) {
-                        if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_TELEVIP_ICON))) {
+                        boolean isTeleVip = Boolean.TRUE.equals(param.getObjectExtra(EXTRA_TELEVIP_ICON));
+                        if (isTeleVip) {
                             ImageView iconView = findSettingCellIconView(param.thisObject);
                             if (iconView != null) {
                                 iconView.setImageDrawable(ghostDrawable);
                             }
                         }
+                        syncFestiveEntryDecor(param.thisObject, isTeleVip);
                     }
                 });
             } else {
@@ -77,12 +85,14 @@ public class SettingsHook {
                         protected void afterMethod(MethodHookParam param) {
                             if (param.args.length >= 2 && param.args[0] instanceof View && param.args[1] != null) {
                                 UItem uItem = new UItem(param.args[1]);
-                                if (uItem.getID() == 8353847) {
+                                boolean isTeleVip = uItem.getID() == 8353847;
+                                if (isTeleVip) {
                                     ImageView iconView = findSettingCellIconView(param.args[0]);
                                     if (iconView != null) {
                                         iconView.setImageDrawable(ghostDrawable);
                                     }
                                 }
+                                syncFestiveEntryDecor(param.args[0], isTeleVip);
                             }
                         }
                     });
@@ -112,8 +122,9 @@ public class SettingsHook {
                                 }
                             }
                             if (arrayList != null) {
-                                int color1 = 0xFFF46F6F;
-                                int color2 = 0xFFDF5555;
+                                boolean christmas = ChristmasTheme.isActive();
+                                int color1 = christmas ? 0xFF22A06B : 0xFFF46F6F;
+                                int color2 = christmas ? 0xFF13734E : 0xFFDF5555;
 
                                 Object uItem = null;
                                 try {
@@ -497,6 +508,64 @@ public class SettingsHook {
             if (idField != null) {
                 idField.setAccessible(true);
                 idField.setInt(shadow, 8353848);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void syncFestiveEntryDecor(Object cellObj, boolean isTeleVipRow) {
+        if (!(cellObj instanceof ViewGroup)) return;
+        try {
+            ViewGroup cell = (ViewGroup) cellObj;
+            View existing = cell.findViewWithTag(TAG_CHRISTMAS_TRAIL);
+            boolean show = isTeleVipRow && ChristmasTheme.isActive();
+            if (!show) {
+                if (existing != null) {
+                    existing.setVisibility(View.GONE);
+                }
+                return;
+            }
+            if (existing != null) {
+                if (existing instanceof ChristmasDecor.SettingsTrailDecorView) {
+                    ((ChristmasDecor.SettingsTrailDecorView) existing).setLightTheme(Theme.isLight());
+                }
+                existing.setVisibility(View.VISIBLE);
+                existing.bringToFront();
+                existing.invalidate();
+                return;
+            }
+            float d = cell.getResources().getDisplayMetrics().density;
+            int w = Math.round(96f * d);
+            int h = Math.round(32f * d);
+            int endMargin = Math.round(16f * d);
+            boolean rtl = LocaleController.isRTL();
+
+            ChristmasDecor.SettingsTrailDecorView trail =
+                    new ChristmasDecor.SettingsTrailDecorView(cell.getContext(), Theme.isLight());
+            trail.setTag(TAG_CHRISTMAS_TRAIL);
+
+            if (cell instanceof LinearLayout) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, h);
+                lp.gravity = Gravity.CENTER_VERTICAL;
+                lp.setMarginStart(Math.round(8f * d));
+                lp.setMarginEnd(endMargin);
+                if (rtl && cell.getLayoutDirection() != View.LAYOUT_DIRECTION_RTL) {
+                    lp.leftMargin = endMargin;
+                    lp.rightMargin = Math.round(8f * d);
+                    cell.addView(trail, 0, lp);
+                } else {
+                    cell.addView(trail, lp);
+                }
+            } else if (cell instanceof FrameLayout) {
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        w, h, (rtl ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL);
+                if (rtl) lp.leftMargin = endMargin;
+                else lp.rightMargin = endMargin;
+                cell.addView(trail, lp);
+            } else {
+                ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(w, h);
+                if (rtl) lp.leftMargin = endMargin;
+                else lp.rightMargin = endMargin;
+                cell.addView(trail, lp);
             }
         } catch (Throwable ignored) {}
     }

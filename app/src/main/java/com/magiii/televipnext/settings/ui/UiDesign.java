@@ -479,10 +479,15 @@ public final class UiDesign {
     }
 
     public static Drawable createAuroraBackground(Palette p) {
+        return createAuroraBackground(p, true);
+    }
+
+    public static Drawable createAuroraBackground(Palette p, boolean allowFestive) {
+        boolean festive = allowFestive && ChristmasTheme.isActive();
         if (!p.usesFloatingChrome) {
-            return new ColorDrawable(p.baseBg);
+            return festive ? ChristmasDecor.createCleanFestiveBackdrop(p) : new ColorDrawable(p.baseBg);
         }
-        return new AuroraDrawable(p);
+        return new AuroraDrawable(p, festive);
     }
 
     public static Drawable createTopScrimDrawable(Palette p) {
@@ -1060,6 +1065,7 @@ public final class UiDesign {
      */
     private static final class AuroraDrawable extends Drawable {
         private final Palette p;
+        private final boolean festive;
         private final Paint basePaint = new Paint();
         private final Paint glow1 = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glow2 = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1067,8 +1073,9 @@ public final class UiDesign {
         private int cachedW = -1;
         private int cachedH = -1;
 
-        AuroraDrawable(Palette p) {
+        AuroraDrawable(Palette p, boolean festive) {
             this.p = p;
+            this.festive = festive;
             basePaint.setColor(p.baseBg);
         }
 
@@ -1081,22 +1088,37 @@ public final class UiDesign {
             cachedW = w;
             cachedH = h;
 
+            int c1 = p.glowTopLeft;
+            int c2 = p.glowMidRight;
+            int c3 = p.glowBottomLeft;
+            if (festive) {
+                if (p.light) {
+                    c1 = Color.argb(170, 186, 232, 255); // Frost sky
+                    c2 = Color.argb(135, 255, 212, 218); // Soft holiday rose-champagne
+                    c3 = Color.argb(150, 194, 244, 224); // Pale winter pine-mint
+                } else {
+                    c1 = Color.argb(175, 16, 78, 62);    // Nordic evergreen pine
+                    c2 = Color.argb(135, 118, 28, 46);   // Candlelit holiday crimson
+                    c3 = Color.argb(155, 18, 62, 92);    // Frosty winter twilight
+                }
+            }
+
             float r1 = Math.max(w, h) * 0.65f;
             glow1.setShader(new RadialGradient(
                     w * 0.14f, h * 0.12f, r1,
-                    new int[]{p.glowTopLeft, Color.TRANSPARENT},
+                    new int[]{c1, Color.TRANSPARENT},
                     new float[]{0f, 1f}, Shader.TileMode.CLAMP));
 
             float r2 = Math.max(w, h) * 0.62f;
             glow2.setShader(new RadialGradient(
                     w * 0.92f, h * 0.42f, r2,
-                    new int[]{p.glowMidRight, Color.TRANSPARENT},
+                    new int[]{c2, Color.TRANSPARENT},
                     new float[]{0f, 1f}, Shader.TileMode.CLAMP));
 
             float r3 = Math.max(w, h) * 0.68f;
             glow3.setShader(new RadialGradient(
                     w * 0.18f, h * 0.88f, r3,
-                    new int[]{p.glowBottomLeft, Color.TRANSPARENT},
+                    new int[]{c3, Color.TRANSPARENT},
                     new float[]{0f, 1f}, Shader.TileMode.CLAMP));
         }
 
@@ -1930,9 +1952,22 @@ public final class UiDesign {
 
         public static Drawable brandEmblemDrawable(UiStyle style, int cornerRadiusPx) {
             UiStyle s = style != null ? style : UiStyle.CLEAN;
+            final boolean christmas = ChristmasTheme.isActive();
             final GradientDrawable bg;
             final int eyeColor;
-            if (s == UiStyle.LIQUID_GLASS) {
+            if (christmas) {
+                if (s == UiStyle.NEON_AURORA) {
+                    bg = new GradientDrawable(
+                            GradientDrawable.Orientation.TL_BR,
+                            new int[]{Color.rgb(91, 33, 182), Color.rgb(15, 118, 110)});
+                    eyeColor = Color.rgb(42, 82, 138);
+                } else {
+                    bg = new GradientDrawable(
+                            GradientDrawable.Orientation.TL_BR,
+                            new int[]{Color.rgb(28, 156, 102), Color.rgb(13, 104, 86)});
+                    eyeColor = Color.rgb(18, 126, 92);
+                }
+            } else if (s == UiStyle.LIQUID_GLASS) {
                 bg = new GradientDrawable(
                         GradientDrawable.Orientation.TL_BR,
                         new int[]{Color.rgb(56, 189, 248), Color.rgb(0, 122, 255)});
@@ -1965,18 +2000,40 @@ public final class UiDesign {
                     ghost.cubicTo(11.2f, 18.2f, 10.2f, 18.2f, 9.2f, 19.6f);
                     ghost.cubicTo(8.2f, 18.2f, 6.9f, 18.2f, 5.6f, 19.6f);
                     ghost.close();
-                    c.drawPath(ghost, fill);
 
                     Paint eyeCut = new Paint(Paint.ANTI_ALIAS_FLAG);
                     eyeCut.setColor(eyeColor);
                     eyeCut.setStyle(Paint.Style.FILL);
-                    c.drawCircle(9.8f, 10.8f, 1.35f, eyeCut);
-                    c.drawCircle(14.2f, 10.8f, 1.35f, eyeCut);
+
+                    if (christmas) {
+                        // Tiny golden holiday star flecks in upper corners
+                        Paint starP = new Paint(Paint.ANTI_ALIAS_FLAG);
+                        starP.setStyle(Paint.Style.FILL);
+                        starP.setColor(Color.argb(215, 255, 224, 120));
+                        c.drawCircle(4.0f, 5.2f, 0.95f, starP);
+                        starP.setColor(Color.argb(180, 220, 248, 255));
+                        c.drawCircle(20.2f, 14.4f, 0.8f, starP);
+
+                        c.save();
+                        c.translate(12f, 20.8f);
+                        c.scale(0.84f, 0.84f);
+                        c.translate(-12f, -20.8f);
+                        c.drawPath(ghost, fill);
+                        c.drawCircle(9.8f, 10.8f, 1.35f, eyeCut);
+                        c.drawCircle(14.2f, 10.8f, 1.35f, eyeCut);
+                        c.restore();
+
+                        ChristmasDecor.drawSantaHat(c, 12.0f, 7.6f, 0.92f);
+                    } else {
+                        c.drawPath(ghost, fill);
+                        c.drawCircle(9.8f, 10.8f, 1.35f, eyeCut);
+                        c.drawCircle(14.2f, 10.8f, 1.35f, eyeCut);
+                    }
                 }
             };
 
             LayerDrawable layer = new LayerDrawable(new Drawable[]{bg, fg});
-            int inset = Math.max(2, Math.round(cornerRadiusPx * 0.42f));
+            int inset = Math.max(2, Math.round(cornerRadiusPx * (christmas ? 0.30f : 0.42f)));
             layer.setLayerInset(1, inset, inset, inset, inset);
             return layer;
         }
