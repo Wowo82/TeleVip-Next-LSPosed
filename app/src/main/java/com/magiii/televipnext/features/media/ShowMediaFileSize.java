@@ -11,6 +11,7 @@ import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.View;
+import android.view.ViewGroup;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
@@ -26,6 +27,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.WeakHashMap;
 
 /**
@@ -45,11 +47,9 @@ public class ShowMediaFileSize {
 
     private static final float MIN_MEDIA_SIDE_DP = 48f;
     private static final float COMPACT_WIDTH_DP = 96f;
-    private static final float PILL_MARGIN_DP = 4f;
-    private static final float TIME_PILL_GAP_DP = 4f;
-    private static final float TIME_PILL_PADDING_DP = 14f;
-    private static final float VIDEO_DURATION_OFFSET_DP = 23f;
-    private static final float VIDEO_MIN_STACK_HEIGHT_DP = 56f;
+    private static final float PILL_MARGIN_DP = MediaFileSizeConfig.PILL_MARGIN_DP;
+    private static final float ALBUM_ROW_TOLERANCE_DP = 4f;
+    private static final float REACTIONS_BELOW_MIN_GAP_DP = 24f;
 
     private static final CachedMediaInfo NONE = new CachedMediaInfo(null, 0, false);
     private static final WeakHashMap<Object, CachedMediaInfo> SIZE_CACHE = new WeakHashMap<>();
@@ -68,12 +68,15 @@ public class ShowMediaFileSize {
     private static volatile boolean cellReflectionInitialized;
     private static volatile boolean msgReflectionInitialized;
     private static volatile boolean ownerReflectionInitialized;
+    private static volatile boolean groupReflectionInitialized;
 
     private static Method getMessageObjectMethod;
     private static Field currentMessageObjectField;
     private static Field photoImageField;
     private static Field drawPhotoImageField;
     private static Field timeWidthField;
+    private static Field currentTimeStringField;
+    private static Field currentMessagesGroupField;
     private static Field mediaBackgroundField;
     private static Field drawTimeField;
     private static Field forceNotDrawTimeField;
@@ -81,6 +84,13 @@ public class ShowMediaFileSize {
     private static Field positionLastField;
     private static Field durationLayoutField;
     private static Field timeWidthAudioField;
+    private static Field infoLayoutField;
+    private static Field videoInfoLayoutField;
+    private static Field autoPlayingMediaField;
+    private static Field loadingProgressLayoutField;
+    private static Method shouldDrawTimeOnMediaMethod;
+    private static Method getBgBottomMethod;
+    private static Field groupMessagesField;
 
     private static final class DurationPatch {
         final String baseText;
@@ -107,9 +117,16 @@ public class ShowMediaFileSize {
     private static Method msgGetSizeMethod;
     private static Method msgIsVoiceMethod;
     private static Method msgIsMusicMethod;
+    private static Method msgIsOutOwnerMethod;
 
     private static Field ownerMediaField;
     private static Field ownerAttachPathField;
+    private static Field ownerIdField;
+    private static Field ownerOutField;
+    private static Field ownerPostField;
+    private static Field ownerMessageField;
+    private static Field ownerInvertMediaField;
+    private static Field ownerReactionsField;
 
     private static final class CachedMediaInfo {
         final String label;
@@ -197,12 +214,20 @@ public class ShowMediaFileSize {
             photoImageField = findFieldWithFallback(cellCls, "ChatMessageCell", "photoImage", "photoImage");
             drawPhotoImageField = findFieldWithFallback(cellCls, "ChatMessageCell", "drawPhotoImage", "drawPhotoImage");
             timeWidthField = findFieldWithFallback(cellCls, "ChatMessageCell", "timeWidth", "timeWidth");
+            currentTimeStringField = findFieldWithFallback(cellCls, "ChatMessageCell", "currentTimeString", "currentTimeString");
+            currentMessagesGroupField = findFieldWithFallback(cellCls, "ChatMessageCell", "currentMessagesGroup", "currentMessagesGroup");
             mediaBackgroundField = findFieldWithFallback(cellCls, "ChatMessageCell", "mediaBackground", "mediaBackground");
             drawTimeField = findFieldWithFallback(cellCls, "ChatMessageCell", "drawTime", "drawTime");
             forceNotDrawTimeField = findFieldWithFallback(cellCls, "ChatMessageCell", "forceNotDrawTime", "forceNotDrawTime");
             currentPositionField = findFieldWithFallback(cellCls, "ChatMessageCell", "currentPosition", "currentPosition");
             durationLayoutField = findFieldWithFallback(cellCls, "ChatMessageCell", "durationLayout", "durationLayout");
             timeWidthAudioField = findFieldWithFallback(cellCls, "ChatMessageCell", "timeWidthAudio", "timeWidthAudio");
+            infoLayoutField = ReflectHelper.findFieldIfExists(cellCls, "infoLayout");
+            videoInfoLayoutField = ReflectHelper.findFieldIfExists(cellCls, "videoInfoLayout");
+            autoPlayingMediaField = ReflectHelper.findFieldIfExists(cellCls, "autoPlayingMedia");
+            loadingProgressLayoutField = ReflectHelper.findFieldIfExists(cellCls, "loadingProgressLayout");
+            shouldDrawTimeOnMediaMethod = findZeroArgMethod(cellCls, "shouldDrawTimeOnMedia", boolean.class);
+            getBgBottomMethod = findZeroArgMethod(cellCls, "getBackgroundDrawableBottom", int.class);
 
             Class<?> irCls = null;
             try {
@@ -242,6 +267,7 @@ public class ShowMediaFileSize {
             msgGetSizeMethod = findMethodWithFallback(msgCls, "MessageObject", "getSize", "getSize");
             msgIsVoiceMethod = findMethodWithFallback(msgCls, "MessageObject", "isVoice", "isVoice");
             msgIsMusicMethod = findMethodWithFallback(msgCls, "MessageObject", "isMusic", "isMusic");
+            msgIsOutOwnerMethod = findZeroArgMethod(msgCls, "isOutOwner", boolean.class);
             msgReflectionInitialized = true;
         }
     }
@@ -256,8 +282,66 @@ public class ShowMediaFileSize {
             if (ownerMediaField == null) {
                 ownerMediaField = findInstanceFieldByTypeSimpleNameContains(ownerCls, "MessageMedia");
             }
+            ownerIdField = ReflectHelper.findFieldIfExists(ownerCls, "id");
+            ownerOutField = ReflectHelper.findFieldIfExists(ownerCls, "out");
+            ownerPostField = ReflectHelper.findFieldIfExists(ownerCls, "post");
+            ownerMessageField = ReflectHelper.findFieldIfExists(ownerCls, "message");
+            ownerInvertMediaField = ReflectHelper.findFieldIfExists(ownerCls, "invert_media");
+            ownerReactionsField = ReflectHelper.findFieldIfExists(ownerCls, "reactions");
             ownerReflectionInitialized = true;
         }
+    }
+
+    private static void ensureGroupReflection(Object group, Class<?> msgObjCls) {
+        if (groupReflectionInitialized || group == null || msgObjCls == null) return;
+        synchronized (ShowMediaFileSize.class) {
+            if (groupReflectionInitialized) return;
+            Class<?> groupCls = group.getClass();
+            Field direct = ReflectHelper.findFieldIfExists(groupCls, "messages");
+            if (direct != null && List.class.isAssignableFrom(direct.getType())) {
+                direct.setAccessible(true);
+                groupMessagesField = direct;
+                groupReflectionInitialized = true;
+                return;
+            }
+            Field bestField = null;
+            int bestSize = -1;
+            boolean sawAnyListField = false;
+            for (Class<?> c = groupCls; c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || !List.class.isAssignableFrom(f.getType())) {
+                        continue;
+                    }
+                    sawAnyListField = true;
+                    try {
+                        f.setAccessible(true);
+                        Object val = f.get(group);
+                        if (val instanceof List<?>) {
+                            List<?> list = (List<?>) val;
+                            if (!list.isEmpty() && msgObjCls.isInstance(list.get(0)) && list.size() > bestSize) {
+                                bestSize = list.size();
+                                bestField = f;
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            if (bestField != null || !sawAnyListField) {
+                groupMessagesField = bestField;
+                groupReflectionInitialized = true;
+            }
+        }
+    }
+
+    private static Method findZeroArgMethod(Class<?> cls, String name, Class<?> retType) {
+        if (cls == null || name == null) return null;
+        Method m = ReflectHelper.findMethodInHierarchy(cls, name);
+        if (m != null && m.getReturnType() == retType) {
+            m.setAccessible(true);
+            return m;
+        }
+        return null;
     }
 
     private static Field findInstanceFieldByTypeSimpleNameContains(Class<?> startCls, String token) {
@@ -332,17 +416,32 @@ public class ShowMediaFileSize {
             return;
         }
 
-        boolean compact = imageW < COMPACT_WIDTH_DP * density;
-        float textSize = (compact ? 9.5f : 10.5f) * density;
-        float padH = (compact ? 4.5f : 5.5f) * density;
-        float pillH = (compact ? 15f : 17f) * density;
+        Object group = readMessagesGroup(cell);
+        boolean inAlbum = (group != null && info.kind != KIND_DOCUMENT);
+
+        float textSize;
+        float padH;
+        float pillH;
+        if (inAlbum) {
+            // Keep one uniform, balanced pill spec across all tiles of an album so narrow
+            // and wide columns never show mismatched badge sizes side-by-side.
+            textSize = 9.5f * density;
+            padH = 5f * density;
+            pillH = 16f * density;
+        } else {
+            boolean compact = imageW < COMPACT_WIDTH_DP * density;
+            textSize = (compact ? 9.5f : 10.5f) * density;
+            padH = (compact ? 4.5f : 5.5f) * density;
+            pillH = (compact ? 15f : 17f) * density;
+        }
         float margin = PILL_MARGIN_DP * density;
+        float rightClearance = (inAlbum && info.kind == KIND_VIDEO) ? (16f * density) : margin;
 
         TEXT_PAINT.setTextSize(textSize);
         float textW = TEXT_PAINT.measureText(info.label);
         float pillW = textW + padH * 2f;
 
-        if (pillW + margin * 2f > imageW) {
+        if (margin + pillW + rightClearance > imageW) {
             textSize = 8.5f * density;
             padH = 3.5f * density;
             pillH = 14f * density;
@@ -354,7 +453,10 @@ public class ShowMediaFileSize {
             }
         }
 
-        float top = resolveBadgeTop(cell, info, imageY, imageW, imageH, pillW, pillH, margin, density);
+        float top = resolveBadgeTop(
+                cell, msgObj, view, group, inAlbum, info,
+                imageX, imageY, imageW, imageH,
+                pillW, pillH, margin, density);
         if (Float.isNaN(top)) return;
 
         float left = imageX + margin;
@@ -386,25 +488,212 @@ public class ShowMediaFileSize {
     }
 
     private static float resolveBadgeTop(
-            Object cell, CachedMediaInfo info,
-            float imageY, float imageW, float imageH,
+            Object cell, Object msgObj, View view, Object group, boolean inAlbum, CachedMediaInfo info,
+            float imageX, float imageY, float imageW, float imageH,
             float pillW, float pillH, float margin, float density) {
-        float top = imageY + imageH - margin - pillH;
-        if (info.kind == KIND_DOCUMENT || (!isTimeDrawnOnPhoto(cell) && info.kind != KIND_STICKER)) {
-            return top;
+        if (info.kind == KIND_DOCUMENT) {
+            return imageY + imageH - margin - pillH;
         }
+        boolean hasTopLeftOverlay = hasTopLeftVideoOverlay(cell, info, inAlbum);
+        if (inAlbum && !hasTopLeftOverlay) {
+            return MediaFileSizeConfig.resolveBadgeTopPx(
+                    info.kind, imageY, imageH, pillH, margin, density,
+                    true, false, false);
+        }
+        boolean collides = inAlbum
+                ? collidesWithAlbumTimePill(
+                        cell, msgObj, view, group,
+                        imageX, imageY, imageW, imageH,
+                        pillW, pillH, margin, density)
+                : collidesWithSingleMediaTimePill(
+                        cell, msgObj, info,
+                        imageX, imageY, imageW, imageH,
+                        pillW, pillH, margin, density);
+        return MediaFileSizeConfig.resolveBadgeTopPx(
+                info.kind, imageY, imageH, pillH, margin, density,
+                inAlbum, hasTopLeftOverlay, collides);
+    }
+
+    private static boolean hasTopLeftVideoOverlay(Object cell, CachedMediaInfo info, boolean inAlbum) {
+        if (info.kind != KIND_VIDEO) {
+            return false;
+        }
+        try {
+            if (inAlbum) {
+                if (videoInfoLayoutField != null && videoInfoLayoutField.get(cell) != null) {
+                    return true;
+                }
+                if (loadingProgressLayoutField != null && loadingProgressLayoutField.get(cell) != null) {
+                    return true;
+                }
+                if (autoPlayingMediaField != null && autoPlayingMediaField.getBoolean(cell)) {
+                    return infoLayoutField == null || infoLayoutField.get(cell) != null;
+                }
+                return false;
+            }
+            if (infoLayoutField != null && videoInfoLayoutField != null) {
+                return infoLayoutField.get(cell) != null || videoInfoLayoutField.get(cell) != null;
+            }
+        } catch (Throwable ignored) {
+        }
+        return !inAlbum;
+    }
+
+    private static boolean collidesWithSingleMediaTimePill(
+            Object cell, Object msgObj, CachedMediaInfo info,
+            float imageX, float imageY, float imageW, float imageH,
+            float pillW, float pillH, float margin, float density) {
         int timeW = readTimeWidth(cell);
-        float neededWidth = margin + pillW + TIME_PILL_GAP_DP * density
-                + timeW + TIME_PILL_PADDING_DP * density + margin;
-        if (timeW <= 0 || neededWidth <= imageW) {
-            return top;
+        if (timeW <= 0 || !hasNonEmptyTimeString(cell)) {
+            return false;
         }
-        if (info.kind == KIND_VIDEO) {
-            return imageH >= VIDEO_MIN_STACK_HEIGHT_DP * density
-                    ? imageY + VIDEO_DURATION_OFFSET_DP * density
-                    : Float.NaN;
+        if (info.kind == KIND_STICKER) {
+            if (drawTimeField != null) {
+                try {
+                    if (!drawTimeField.getBoolean(cell)) return false;
+                } catch (Throwable ignored) {
+                }
+            }
+        } else if (!isSingleMediaTimeDrawnOnPhoto(cell, msgObj, imageY, imageH, density)) {
+            return false;
         }
-        return imageY + margin;
+        boolean isOutOwner = readIsOutOwner(msgObj);
+        float badgeLeft = imageX + margin;
+        float badgeBottom = imageY + imageH - margin;
+        return MediaFileSizeConfig.collidesWithTimePill(
+                badgeLeft, badgeBottom - pillH, badgeLeft + pillW, badgeBottom,
+                imageX + imageW, imageY + imageH,
+                timeW, isOutOwner, margin, density);
+    }
+
+    private static boolean collidesWithAlbumTimePill(
+            Object cell, Object msgObj, View view, Object group,
+            float imageX, float imageY, float imageW, float imageH,
+            float pillW, float pillH, float margin, float density) {
+        if (!(view.getParent() instanceof ViewGroup)) {
+            return false;
+        }
+        ViewGroup parent = (ViewGroup) view.getParent();
+        Class<?> cellCls = cell.getClass();
+        float rowTol = ALBUM_ROW_TOLERANCE_DP * density;
+
+        View explicitLastView = null;
+        float explicitLastRight = 0f;
+        float explicitLastBottom = 0f;
+
+        View bestBotRightView = null;
+        float bestBotRightX = -Float.MAX_VALUE;
+        float bestBotRightY = -Float.MAX_VALUE;
+
+        View bestTopLeftView = null;
+        float bestTopLeftX = Float.MAX_VALUE;
+        float bestTopLeftY = Float.MAX_VALUE;
+
+        int visibleGroupCount = 0;
+        int childCount = parent.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            View sib = parent.getChildAt(i);
+            if (sib == null || sib.getVisibility() != View.VISIBLE || sib.getAlpha() <= 0f
+                    || !cellCls.isInstance(sib)) {
+                continue;
+            }
+            if (sib != view && readMessagesGroup(sib) != group) {
+                continue;
+            }
+            float sibImgX;
+            float sibImgY;
+            float sibImgW;
+            float sibImgH;
+            if (sib == view) {
+                sibImgX = imageX;
+                sibImgY = imageY;
+                sibImgW = imageW;
+                sibImgH = imageH;
+            } else {
+                try {
+                    if (drawPhotoImageField != null && !drawPhotoImageField.getBoolean(sib)) {
+                        continue;
+                    }
+                    Object sibPhoto = photoImageField != null ? photoImageField.get(sib) : null;
+                    if (sibPhoto == null) continue;
+                    sibImgX = readFloat(sibPhoto, imgXField, imgGetXMethod);
+                    sibImgY = readFloat(sibPhoto, imgYField, imgGetYMethod);
+                    sibImgW = readFloat(sibPhoto, imgWField, imgGetWMethod);
+                    sibImgH = readFloat(sibPhoto, imgHField, imgGetHMethod);
+                } catch (Throwable ignored) {
+                    continue;
+                }
+                if (sibImgW <= 0f || sibImgH <= 0f) {
+                    continue;
+                }
+            }
+
+            float sibLeft = sib.getLeft() + sib.getTranslationX() + sibImgX;
+            float sibTop = sib.getTop() + sib.getTranslationY() + sibImgY;
+            float sibRight = sibLeft + sibImgW;
+            float sibBottom = sibTop + sibImgH;
+
+            visibleGroupCount++;
+
+            if (isExplicitLastPosition(sib)) {
+                explicitLastView = sib;
+                explicitLastRight = sibRight;
+                explicitLastBottom = sibBottom;
+            }
+
+            if (bestBotRightView == null
+                    || sibBottom > bestBotRightY + rowTol
+                    || (Math.abs(sibBottom - bestBotRightY) <= rowTol && sibRight > bestBotRightX)) {
+                bestBotRightView = sib;
+                bestBotRightX = sibRight;
+                bestBotRightY = sibBottom;
+            }
+
+            if (bestTopLeftView == null
+                    || sibTop < bestTopLeftY - rowTol
+                    || (Math.abs(sibTop - bestTopLeftY) <= rowTol && sibLeft < bestTopLeftX)) {
+                bestTopLeftView = sib;
+                bestTopLeftX = sibLeft;
+                bestTopLeftY = sibTop;
+            }
+        }
+
+        View timeOwner;
+        float ownerRight;
+        float ownerBottom;
+        if (currentPositionField != null && positionLastField != null) {
+            if (explicitLastView == null) {
+                return false;
+            }
+            timeOwner = explicitLastView;
+            ownerRight = explicitLastRight;
+            ownerBottom = explicitLastBottom;
+        } else {
+            if (bestBotRightView == null
+                    || !isTrueAlbumLastTile(group, bestBotRightView, bestTopLeftView, visibleGroupCount)) {
+                return false;
+            }
+            timeOwner = bestBotRightView;
+            ownerRight = bestBotRightX;
+            ownerBottom = bestBotRightY;
+        }
+
+        int ownerTimeW = readTimeWidth(timeOwner);
+        if (ownerTimeW <= 0 || !hasNonEmptyTimeString(timeOwner)) {
+            return false;
+        }
+        Object ownerMsg = (timeOwner == view) ? msgObj : readMessageObject(timeOwner);
+        if (!isAlbumTimeDrawnOnPhoto(timeOwner, ownerMsg, group)) {
+            return false;
+        }
+
+        float myLeft = view.getLeft() + view.getTranslationX() + imageX + margin;
+        float myBottom = view.getTop() + view.getTranslationY() + imageY + imageH - margin;
+        boolean isOutOwner = readIsOutOwner(ownerMsg);
+        return MediaFileSizeConfig.collidesWithTimePill(
+                myLeft, myBottom - pillH, myLeft + pillW, myBottom,
+                ownerRight, ownerBottom,
+                ownerTimeW, isOutOwner, margin, density);
     }
 
     private static Object readMessageObject(Object cell) {
@@ -414,6 +703,16 @@ public class ShowMediaFileSize {
             }
             if (currentMessageObjectField != null) {
                 return currentMessageObjectField.get(cell);
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static Object readMessagesGroup(Object cell) {
+        try {
+            if (currentMessagesGroupField != null) {
+                return currentMessagesGroupField.get(cell);
             }
         } catch (Throwable ignored) {
         }
@@ -447,30 +746,247 @@ public class ShowMediaFileSize {
         return 0f;
     }
 
-    private static boolean isTimeDrawnOnPhoto(Object cell) {
+    private static boolean isSingleMediaTimeDrawnOnPhoto(
+            Object cell, Object msgObj, float imageY, float imageH, float density) {
         try {
-            if (mediaBackgroundField == null || !mediaBackgroundField.getBoolean(cell)) {
+            if (shouldDrawTimeOnMediaMethod != null) {
+                if (!callBoolMethod(shouldDrawTimeOnMediaMethod, cell)) {
+                    return false;
+                }
+                if (drawTimeField != null && forceNotDrawTimeField != null) {
+                    if (!drawTimeField.getBoolean(cell) || forceNotDrawTimeField.getBoolean(cell)) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            if (mediaBackgroundField != null && !mediaBackgroundField.getBoolean(cell)) {
                 return false;
             }
-            if (drawTimeField != null && forceNotDrawTimeField != null) {
-                if (drawTimeField.getBoolean(cell) && !forceNotDrawTimeField.getBoolean(cell)) {
-                    return true;
-                }
+            if (drawTimeField != null && !drawTimeField.getBoolean(cell)) {
+                return false;
             }
-            if (currentPositionField != null) {
-                Object pos = currentPositionField.get(cell);
-                if (pos != null) {
-                    if (positionLastField == null) {
-                        positionLastField = ReflectHelper.findFieldIfExists(pos.getClass(), "last");
-                    }
-                    if (positionLastField != null && positionLastField.getBoolean(pos)) {
-                        return true;
-                    }
+            if (forceNotDrawTimeField != null && forceNotDrawTimeField.getBoolean(cell)) {
+                return false;
+            }
+            if (hasCaptionBelow(msgObj)) {
+                return false;
+            }
+            if (hasNonChannelReactionsBelow(cell, msgObj, imageY, imageH, density)) {
+                return false;
+            }
+            return true;
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean isAlbumTimeDrawnOnPhoto(Object timeOwner, Object ownerMsg, Object group) {
+        try {
+            if (albumHasCaptionBelow(group, ownerMsg)) {
+                return false;
+            }
+            if (shouldDrawTimeOnMediaMethod != null) {
+                return callBoolMethod(shouldDrawTimeOnMediaMethod, timeOwner);
+            }
+            if (mediaBackgroundField != null && !mediaBackgroundField.getBoolean(timeOwner)) {
+                return false;
+            }
+            return true;
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean isExplicitLastPosition(Object cell) {
+        if (currentPositionField == null) return false;
+        try {
+            Object pos = currentPositionField.get(cell);
+            if (pos != null) {
+                if (positionLastField == null) {
+                    positionLastField = ReflectHelper.findFieldIfExists(pos.getClass(), "last");
                 }
+                return positionLastField != null && positionLastField.getBoolean(pos);
             }
         } catch (Throwable ignored) {
         }
         return false;
+    }
+
+    private static boolean isTrueAlbumLastTile(
+            Object group, View bestBotRightView, View bestTopLeftView, int visibleGroupCount) {
+        Object botMsg = readMessageObject(bestBotRightView);
+        if (botMsg == null) return false;
+        List<?> messages = readGroupMessages(group, botMsg.getClass());
+        if (messages == null || messages.size() <= 1) {
+            return true;
+        }
+        int totalCount = messages.size();
+        if (visibleGroupCount >= totalCount) {
+            return true;
+        }
+        int idxBot = indexOfMessage(messages, botMsg);
+        if (idxBot < 0) {
+            return false;
+        }
+        if (bestTopLeftView != null && bestTopLeftView != bestBotRightView) {
+            Object topMsg = readMessageObject(bestTopLeftView);
+            int idxTop = indexOfMessage(messages, topMsg);
+            if (idxTop >= 0 && idxTop != idxBot) {
+                return MediaFileSizeConfig.isTrueAlbumLastIndex(idxTop, idxBot, totalCount);
+            }
+        }
+        if (idxBot != 0 && idxBot != totalCount - 1) {
+            return false;
+        }
+        int botId = readMessageId(botMsg);
+        if (botId == 0) {
+            return idxBot == totalCount - 1;
+        }
+        for (int i = 0; i < totalCount; i++) {
+            Object m = messages.get(i);
+            if (m == null || m == botMsg) continue;
+            int otherId = readMessageId(m);
+            if (otherId != 0 && MediaFileSizeConfig.isNewerMessageId(otherId, botId)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<?> readGroupMessages(Object group, Class<?> msgObjCls) {
+        if (group == null || msgObjCls == null) return null;
+        ensureGroupReflection(group, msgObjCls);
+        if (groupMessagesField == null) return null;
+        try {
+            Object val = groupMessagesField.get(group);
+            if (val instanceof List<?>) {
+                return (List<?>) val;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static int indexOfMessage(List<?> messages, Object target) {
+        if (messages == null || target == null) return -1;
+        int n = messages.size();
+        for (int i = 0; i < n; i++) {
+            if (messages.get(i) == target) return i;
+        }
+        for (int i = 0; i < n; i++) {
+            if (target.equals(messages.get(i))) return i;
+        }
+        return -1;
+    }
+
+    private static boolean albumHasCaptionBelow(Object group, Object fallbackMsgObj) {
+        if (group != null && fallbackMsgObj != null) {
+            List<?> messages = readGroupMessages(group, fallbackMsgObj.getClass());
+            if (messages != null && !messages.isEmpty()) {
+                for (int i = 0; i < messages.size(); i++) {
+                    if (hasCaptionBelow(messages.get(i))) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+        return hasCaptionBelow(fallbackMsgObj);
+    }
+
+    private static boolean hasCaptionBelow(Object msgObj) {
+        Object owner = readMessageOwner(msgObj);
+        if (owner == null) return false;
+        ensureOwnerReflection(owner);
+        try {
+            if (ownerMessageField == null) return false;
+            Object text = ownerMessageField.get(owner);
+            if (!(text instanceof CharSequence) || ((CharSequence) text).length() == 0) {
+                return false;
+            }
+            boolean invertMedia = ownerInvertMediaField != null && ownerInvertMediaField.getBoolean(owner);
+            return !invertMedia;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean hasNonChannelReactionsBelow(
+            Object cell, Object msgObj, float imageY, float imageH, float density) {
+        Object owner = readMessageOwner(msgObj);
+        if (owner == null) return false;
+        ensureOwnerReflection(owner);
+        try {
+            boolean isPost = ownerPostField != null && ownerPostField.getBoolean(owner);
+            if (isPost) return false;
+            if (ownerReactionsField == null || ownerReactionsField.get(owner) == null) {
+                return false;
+            }
+            int bgBottom = readBgBottom(cell);
+            return bgBottom > 0 && (bgBottom - (imageY + imageH)) >= REACTIONS_BELOW_MIN_GAP_DP * density;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean readIsOutOwner(Object msgObj) {
+        if (msgObj == null) return false;
+        ensureMessageObjectReflection(msgObj);
+        if (msgIsOutOwnerMethod != null) {
+            return callBoolMethod(msgIsOutOwnerMethod, msgObj);
+        }
+        Object owner = readMessageOwner(msgObj);
+        if (owner == null) return false;
+        ensureOwnerReflection(owner);
+        try {
+            boolean out = ownerOutField != null && ownerOutField.getBoolean(owner);
+            boolean post = ownerPostField != null && ownerPostField.getBoolean(owner);
+            return out && !post;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static Object readMessageOwner(Object msgObj) {
+        if (msgObj == null) return null;
+        ensureMessageObjectReflection(msgObj);
+        try {
+            return messageOwnerField != null ? messageOwnerField.get(msgObj) : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static int readMessageId(Object msgObj) {
+        Object owner = readMessageOwner(msgObj);
+        if (owner == null) return 0;
+        ensureOwnerReflection(owner);
+        try {
+            return ownerIdField != null ? ownerIdField.getInt(owner) : 0;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private static int readBgBottom(Object cell) {
+        if (getBgBottomMethod == null || cell == null) return 0;
+        try {
+            Object v = getBgBottomMethod.invoke(cell);
+            return v instanceof Integer ? (Integer) v : 0;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private static boolean hasNonEmptyTimeString(Object cell) {
+        if (currentTimeStringField == null) return true;
+        try {
+            Object val = currentTimeStringField.get(cell);
+            return val instanceof CharSequence && ((CharSequence) val).length() > 0;
+        } catch (Throwable ignored) {
+            return true;
+        }
     }
 
     private static int readTimeWidth(Object cell) {

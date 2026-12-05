@@ -24,6 +24,14 @@ public final class MediaFileSizeConfig {
     public static final int KIND_STICKER = 8;
     public static final int TOTAL_TYPES = 8;
 
+    public static final float PILL_MARGIN_DP = 5f;
+    public static final float TIME_PILL_GAP_DP = 4f;
+    public static final float TIME_PILL_PADDING_DP = 14f;
+    public static final float TIME_PILL_HEIGHT_DP = 18f;
+    public static final float OUTGOING_CHECKMARK_DP = 20f;
+    public static final float VIDEO_DURATION_OFFSET_DP = 23f;
+    public static final float VIDEO_MIN_STACK_HEIGHT_DP = 56f;
+
     private static final String DURATION_SEPARATOR = " \u00B7 ";
 
     private MediaFileSizeConfig() {}
@@ -238,5 +246,111 @@ public final class MediaFileSizeConfig {
             return onLabel;
         }
         return count + "/" + TOTAL_TYPES;
+    }
+
+    /**
+     * Checks whether a bottom-left file-size pill collides with a media timestamp pill
+     * expressed in the same coordinate space (cell-local for single media, or parent
+     * RecyclerListView space for multi-tile albums where the bottom-right tile's wide
+     * timestamp pill can overflow left into adjacent bottom-row tiles).
+     */
+    public static boolean collidesWithTimePill(
+            float badgeLeft, float badgeTop, float badgeRight, float badgeBottom,
+            float timeOwnerRight, float timeOwnerBottom,
+            int timeWidthPx, boolean isOutOwner,
+            float marginPx, float density) {
+        if (timeWidthPx <= 0 || density <= 0f) {
+            return false;
+        }
+        float timePillW = timeWidthPx
+                + TIME_PILL_PADDING_DP * density
+                + (isOutOwner ? OUTGOING_CHECKMARK_DP * density : 0f);
+        float timeRight = timeOwnerRight - marginPx;
+        float timeLeft = timeRight - timePillW;
+        float timeBottom = timeOwnerBottom - marginPx;
+        float timeTop = timeBottom - TIME_PILL_HEIGHT_DP * density;
+        float gapPx = TIME_PILL_GAP_DP * density;
+        return (badgeRight + gapPx) > timeLeft
+                && badgeLeft < timeRight
+                && badgeBottom > timeTop
+                && badgeTop < timeBottom;
+    }
+
+    /**
+     * Resolves the cell-local top Y coordinate for a media file-size pill.
+     * Album tiles default to a uniform top-left corner so every tile aligns symmetrically
+     * and leaves the bottom edge clear for Telegram's timestamp pill; single media defaults
+     * to bottom-left and moves up only when colliding with a media timestamp pill.
+     */
+    public static float resolveBadgeTopPx(
+            int kind,
+            float imageY, float imageH,
+            float pillH, float marginPx, float density,
+            boolean inAlbum,
+            boolean hasTopLeftOverlay,
+            boolean collidesWithTime) {
+        float bottomTop = imageY + imageH - marginPx - pillH;
+        if (kind == KIND_DOCUMENT) {
+            return bottomTop;
+        }
+        if (inAlbum) {
+            if (!hasTopLeftOverlay) {
+                return imageY + marginPx;
+            }
+            if (!collidesWithTime) {
+                return bottomTop;
+            }
+            return imageH >= VIDEO_MIN_STACK_HEIGHT_DP * density
+                    ? imageY + VIDEO_DURATION_OFFSET_DP * density
+                    : Float.NaN;
+        }
+        if (!collidesWithTime) {
+            return bottomTop;
+        }
+        if (hasTopLeftOverlay) {
+            return imageH >= VIDEO_MIN_STACK_HEIGHT_DP * density
+                    ? imageY + VIDEO_DURATION_OFFSET_DP * density
+                    : Float.NaN;
+        }
+        return imageY + marginPx;
+    }
+
+    /**
+     * Verifies whether the bottom-rightmost visible album tile (at index {@code idxBottom}
+     * inside {@code GroupedMessages.messages}) is the album's true final tile rather than an
+     * upper row whose real bottom row is currently scrolled offscreen. Supports both ascending
+     * and descending message lists.
+     */
+    public static boolean isTrueAlbumLastIndex(int idxTopLeft, int idxBottomRight, int totalCount) {
+        if (totalCount <= 1) {
+            return true;
+        }
+        if (idxTopLeft < 0 || idxBottomRight < 0 || idxTopLeft >= totalCount || idxBottomRight >= totalCount) {
+            return false;
+        }
+        if (idxBottomRight > idxTopLeft) {
+            return idxBottomRight == totalCount - 1;
+        }
+        if (idxBottomRight < idxTopLeft) {
+            return idxBottomRight == 0;
+        }
+        return false;
+    }
+
+    /**
+     * Compares two Telegram message IDs to decide whether {@code candidateId} is newer than
+     * {@code otherId}. Server IDs grow positively (1, 2, 3...) while local pending IDs grow
+     * negatively (-2100000001, -2100000002...).
+     */
+    public static boolean isNewerMessageId(int candidateId, int otherId) {
+        if (candidateId == otherId) return false;
+        if (candidateId > 0 && otherId > 0) {
+            return candidateId > otherId;
+        }
+        if (candidateId < 0 && otherId < 0) {
+            return candidateId < otherId;
+        }
+        // Negative local pending messages are newer than positive synced messages
+        return candidateId < 0;
     }
 }
