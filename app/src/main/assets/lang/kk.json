@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Telegram-ға жөндеу және желі журнал файлдарын жазуға тыйым салады",
   "DisableChannelSwipeBack": "Арналарда свайп жасауды өшіру",
   "DisableChannelSwipeBackDesc": "Арналар арасында ауысу үшін оңға/солға свайп жасауды өшіреді",
+  "DisableNextChannel": "Келесі арнаға тартып өтуді өшіру",
+  "DisableNextChannelDesc": "Арнаның соңында жоғары тартып келесі арнаға өтуді болдырмайды",
   "DisableNumberRounding": "Сандарды дөңгелектеуді өшіру",
   "DisableNumberRoundingDesc": "Дәл сандарды көрсетеді, мысалы 5300 (5,3K орнына)",
   "DisableProfileSwipeBack": "Профильдерде свайп жасауды өшіру",

@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "டெலிகிராம் பிழைத்திருத்த மற்றும் பிணைய பதிவு கோப்புகளை எழுதுவதைத் தடுக்கிறது",
   "DisableChannelSwipeBack": "சேனல் ஸ்வைப் பேக்கை முடக்கு",
   "DisableChannelSwipeBackDesc": "சேனல்களுக்கு இடையில் தாவ இடது/வலது ஸ்வைப்பை முடக்கும்",
+  "DisableNextChannel": "அடுத்த சேனலுக்கு இழுப்பதை முடக்கு",
+  "DisableNextChannelDesc": "சேனலின் கீழே மேலே இழுத்து அடுத்த சேனலுக்குச் செல்வதைத் தடுக்கிறது",
   "DisableNumberRounding": "எண் வட்டமைப்பை முடக்கு",
   "DisableNumberRoundingDesc": "துல்லியமான எண்களைக் காட்டும், எடுத்துக்காட்டாக 5.3K க்குப் பதிலாக 5300",
   "DisableProfileSwipeBack": "சுயவிவர ஸ்வைப் பேக்கை முடக்கு",

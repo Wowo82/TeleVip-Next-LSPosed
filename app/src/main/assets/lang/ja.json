@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Telegramがデバッグおよびネットワークログファイルを書き込むのを防ぎます",
   "DisableChannelSwipeBack": "チャンネルのスワイプ切り替えを無効化",
   "DisableChannelSwipeBackDesc": "左右にスワイプしてチャンネルを切り替える操作を無効化します",
+  "DisableNextChannel": "引き上げて次のチャンネルへ移動を無効化",
+  "DisableNextChannelDesc": "チャンネルの末尾で上に引き上げて次のチャンネルに移動するのを防ぎます",
   "DisableNumberRounding": "数値の丸めを無効化",
   "DisableNumberRoundingDesc": "正確な数値を表示します（例：5.3Kではなく5300）",
   "DisableProfileSwipeBack": "プロフィールのスワイプ戻りを無効化",

@@ -176,6 +176,290 @@ final class UiMappingResolver {
         if (hideTopViewM != null) ctx.addMethod("ChatActivityEnterView", "hideTopView", hideTopViewM);
     }
 
+    static void resolveChatPullUpTargets(
+            MappingContext ctx, DexScanner scanner, String chatActDesc, String baseFragmentDesc) {
+        if (chatActDesc == null) return;
+
+        // 1. Resolve ChatPullingDownDrawable via its unique 7-param constructor:
+        //    (int account, View fragmentView, long dialogId, int folderId, int filterId, long topicId, ResourcesProvider)
+        String pullDrawDesc = "Lorg/telegram/ui/ChatPullingDownDrawable;";
+        if (!MappingContext.hasClass(scanner, pullDrawDesc)) {
+            pullDrawDesc = scanner.findClassByPredicate(null, (desc, fs, ms) -> {
+                for (DexScanner.MethodInfo m : ms) {
+                    if ("<init>".equals(m.name) && m.paramDescs.length == 7
+                            && "I".equals(m.paramDescs[0])
+                            && "Landroid/view/View;".equals(m.paramDescs[1])
+                            && "J".equals(m.paramDescs[2])
+                            && "I".equals(m.paramDescs[3])
+                            && "I".equals(m.paramDescs[4])
+                            && "J".equals(m.paramDescs[5])
+                            && m.paramDescs[6].startsWith("L")) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+        String pullDrawFld = null;
+        if (pullDrawDesc != null) {
+            ctx.addClass(ClassNames.CHAT_PULLING_DOWN_DRAWABLE, pullDrawDesc);
+            pullDrawFld = MappingContext.hasFieldNamed(scanner, chatActDesc, "pullingDownDrawable")
+                    ? "pullingDownDrawable"
+                    : scanner.findSingleField(chatActDesc, false, pullDrawDesc);
+            if (pullDrawFld != null) {
+                ctx.addField("ChatActivity", "pullingDownDrawable", pullDrawFld);
+            }
+        }
+
+        // 2. Resolve ChatActivity's GridLayoutManagerFixed inner class and scrollVerticallyBy(int, Recycler, State) -> int
+        final String resolvedPullDrawDesc = pullDrawDesc;
+        final String[] lmCls = new String[1];
+        final String[] scrollMth = new String[1];
+        final String[] thisFld = new String[1];
+        final String[] offsetFld = new String[1];
+        final String[] listViewFld = new String[1];
+        final String[] isTopicFld = new String[1];
+        final String[] visAnimFld = new String[1];
+        final String[] visAnimSetM = new String[1];
+
+        scanner.findClassByPredicate(null, (desc, fs, ms) -> {
+            String outerFld = null;
+            for (DexScanner.FieldInfo f : fs) {
+                if (!f.isStatic && chatActDesc.equals(f.typeDesc)) {
+                    outerFld = f.name;
+                    break;
+                }
+            }
+            if (outerFld == null) return false;
+            for (DexScanner.MethodInfo m : ms) {
+                if (m.isStatic || !"I".equals(m.returnDesc) || m.paramDescs.length != 3) continue;
+                if (!"I".equals(m.paramDescs[0])
+                        || !m.paramDescs[1].startsWith("L")
+                        || !m.paramDescs[2].startsWith("L")) {
+                    continue;
+                }
+                if (m.getInsnsSize() < 120) continue;
+                boolean callsOverScroll = false;
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        desc, m.name, m.paramDescs, "Landroid/view/View;")) {
+                    if ("setOverScrollMode".equals(mr.name)) {
+                        callsOverScroll = true;
+                        break;
+                    }
+                }
+                if (!callsOverScroll) continue;
+
+                lmCls[0] = desc;
+                scrollMth[0] = m.name;
+                thisFld[0] = outerFld;
+
+                // ChatActivity#pullingDownOffset (float field written directly or via synthetic accessor)
+                if (MappingContext.hasFieldNamed(scanner, chatActDesc, "pullingDownOffset")) {
+                    offsetFld[0] = "pullingDownOffset";
+                } else {
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                            desc, m.name, m.paramDescs, chatActDesc)) {
+                        if ("F".equals(wf.typeDesc)) {
+                            offsetFld[0] = wf.name;
+                            break;
+                        }
+                    }
+                    if (offsetFld[0] == null) {
+                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                desc, m.name, m.paramDescs, chatActDesc)) {
+                            if (("V".equals(mr.returnDesc) || "F".equals(mr.returnDesc))
+                                    && mr.paramDescs.length == 2
+                                    && chatActDesc.equals(mr.paramDescs[0])
+                                    && "F".equals(mr.paramDescs[1])) {
+                                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                                        chatActDesc, mr.name, mr.paramDescs, chatActDesc)) {
+                                    if ("F".equals(wf.typeDesc)) {
+                                        offsetFld[0] = wf.name;
+                                        break;
+                                    }
+                                }
+                                if (offsetFld[0] != null) break;
+                            }
+                        }
+                    }
+                }
+
+                // ChatActivity#chatListView (ViewGroup subclass read directly or via synthetic accessor)
+                if (MappingContext.hasFieldNamed(scanner, chatActDesc, "chatListView")) {
+                    listViewFld[0] = "chatListView";
+                } else {
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            desc, m.name, m.paramDescs, chatActDesc)) {
+                        if (rf.typeDesc.startsWith("L")
+                                && scanner.isSubclassOf(rf.typeDesc, "Landroid/view/ViewGroup;")) {
+                            listViewFld[0] = rf.name;
+                            break;
+                        }
+                    }
+                    if (listViewFld[0] == null) {
+                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                desc, m.name, m.paramDescs, chatActDesc)) {
+                            if (mr.paramDescs.length == 1
+                                    && chatActDesc.equals(mr.paramDescs[0])
+                                    && mr.returnDesc.startsWith("L")
+                                    && scanner.isSubclassOf(mr.returnDesc, "Landroid/view/ViewGroup;")) {
+                                List<DexScanner.FieldInfo> sr = scanner.getReadInstanceFieldsInMethod(
+                                        chatActDesc, mr.name, mr.paramDescs, chatActDesc);
+                                if (!sr.isEmpty()) {
+                                    listViewFld[0] = sr.get(0).name;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Ordered bytecode scan for ChatActivity#isTopic and optional BoolAnimator visibility field
+                if (MappingContext.hasFieldNamed(scanner, chatActDesc, "isTopic")) {
+                    isTopicFld[0] = "isTopic";
+                }
+                if (m.dex != null && m.codeOff != 0) {
+                    DexScanner.DexPart dex = m.dex;
+                    ByteBuffer buf = dex.buf;
+                    int insnsSize = m.getInsnsSize();
+                    int insnsOff = m.codeOff + 16;
+                    boolean sawSuper = false;
+                    boolean sawOverScroll = false;
+                    String lastZAfterSuper = null;
+                    String visCandidateFld = null;
+                    String visCandidateType = null;
+                    int k = 0;
+                    while (k < insnsSize) {
+                        int op = buf.getShort(insnsOff + k * 2) & 0xFF;
+                        int w = DexScanner.insnWidth(buf, insnsOff, k, insnsSize);
+                        if (op == 0x6f || op == 0x75) {
+                            sawSuper = true;
+                        } else if (op == 0x55 && k + 1 < insnsSize && sawSuper && !sawOverScroll) {
+                            String[] f = readDexField(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
+                            if (f != null && chatActDesc.equals(f[0]) && "Z".equals(f[1])) {
+                                lastZAfterSuper = f[2];
+                            }
+                        } else if (op == 0x54 && k + 1 < insnsSize && sawOverScroll) {
+                            String[] f = readDexField(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
+                            if (f != null && chatActDesc.equals(f[0])
+                                    && f[1].startsWith("L")
+                                    && !f[1].equals(resolvedPullDrawDesc)
+                                    && !f[2].equals(listViewFld[0])
+                                    && !scanner.isSubclassOf(f[1], "Landroid/view/ViewGroup;")
+                                    && !scanner.isSubclassOf(f[1], "Landroid/view/View;")) {
+                                visCandidateFld = f[2];
+                                visCandidateType = f[1];
+                            }
+                        } else if ((op == 0x6e || op == 0x70 || op == 0x71 || op == 0x74 || op == 0x76 || op == 0x77)
+                                && k + 1 < insnsSize) {
+                            DexScanner.MethodRef ref = readDexMethod(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
+                            if (ref != null) {
+                                if ("Landroid/view/View;".equals(ref.ownerDesc)
+                                        && "setOverScrollMode".equals(ref.name)) {
+                                    sawOverScroll = true;
+                                } else if (sawSuper && !sawOverScroll && isTopicFld[0] == null
+                                        && resolvedPullDrawDesc != null
+                                        && resolvedPullDrawDesc.equals(ref.ownerDesc)
+                                        && "V".equals(ref.returnDesc) && ref.paramDescs.length == 0
+                                        && lastZAfterSuper != null) {
+                                    isTopicFld[0] = lastZAfterSuper;
+                                } else if (sawOverScroll && chatActDesc.equals(ref.ownerDesc)
+                                        && ref.paramDescs.length == 1
+                                        && chatActDesc.equals(ref.paramDescs[0])
+                                        && ref.returnDesc.startsWith("L")
+                                        && !ref.returnDesc.equals(resolvedPullDrawDesc)
+                                        && !scanner.isSubclassOf(ref.returnDesc, "Landroid/view/ViewGroup;")
+                                        && !scanner.isSubclassOf(ref.returnDesc, "Landroid/view/View;")) {
+                                    List<DexScanner.FieldInfo> sr = scanner.getReadInstanceFieldsInMethod(
+                                            chatActDesc, ref.name, ref.paramDescs, chatActDesc);
+                                    if (!sr.isEmpty()) {
+                                        visCandidateFld = sr.get(0).name;
+                                        visCandidateType = sr.get(0).typeDesc;
+                                    }
+                                } else if (sawOverScroll && "V".equals(ref.returnDesc)
+                                        && ref.paramDescs.length == 2
+                                        && "Z".equals(ref.paramDescs[0])
+                                        && "Z".equals(ref.paramDescs[1])
+                                        && visCandidateFld != null
+                                        && ref.ownerDesc.equals(visCandidateType)) {
+                                    visAnimFld[0] = visCandidateFld;
+                                    visAnimSetM[0] = ref.name;
+                                }
+                            }
+                        }
+                        k += w;
+                    }
+                    if (isTopicFld[0] == null && lastZAfterSuper != null) {
+                        isTopicFld[0] = lastZAfterSuper;
+                    }
+                }
+                return true;
+            }
+            return false;
+        });
+
+        if (lmCls[0] != null) {
+            ctx.addClass(ClassNames.CHAT_LAYOUT_MANAGER, lmCls[0]);
+            if (scrollMth[0] != null) {
+                ctx.addMethod("ChatActivity$ChatLayoutManager", "scrollVerticallyBy", scrollMth[0]);
+            }
+            if (thisFld[0] != null) {
+                ctx.addField("ChatActivity$ChatLayoutManager", "this$0", thisFld[0]);
+            }
+        }
+        if (offsetFld[0] != null) {
+            ctx.addField("ChatActivity", "pullingDownOffset", offsetFld[0]);
+        }
+        if (listViewFld[0] != null) {
+            ctx.addField("ChatActivity", "chatListView", listViewFld[0]);
+        }
+        if (isTopicFld[0] != null) {
+            ctx.addField("ChatActivity", "isTopic", isTopicFld[0]);
+        }
+        if (visAnimFld[0] != null && visAnimSetM[0] != null) {
+            ctx.addField("ChatActivity", "animatorPullingDownContainerVisibility", visAnimFld[0]);
+            ctx.addMethod("ChatPullingDownVisAnimator", "setValue", visAnimSetM[0]);
+        }
+
+        // 3. Optional secondary guard: ChatActivity#animateToNextChat()V
+        if (pullDrawFld != null && baseFragmentDesc != null) {
+            String animMth = null;
+            if (MappingContext.hasZeroArgMethodNamed(scanner, chatActDesc, "animateToNextChat")) {
+                animMth = "animateToNextChat";
+            } else {
+                for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+                    boolean readsPull = false;
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            chatActDesc, m.name, m.paramDescs, chatActDesc)) {
+                        if (pullDrawFld.equals(rf.name)) {
+                            readsPull = true;
+                            break;
+                        }
+                    }
+                    if (!readsPull) continue;
+                    boolean callsPresent = false;
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                            chatActDesc, m.name, m.paramDescs, null)) {
+                        if ("Z".equals(mr.returnDesc) && mr.paramDescs.length == 2
+                                && baseFragmentDesc.equals(mr.paramDescs[0])
+                                && "Z".equals(mr.paramDescs[1])) {
+                            callsPresent = true;
+                            break;
+                        }
+                    }
+                    if (callsPresent) {
+                        animMth = m.name;
+                        break;
+                    }
+                }
+            }
+            if (animMth != null) {
+                ctx.addMethod("ChatActivity", "animateToNextChat", animMth);
+            }
+        }
+    }
+
     private static DexScanner.MethodInfo findChatShowFieldPanelMethod(DexScanner scanner, String chatActDesc) {
         DexScanner.MethodInfo best = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {

@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Empêche Telegram d'écrire des fichiers journaux de débogage et réseau",
   "DisableChannelSwipeBack": "Désactiver le balayage dans les canaux",
   "DisableChannelSwipeBackDesc": "Désactive le balayage gauche/droite pour passer d'un canal à un autre",
+  "DisableNextChannel": "Désactiver le tirage vers le canal suivant",
+  "DisableNextChannelDesc": "Empêche de tirer vers le haut en bas d'un canal pour passer au canal suivant",
   "DisableNumberRounding": "Désactiver l'arrondi des nombres",
   "DisableNumberRoundingDesc": "Affiche les nombres exacts, par exemple 5300 au lieu de 5.3K",
   "DisableProfileSwipeBack": "Désactiver le balayage dans les profils",

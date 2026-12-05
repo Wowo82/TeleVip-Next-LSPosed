@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "ป้องกันไม่ให้ Telegram เขียนไฟล์บันทึกการดีบักและเครือข่าย",
   "DisableChannelSwipeBack": "ปิดการปัดเปลี่ยนช่อง",
   "DisableChannelSwipeBackDesc": "ปิดการปัดซ้าย/ขวาเพื่อสลับระหว่างช่อง",
+  "DisableNextChannel": "ปิดการดึงขึ้นเพื่อไปช่องถัดไป",
+  "DisableNextChannelDesc": "ป้องกันการดึงขึ้นที่ด้านล่างของช่องเพื่อข้ามไปยังช่องถัดไป",
   "DisableNumberRounding": "ปิดการปัดตัวเลข",
   "DisableNumberRoundingDesc": "แสดงตัวเลขจริง เช่น 5300 แทน 5.3K",
   "DisableProfileSwipeBack": "ปิดการปัดกลับในหน้าโปรไฟล์",

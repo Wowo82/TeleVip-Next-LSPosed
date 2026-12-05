@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Telegram'ın hata ayıklama ve ağ günlük dosyalarını yazmasını engeller",
   "DisableChannelSwipeBack": "Kanal Geri Kaydırmasını Devre Dışı Bırak",
   "DisableChannelSwipeBackDesc": "Kanallar arasında geçiş yapmak için sola/sağa kaydırma hareketini devre dışı bırakır",
+  "DisableNextChannel": "Sonraki Kanala Çekmeyi Devre Dışı Bırak",
+  "DisableNextChannelDesc": "Kanalın sonunda yukarı çekerek sonraki kanala geçmeyi engeller",
   "DisableNumberRounding": "Sayı Yuvarlamayı Devre Dışı Bırak",
   "DisableNumberRoundingDesc": "Örneğin 5,3K yerine 5300 gibi tam sayılar gösterir",
   "DisableProfileSwipeBack": "Profil Geri Kaydırmasını Devre Dışı Bırak",

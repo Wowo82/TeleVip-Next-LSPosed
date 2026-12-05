@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Предотвратява записването на файлове с логове за грешки и мрежа от Telegram",
   "DisableChannelSwipeBack": "Изключване на плъзгането между каналите",
   "DisableChannelSwipeBackDesc": "Изключва плъзгането наляво/надясно за превключване между канали",
+  "DisableNextChannel": "Изключи издърпването към следващ канал",
+  "DisableNextChannelDesc": "Предотвратява издърпването нагоре в края на канал за преминаване към следващия",
   "DisableNumberRounding": "Изключване на закръгляването на числа",
   "DisableNumberRoundingDesc": "Показва точни числа, например 5300 вместо 5,3K",
   "DisableProfileSwipeBack": "Изключване на плъзгането в профилите",

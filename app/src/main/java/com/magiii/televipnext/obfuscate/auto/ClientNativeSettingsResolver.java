@@ -264,6 +264,9 @@ final class ClientNativeSettingsResolver {
         resolveCherrygramBoolDelegate(
                 ctx, scanner, NativeMappingKeys.CG_UPLOAD_SPEED,
                 "EP_UploadSpeedBoost", "getUploadSpeedBoost()Z");
+        resolveCherrygramBoolDelegate(
+                ctx, scanner, NativeMappingKeys.CG_DISABLE_SWIPE_TO_NEXT,
+                "CP_DisableSwipeToNext", "getDisableSwipeToNext()Z");
     }
 
     private static void resolveTelegraphNativeConfigs(MappingContext ctx, DexScanner scanner) {
@@ -282,6 +285,8 @@ final class ClientNativeSettingsResolver {
                 tgCfgDesc, "main_page_show_stories");
         resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.TG_SHOW_SHORT_MEMBER,
                 tgCfgDesc, "show_short_member");
+        resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.TG_JUMP_NEXT_CHANNEL,
+                tgCfgDesc, "chat_jump_next_channel");
     }
 
     private static void resolveNekogramNativeConfigs(MappingContext ctx, DexScanner scanner) {
@@ -329,6 +334,8 @@ final class ClientNativeSettingsResolver {
                     nekoCfgDesc, "hideStories");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NEKO_IGNORE_CONTENT_RESTRICTION,
                     nekoCfgDesc, "ignoreContentRestriction");
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NEKO_DISABLE_JUMP_TO_NEXT_CHANNEL,
+                    nekoCfgDesc, "disableJumpToNextChannel");
         }
     }
 

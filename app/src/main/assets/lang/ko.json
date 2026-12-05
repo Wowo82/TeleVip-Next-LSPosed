@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "텔레그램이 디버그 및 네트워크 로그 파일을 기록하지 않도록 방지합니다",
   "DisableChannelSwipeBack": "채널 스와이프 전환 비활성화",
   "DisableChannelSwipeBackDesc": "채널 간 이동을 위한 좌우 스와이프를 비활성화합니다",
+  "DisableNextChannel": "위로 당겨 다음 채널 이동 비활성화",
+  "DisableNextChannelDesc": "채널 하단에서 위로 당겨 다음 채널로 이동하는 동작을 방지합니다",
   "DisableNumberRounding": "숫자 반올림 비활성화",
   "DisableNumberRoundingDesc": "정확한 숫자를 표시합니다. 예: 5.3K 대신 5300",
   "DisableProfileSwipeBack": "프로필 스와이프 뒤로 가기 비활성화",

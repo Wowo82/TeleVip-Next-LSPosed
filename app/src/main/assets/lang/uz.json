@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Telegram-ning tuzatish va tarmoq jurnal fayllarini yozishini oldini oladi",
   "DisableChannelSwipeBack": "Kanallardagi svaypni oʻchirish",
   "DisableChannelSwipeBackDesc": "Kanallar oʻrtasida oʻtish uchun chapga/oʻngga svayp qilishni oʻchiradi",
+  "DisableNextChannel": "Keyingi kanalga tortib o‘tishni o‘chirish",
+  "DisableNextChannelDesc": "Kanal oxirida yuqoriga tortib keyingi kanalga o‘tishning oldini oladi",
   "DisableNumberRounding": "Raqamlarni yaxlitlashni oʻchirish",
   "DisableNumberRoundingDesc": "Aniq raqamlarni koʻrsatadi, masalan 5300 (5,3K oʻrniga)",
   "DisableProfileSwipeBack": "Profillardagi svaypni oʻchirish",

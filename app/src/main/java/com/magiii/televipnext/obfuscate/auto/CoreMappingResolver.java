@@ -823,6 +823,7 @@ final class CoreMappingResolver {
 
             UiMappingResolver.resolveChatPinnedMessageView(ctx, scanner, chatActDesc);
             UiMappingResolver.resolveChatForwardPanelTargets(ctx, scanner, chatActDesc);
+            UiMappingResolver.resolveChatPullUpTargets(ctx, scanner, chatActDesc, baseFragmentDesc);
         }
 
         if (pvProviderDesc != null) {

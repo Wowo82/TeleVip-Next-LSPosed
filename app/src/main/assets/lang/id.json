@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Mencegah Telegram menulis file log debug dan jaringan",
   "DisableChannelSwipeBack": "Nonaktifkan Gestur Pindah Channel",
   "DisableChannelSwipeBackDesc": "Nonaktifkan geser kiri atau kanan untuk berpindah channel.",
+  "DisableNextChannel": "Nonaktifkan Tarik ke Channel Berikutnya",
+  "DisableNextChannelDesc": "Mencegah menarik ke atas di bagian bawah channel untuk berpindah ke channel berikutnya",
   "DisableNumberRounding": "Tampilkan Angka Utuh",
   "DisableNumberRoundingDesc": "Tampilkan jumlah sebenarnya, misalnya 5300 alih-alih 5,3 rb.",
   "DisableProfileSwipeBack": "Nonaktifkan Gestur Kembali di Profil",

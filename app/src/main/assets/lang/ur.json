@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "ٹیلی گرام کو ڈیبگ اور نیٹ ورک لاگ فائلیں لکھنے سے روکتا ہے",
   "DisableChannelSwipeBack": "چینل سوائپ بیک بند کریں",
   "DisableChannelSwipeBackDesc": "چینلز کے درمیان منتقلی کے لیے بائیں/دائیں سوائپ بند کرتا ہے",
+  "DisableNextChannel": "اگلے چینل پر کھینچ کر جانا بند کریں",
+  "DisableNextChannelDesc": "چینل کے آخر میں اوپر کھینچ کر اگلے چینل پر جانے سے روکتا ہے",
   "DisableNumberRounding": "نمبر راؤنڈنگ بند کریں",
   "DisableNumberRoundingDesc": "درست گنتی دکھاتا ہے، مثلاً 5.3K کی جگہ 5300",
   "DisableProfileSwipeBack": "پروفائل سوائپ بیک بند کریں",

@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "टेलीग्राम को डीबग और नेटवर्क लॉग फ़ाइलें लिखने से रोकता है",
   "DisableChannelSwipeBack": "चैनल स्वाइप बैक बंद करें",
   "DisableChannelSwipeBackDesc": "चैनल के बीच जाने के लिए बाएँ/दाएँ स्वाइप बंद करता है",
+  "DisableNextChannel": "अगले चैनल पर खींचकर जाना बंद करें",
+  "DisableNextChannelDesc": "चैनल के नीचे ऊपर खींचकर अगले चैनल पर जाने से रोकता है",
   "DisableNumberRounding": "नंबर राउंडिंग बंद करें",
   "DisableNumberRoundingDesc": "सटीक संख्याएँ दिखाता है, जैसे 5.3K की जगह 5300",
   "DisableProfileSwipeBack": "प्रोफ़ाइल स्वाइप बैक बंद करें",

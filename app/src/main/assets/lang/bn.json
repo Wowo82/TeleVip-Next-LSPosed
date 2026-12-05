@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "টেলিগ্রামকে ডিবাগ এবং নেটওয়ার্ক লগ ফাইল লেখা থেকে বিরত রাখে",
   "DisableChannelSwipeBack": "চ্যানেল সোয়াইপ ব্যাক বন্ধ করুন",
   "DisableChannelSwipeBackDesc": "চ্যানেলের মধ্যে যেতে বাম/ডান সোয়াইপ বন্ধ করে",
+  "DisableNextChannel": "পরবর্তী চ্যানেলে টেনে নেওয়া বন্ধ করুন",
+  "DisableNextChannelDesc": "চ্যানেলের নিচে উপরে টেনে পরবর্তী চ্যানেলে যাওয়া প্রতিরোধ করে",
   "DisableNumberRounding": "সংখ্যা রাউন্ডিং বন্ধ করুন",
   "DisableNumberRoundingDesc": "সঠিক সংখ্যা দেখায়, যেমন 5.3K-এর বদলে 5300",
   "DisableProfileSwipeBack": "প্রোফাইল সোয়াইপ ব্যাক বন্ধ করুন",

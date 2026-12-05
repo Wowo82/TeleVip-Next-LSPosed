@@ -111,7 +111,7 @@ public class ConfigItemNativeOverrideTest {
                 Keys.HideStoriesProfile, Keys.DisableStoriesPosting, Keys.ShowMessageID,
                 Keys.DownloadSpeed, Keys.UploadSpeed, Keys.HideNewChatButton,
                 Keys.HideProxySponsor, Keys.ShowTimeSeconds, Keys.DisableNumberRounding,
-                Keys.AlwaysShowDownloads
+                Keys.AlwaysShowDownloads, Keys.DisableNextChannel
         };
         for (String key : allNagramKeys) {
             assertNotNull("Expected Nagram target for " + key,
@@ -156,7 +156,7 @@ public class ConfigItemNativeOverrideTest {
         String[] exclusiveKeys = {
                 Keys.ShowMediaFileSize, Keys.ShowMessageID,
                 Keys.DisableChannelSwipeBack, Keys.DisableProfileSwipeBack,
-                Keys.AlwaysShowProxy, Keys.Calendar,
+                Keys.DisableNextChannel, Keys.AlwaysShowProxy, Keys.Calendar,
                 Keys.SayWhereCopyCameFrom, Keys.FixTLError,
                 Keys.CustomDefaultFolder
         };

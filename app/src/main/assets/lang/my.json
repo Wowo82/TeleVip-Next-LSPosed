@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Telegram မှ debug နှင့် ကွန်ရက် မှတ်တမ်းဖိုင်များ ရေးသားခြင်းကို တားဆီးသည်",
   "DisableChannelSwipeBack": "ချန်နယ်များကြား Swipe ရွှေ့ခြင်း ပိတ်ရန်",
   "DisableChannelSwipeBackDesc": "ချန်နယ်များကြား ရွှေ့ရန် ဘယ်/ညာ Swipe ကို ပိတ်သည်",
+  "DisableNextChannel": "နောက်ချန်နယ်သို့ ဆွဲတင်ပြောင်းခြင်း ပိတ်ရန်",
+  "DisableNextChannelDesc": "ချန်နယ်အောက်ဆုံးတွင် အပေါ်သို့ဆွဲတင်ပြီး နောက်ချန်နယ်သို့ ကူးပြောင်းခြင်းကို တားဆီးသည်",
   "DisableNumberRounding": "နံပါတ် အနီးစပ်ဆုံးပြောင်းခြင်း ပိတ်ရန်",
   "DisableNumberRoundingDesc": "တိကျသော နံပါတ်များကို ပြသည်၊ ဥပမာ 5.3K အစား 5300",
   "DisableProfileSwipeBack": "ပရိုဖိုင်စာမျက်နှာများတွင် Swipe ပြန်ရွှေ့ခြင်း ပိတ်ရန်",

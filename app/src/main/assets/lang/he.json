@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "מונע מטלגרם לכתוב קובצי יומן ניפוי שגיאות ורשת",
   "DisableChannelSwipeBack": "השבתת החלקה בין ערוצים",
   "DisableChannelSwipeBackDesc": "משבית החלקה שמאלה/ימינה למעבר בין ערוצים",
+  "DisableNextChannel": "השבת משיכה למעלה לערוץ הבא",
+  "DisableNextChannelDesc": "מונע משיכה למעלה בתחתית ערוץ כדי לעבור לערוץ הבא",
   "DisableNumberRounding": "השבתת עיגול מספרים",
   "DisableNumberRoundingDesc": "מציג מספרים מדויקים, למשל 5300 במקום 5.3K",
   "DisableProfileSwipeBack": "השבתת החלקה בפרופילים",

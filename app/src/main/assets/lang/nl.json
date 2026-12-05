@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Voorkomt dat Telegram foutopsporings- en netwerklogbestanden schrijft",
   "DisableChannelSwipeBack": "Schakel vegen in kanalen uit",
   "DisableChannelSwipeBackDesc": "Schakelt het vegen naar links/rechts om tussen kanalen te springen uit",
+  "DisableNextChannel": "Omhoog trekken naar volgend kanaal uitschakelen",
+  "DisableNextChannelDesc": "Voorkomt omhoog trekken onderaan een kanaal om naar het volgende kanaal te gaan",
   "DisableNumberRounding": "Afronding van getallen uitschakelen",
   "DisableNumberRoundingDesc": "Toont exacte aantallen, bijvoorbeeld 5300 in plaats van 5.3K",
   "DisableProfileSwipeBack": "Schakel vegen in profielen uit",

@@ -17,6 +17,7 @@ public final class NativeMappingKeys {
     public static final String CG_SHOW_SECONDS = "native.cg.CherrygramShowSeconds";
     public static final String CG_HIDE_STORIES = "native.cg.CherrygramHideStories";
     public static final String CG_UPLOAD_SPEED = "native.cg.CherrygramUploadSpeed";
+    public static final String CG_DISABLE_SWIPE_TO_NEXT = "native.cg.CherrygramDisableSwipeToNext";
 
     // Nagram ghost-mode static boolean caches
     public static final String NAGRAM_SEND_READ_MESSAGE_PACKETS = "native.nagram.SendReadMessagePackets";
@@ -30,6 +31,7 @@ public final class NativeMappingKeys {
     public static final String NEKO_DISABLE_NUMBER_ROUNDING = "native.neko.DisableNumberRounding";
     public static final String NEKO_HIDE_STORIES = "native.neko.HideStories";
     public static final String NEKO_IGNORE_CONTENT_RESTRICTION = "native.neko.IgnoreContentRestriction";
+    public static final String NEKO_DISABLE_JUMP_TO_NEXT_CHANNEL = "native.neko.DisableJumpToNextChannel";
 
     // Telegraph static boolean caches
     public static final String TG_SCRATCH_NUMBER = "native.tg.TelegraphScratchNumber";
@@ -38,6 +40,7 @@ public final class NativeMappingKeys {
     public static final String TG_MAIN_PAGE_SHOW_DOWNLOADS = "native.tg.TelegraphMainPageShowDownloads";
     public static final String TG_MAIN_PAGE_SHOW_STORIES = "native.tg.TelegraphMainPageShowStories";
     public static final String TG_SHOW_SHORT_MEMBER = "native.tg.TelegraphShowShortMember";
+    public static final String TG_JUMP_NEXT_CHANNEL = "native.tg.TelegraphJumpNextChannel";
 
     // Mercurygram static boolean caches
     public static final String MG_DISABLE_AUTO_UPDATE = "native.mg.DisableAutoUpdate";

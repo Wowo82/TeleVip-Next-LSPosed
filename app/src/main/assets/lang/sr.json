@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Спречава Телеграм да уписује датотеке дневника отклањања грешака и мреже",
   "DisableChannelSwipeBack": "Онемогући превлачење у каналима",
   "DisableChannelSwipeBackDesc": "Искључује превлачење лево/десно за прескакање између канала",
+  "DisableNextChannel": "Онемогући повлачење на следећи канал",
+  "DisableNextChannelDesc": "Спречава повлачење нагоре на дну канала за прелазак на следећи канал",
   "DisableNumberRounding": "Онемогући заокруживање бројева",
   "DisableNumberRoundingDesc": "Приказује тачне бројеве, на пример 5300 уместо 5,3К",
   "DisableProfileSwipeBack": "Онемогући превлачење у профилима",

@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Zabráni Telegramu zapisovať súbory denníka ladenia a siete",
   "DisableChannelSwipeBack": "Zakázať spätné potiahnutie pri kanáloch",
   "DisableChannelSwipeBackDesc": "Zakáže posúvanie doľava/doprava na prechod medzi kanálmi",
+  "DisableNextChannel": "Zakázať potiahnutie na ďalší kanál",
+  "DisableNextChannelDesc": "Zabráni potiahnutiu nahor na konci kanála pre prechod na ďalší kanál",
   "DisableNumberRounding": "Zakázať zaokrúhľovanie čísel",
   "DisableNumberRoundingDesc": "Zobrazuje presné počty, napríklad 5300 namiesto 5,3K",
   "DisableProfileSwipeBack": "Zakázať spätné potiahnutie pri profiloch",

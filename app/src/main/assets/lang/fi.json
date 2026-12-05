@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Estää Telegramia kirjoittamasta virheenkorjaus- ja verkkolokitiedostoja",
   "DisableChannelSwipeBack": "Poista kanavien välillä pyyhkäisy käytöstä",
   "DisableChannelSwipeBackDesc": "Poistaa vasemmalle/oikealle suuntautuvan pyyhkäisyn käytöstä kanavien välillä siirtymistä varten",
+  "DisableNextChannel": "Poista veto seuraavaan kanavaan käytöstä",
+  "DisableNextChannelDesc": "Estää vetämisen ylös kanavan alareunassa seuraavaan kanavaan siirtymiseksi",
   "DisableNumberRounding": "Poista lukujen pyöristys käytöstä",
   "DisableNumberRoundingDesc": "Näyttää tarkat luvut, esimerkiksi 5300 luvun 5.3K sijaan",
   "DisableProfileSwipeBack": "Poista profiilin pyyhkäisy käytöstä",

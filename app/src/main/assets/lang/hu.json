@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Megakadályozza, hogy a Telegram hibakeresési és hálózati naplófájlokat írjon",
   "DisableChannelSwipeBack": "Csatornák visszacsúsztásának letiltása",
   "DisableChannelSwipeBackDesc": "Letiltja a balra/jobbra csúsztatást a csatornák közötti váltáshoz",
+  "DisableNextChannel": "Következő csatornára húzás letiltása",
+  "DisableNextChannelDesc": "Megakadályozza a felfelé húzást a csatorna alján a következő csatornára ugráshoz",
   "DisableNumberRounding": "Számkerekítés letiltása",
   "DisableNumberRoundingDesc": "Pontos számokat mutat, például 5300 az 5,3K helyett",
   "DisableProfileSwipeBack": "Profilok visszacsúsztásának letiltása",

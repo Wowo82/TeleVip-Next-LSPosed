@@ -89,6 +89,7 @@ public final class NativeFeatureRegistry {
     private static void registerCherrygram() {
         final ClientManager.Client c = ClientManager.Client.Cherrygram;
         final String general = "uz.unnarsx.cherrygram.preferences.GeneralPreferencesEntry";
+        final String chats = "uz.unnarsx.cherrygram.preferences.ChatsPreferencesEntry";
         final String msgProf = "uz.unnarsx.cherrygram.preferences.MessagesAndProfilesPreferencesEntry";
         final String mainTabs = "uz.unnarsx.cherrygram.preferences.tabs.MainTabsPreferencesEntry";
 
@@ -146,6 +147,13 @@ public final class NativeFeatureRegistry {
                 .hint("Cherrygram > Messages & Profiles")
                 .nativeConfig(NativeConfigBinding.cherrygramDelegate(NativeMappingKeys.CG_SHOW_SECONDS))
                 .build());
+
+        put(c, Keys.DisableNextChannel, NativeFeatureTarget.fragment(chats)
+                .nativeScroll(NativeScrollMode.CHERRYGRAM_SLUG, "swipeToNext")
+                .texts("Disable transition to the next channel", "Disable swipe to next")
+                .hint("Cherrygram > Chats")
+                .nativeConfig(NativeConfigBinding.cherrygramDelegate(NativeMappingKeys.CG_DISABLE_SWIPE_TO_NEXT))
+                .build());
     }
 
     // =========================================================================
@@ -154,6 +162,7 @@ public final class NativeFeatureRegistry {
     private static void registerExteraGram() {
         final ClientManager.Client c = ClientManager.Client.ExteraGram;
         final String general = "com.exteragram.messenger.preferences.GeneralPreferencesActivity";
+        final String chats = "com.exteragram.messenger.preferences.chats.ChatsPreferencesActivity";
         final String appearance = "com.exteragram.messenger.preferences.appearance.AppearancePreferencesActivity";
 
         put(c, Keys.HidePhone, extera("hidePhoneNumber", general,
@@ -190,6 +199,10 @@ public final class NativeFeatureRegistry {
         put(c, Keys.DisableNumberRounding, extera("disableNumberRounding", general,
                 "DisableNumberRounding", "Disable Number Rounding", "exteraGram > General",
                 exteraBool("getDisableNumberRounding", "setDisableNumberRounding")));
+
+        put(c, Keys.DisableNextChannel, extera("quickTransitions", chats,
+                "QuickTransitions", "Quick Swipe Transition", "exteraGram > Chats",
+                exteraBool("getQuickTransitionForChannels", "setQuickTransitionForChannels").inverted()));
     }
 
     private static NativeConfigBinding exteraBool(String getter, String setter) {
@@ -330,6 +343,9 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.AlwaysShowDownloads, nagramNa(general, "AlwaysShowDownloadIcon",
                 "Always Show Download Icon", "Nagram > General"));
+
+        put(c, Keys.DisableNextChannel, nagramNeko(chat, "disableSwipeToNextChannel",
+                "Disable swipe to next channel", "Nagram > Chats"));
     }
 
     // =========================================================================
@@ -460,6 +476,9 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.LocalPremiumStatus, nagramNeko(ayuMoments, "localPremium",
                 "Local Premium", "Nagram X Fork > AyuMoments"));
+
+        put(c, Keys.DisableNextChannel, nagramNeko(chat, "disableSwipeToNextChannel",
+                "Disable Swipe to Next Channel", "Nagram X Fork > Chats"));
     }
 
     // =========================================================================
@@ -468,6 +487,7 @@ public final class NativeFeatureRegistry {
     private static void registerNekogram() {
         final ClientManager.Client c = ClientManager.Client.Nekogram;
         final String appearance = "tw.nekomimi.nekogram.settings.NekoAppearanceSettingsActivity";
+        final String chat = "tw.nekomimi.nekogram.settings.NekoChatSettingsActivity";
         final String experimental = "tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity";
 
         put(c, Keys.ShowTimeSeconds, NativeFeatureTarget.fragment(appearance)
@@ -512,6 +532,15 @@ public final class NativeFeatureRegistry {
                 .nativeConfig(NativeConfigBinding.sharedPrefsBool("nekoconfig", "ignoreContentRestriction", false)
                         .withStaticCache(NativeMappingKeys.NEKO_IGNORE_CONTENT_RESTRICTION))
                 .build());
+
+        put(c, Keys.DisableNextChannel, NativeFeatureTarget.fragment(chat)
+                .nativeScroll(NativeScrollMode.NEKOGRAM_SCROLL_TO_ROW, "disableJumpToNext")
+                .resKeys("DisableJumpToNextChannel")
+                .texts("Disable \"Jump to Next Channel\"", "Disable Jump to Next Channel")
+                .hint("Nekogram > Chats")
+                .nativeConfig(NativeConfigBinding.sharedPrefsBool("nekoconfig", "disableJumpToNextChannel", false)
+                        .withStaticCache(NativeMappingKeys.NEKO_DISABLE_JUMP_TO_NEXT_CHANNEL))
+                .build());
     }
 
     // =========================================================================
@@ -554,6 +583,9 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.HideTyping, momoItem(chat, "disableChatAction", "disableChatActionRow",
                 "Don't send my input status", "Momogram > Chats", "DisableChatAction"));
+
+        put(c, Keys.DisableNextChannel, momoItem(chat, "disableSwipeToNextChannel", "disableSwipeToNextRow",
+                "Disable swipe to next channel", "Momogram > Chats", "disableSwipeToNextChannel"));
 
         put(c, Keys.HideStoryView, momoItem(chat, "disableSendReadStories", "disableSendReadStoriesRow",
                 "Disable Send Read Stories", "Momogram > Chats", "DisableSendReadStories"));
@@ -632,6 +664,12 @@ public final class NativeFeatureRegistry {
                 .hint("Forkgram > Fork Settings")
                 .build());
 
+        map.put(Keys.DisableNextChannel, NativeFeatureTarget.fragment(forkSettings)
+                .texts("Disable slide to next channel")
+                .hint("Forkgram > Fork Settings")
+                .nativeConfig(NativeConfigBinding.sharedPrefsBool("mainconfig", "disableSlideToNextChannel", false))
+                .build());
+
         registerShared(map, ClientManager.Client.forkgram);
     }
 
@@ -703,6 +741,11 @@ public final class NativeFeatureRegistry {
                 new String[]{"showShortMemberRow"}, new String[]{"Rounding members count"},
                 "Telegraph > Chats", "show_short_member", false,
                 NativeMappingKeys.TG_SHOW_SHORT_MEMBER, true));
+
+        put(c, Keys.DisableNextChannel, telegraphBool(chat,
+                new String[]{"jumpToNextChannelRow"}, new String[]{"Jump to next channel"},
+                "Telegraph > Chats", "chat_jump_next_channel", true,
+                NativeMappingKeys.TG_JUMP_NEXT_CHANNEL, true));
     }
 
     // =========================================================================

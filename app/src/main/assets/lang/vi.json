@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Ngăn Telegram ghi các tệp nhật ký gỡ lỗi và mạng",
   "DisableChannelSwipeBack": "Tắt vuốt chuyển kênh",
   "DisableChannelSwipeBackDesc": "Tắt thao tác vuốt trái/phải để nhảy sang kênh khác",
+  "DisableNextChannel": "Tắt kéo lên để chuyển kênh",
+  "DisableNextChannelDesc": "Ngăn thao tác kéo lên ở cuối kênh để chuyển sang kênh tiếp theo",
   "DisableNumberRounding": "Tắt làm tròn số",
   "DisableNumberRoundingDesc": "Hiển thị số chính xác thay vì làm tròn, ví dụ 5.3K -> 5300",
   "DisableProfileSwipeBack": "Tắt vuốt quay lại ở trang cá nhân",

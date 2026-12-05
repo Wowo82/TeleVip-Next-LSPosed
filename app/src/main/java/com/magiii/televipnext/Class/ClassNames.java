@@ -153,4 +153,6 @@ public class ClassNames {
     public static final String TL_MESSAGES_TRANSLATED_RICH_MESSAGE = "org.telegram.tgnet.TLRPC$TL_messages_translatedRichMessage";
     public static final String TL_TEXT_WITH_ENTITIES = "org.telegram.tgnet.TLRPC$TL_textWithEntities";
     public static final String TL_ERROR = "org.telegram.tgnet.TLRPC$TL_error";
+    public static final String CHAT_PULLING_DOWN_DRAWABLE = "org.telegram.ui.ChatPullingDownDrawable";
+    public static final String CHAT_LAYOUT_MANAGER = "org.telegram.ui.ChatActivity$ChatLayoutManager";
 }

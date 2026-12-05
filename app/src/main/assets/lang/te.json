@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "డీబగ్ మరియు నెట్‌వర్క్ లాగ్ ఫైల్‌లను టెలిగ్రామ్ వ్రాయకుండా నిరోధిస్తుంది",
   "DisableChannelSwipeBack": "ఛానెల్ స్వైప్ బ్యాక్ నిలిపివేయండి",
   "DisableChannelSwipeBackDesc": "ఛానెల్‌ల మధ్య వెళ్లడానికి ఎడమ/కుడి స్వైప్‌ను నిలిపివేస్తుంది",
+  "DisableNextChannel": "తదుపరి ఛానెల్‌కు పైకి లాగడం నిలిపివేయి",
+  "DisableNextChannelDesc": "ఛానెల్ దిగువన పైకి లాగి తదుపరి ఛానెల్‌కు వెళ్లడాన్ని నిరోధిస్తుంది",
   "DisableNumberRounding": "నంబర్ రౌండింగ్ నిలిపివేయండి",
   "DisableNumberRoundingDesc": "ఖచ్చితమైన సంఖ్యలను చూపిస్తుంది, ఉదాహరణకు 5.3K బదులు 5300",
   "DisableProfileSwipeBack": "ప్రొఫైల్ స్వైప్ బ్యాక్ నిలిపివేయండి",

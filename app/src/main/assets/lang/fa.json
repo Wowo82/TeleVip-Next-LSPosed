@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "از نوشتن فایل‌های لاگ اشکال‌زدایی و شبکه توسط تلگرام جلوگیری می‌کند",
   "DisableChannelSwipeBack": "غیرفعال کردن بک زدن تو کانال",
   "DisableChannelSwipeBackDesc": "غیرفعال کردن کشیدن چپ/راست برای جابه‌جایی بین کانال‌ها",
+  "DisableNextChannel": "غیرفعال کردن کشیدن به کانال بعدی",
+  "DisableNextChannelDesc": "از کشیدن به بالا در انتهای کانال برای رفتن به کانال بعدی جلوگیری می‌کند",
   "DisableNumberRounding": "غیرفعال کردن گرد کردن اعداد",
   "DisableNumberRoundingDesc": "نمایش اعداد دقیق به جای خلاصه‌سازی، مثلاً 5300 به جای 5.3K",
   "DisableProfileSwipeBack": "غیرفعال کردن بک زدن تو پروفایل",

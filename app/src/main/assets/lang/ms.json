@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Menghalang Telegram daripada menulis fail log nyahpepijat dan rangkaian",
   "DisableChannelSwipeBack": "Matikan Leret Balik Saluran",
   "DisableChannelSwipeBackDesc": "Melumpuhkan leret kiri/kanan untuk berpindah antara saluran",
+  "DisableNextChannel": "Matikan Tarik ke Saluran Seterusnya",
+  "DisableNextChannelDesc": "Menghalang tarik ke atas di bahagian bawah saluran untuk beralih ke saluran seterusnya",
   "DisableNumberRounding": "Matikan Pembundaran Nombor",
   "DisableNumberRoundingDesc": "Memaparkan angka sebenar, contohnya 5300 berbanding 5.3K",
   "DisableProfileSwipeBack": "Matikan Leret Balik Profil",

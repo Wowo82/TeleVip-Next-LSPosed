@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "阻止 Telegram 写入调试和网络日志文件",
   "DisableChannelSwipeBack": "禁用频道滑动返回",
   "DisableChannelSwipeBackDesc": "禁用左右滑动切换频道",
+  "DisableNextChannel": "禁用上拉切换下一个频道",
+  "DisableNextChannelDesc": "防止在频道底部上拉以跳转到下一个频道",
   "DisableNumberRounding": "禁用数字四舍五入",
   "DisableNumberRoundingDesc": "显示精确数字，例如显示 5300 而不是 5.3K",
   "DisableProfileSwipeBack": "禁用个人资料滑动返回",

@@ -6,6 +6,7 @@ import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.DisableChannelSwipeBack;
+import com.magiii.televipnext.features.ui.DisableNextChannel;
 import com.magiii.televipnext.features.ui.DisableNumberRounding;
 import com.magiii.televipnext.features.ui.DisableProfileSwipeBack;
 import com.magiii.televipnext.features.ui.EnableNewsFeed;
@@ -122,6 +123,7 @@ public class ConfigManager {
     public static ConfigItem hidePinnedMessages;
     public static ConfigItem disableChannelSwipeBack;
     public static ConfigItem disableProfileSwipeBack;
+    public static ConfigItem disableNextChannel;
     public static ConfigItem hideProxySponsor;
     public static ConfigItem hideSponsoredAds;
     public static ConfigItem showUserID;
@@ -366,6 +368,9 @@ public class ConfigManager {
 
         disableProfileSwipeBack = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableProfileSwipeBack, ConfigPreferences.getBoolean(Keys.DisableProfileSwipeBack), DisableProfileSwipeBack::init));
         items.add(disableProfileSwipeBack);
+
+        disableNextChannel = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNextChannel, ConfigPreferences.getBoolean(Keys.DisableNextChannel), DisableNextChannel::init));
+        items.add(disableNextChannel);
 
         hideProxySponsor = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideProxySponsor, true, ConfigPreferences.getBoolean(Keys.HideProxySponsor), HideProxySponsor::init));
         items.add(hideProxySponsor);

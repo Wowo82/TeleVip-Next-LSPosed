@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Prevents Telegram from writing debug and network log files",
   "DisableChannelSwipeBack": "Disable Channel Swipe Back",
   "DisableChannelSwipeBackDesc": "Disables swiping left/right to jump between channels",
+  "DisableNextChannel": "Disable Pull Up to Next Channel",
+  "DisableNextChannelDesc": "Prevents pulling up at the bottom of a channel to jump to the next channel",
   "DisableNumberRounding": "Disable Number Rounding",
   "DisableNumberRoundingDesc": "Shows exact counts, for example 5300 instead of 5.3K",
   "DisableProfileSwipeBack": "Disable Profile Swipe Back",

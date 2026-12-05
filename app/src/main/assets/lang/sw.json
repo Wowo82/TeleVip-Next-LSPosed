@@ -110,6 +110,8 @@
   "DisableAppLoggingDesc": "Huzuia Telegram kuandika faili za kumbukumbu za utatuzi na mtandao",
   "DisableChannelSwipeBack": "Zima Kusogeza kwa Chaneli",
   "DisableChannelSwipeBackDesc": "Huzima kusogeza kushoto/kulia kuruka kati ya chaneli",
+  "DisableNextChannel": "Zima kuvuta juu kwenda chaneli inayofuata",
+  "DisableNextChannelDesc": "Huzuia kuvuta juu chini ya chaneli ili kuruka hadi chaneli inayofuata",
   "DisableNumberRounding": "Zima Ukadiriaji wa Nambari",
   "DisableNumberRoundingDesc": "Huonyesha idadi kamili, kwa mfano 5300 badala ya 5.3K",
   "DisableProfileSwipeBack": "Zima Kusogeza kwa Wasifu",
