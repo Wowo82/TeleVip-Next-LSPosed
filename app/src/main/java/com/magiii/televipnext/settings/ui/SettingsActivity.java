@@ -46,6 +46,8 @@ import com.magiii.televipnext.features.connections.ProxyScraper;
 import com.magiii.televipnext.features.connections.ProxyScraperConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
+import com.magiii.televipnext.features.translator.TranslatorConfig;
+import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
@@ -1524,6 +1526,7 @@ public class SettingsActivity {
         boolean isBottomBarTabs = Keys.HideBottomBarTabs.equals(key);
         boolean isProxyScraper = Keys.ProxyScraper.equals(key);
         boolean isMessageFilters = Keys.MessageFilters.equals(key);
+        boolean isTranslatorProvider = Keys.TranslatorProvider.equals(key);
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
@@ -1576,7 +1579,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1669,6 +1672,8 @@ public class SettingsActivity {
                 valTv.setText(getProxyScraperLabel());
             } else if (isMessageFilters) {
                 valTv.setText(getMessageFiltersLabel());
+            } else if (isTranslatorProvider) {
+                valTv.setText(getTranslatorProviderLabel());
             } else {
                 valTv.setText(getBottomBarTabsLabel());
             }
@@ -1723,6 +1728,16 @@ public class SettingsActivity {
                                 }
                                 MessageFilterHooks.refreshVisibleViews();
                             }));
+                } else if (isTranslatorProvider) {
+                    nativeChipController.confirmNativeConflictIfNeeded(item, () ->
+                            TranslatorSheet.show(context, p, () -> {
+                                boolean enabled = TranslatorConfig.isEnabled();
+                                item.setEnable(enabled);
+                                valTv.setText(getTranslatorProviderLabel());
+                                if (enabled) {
+                                    TranslatorHooks.init();
+                                }
+                            }));
                 } else {
                     nativeChipController.confirmNativeConflictIfNeeded(item, () ->
                             BottomBarTabsSheet.show(context, p, () -> {
@@ -1771,6 +1786,11 @@ public class SettingsActivity {
                     + Translator.get(Keys.FilterPresetsTitle) + " "
                     + Translator.get(Keys.FilterHideBlockedTitle)
                     + " keyword filter anti-ad shadow ban block spam";
+        } else if (isTranslatorProvider) {
+            extraTerms = Translator.get(Keys.TranslatorSectionProvider) + " "
+                    + Translator.get(Keys.TranslatorUnlockChatTitle) + " "
+                    + Translator.get(Keys.TranslatorTargetLangTitle)
+                    + " google bing yandex deepl deeplx openai chatgpt gemini deepseek translate";
         }
         registerSearchEntry(key, row, Translator.get(key), subtitle, null, extraTerms);
         return wrapper;
@@ -2133,6 +2153,12 @@ public class SettingsActivity {
                 Translator.get(Keys.FilterStatusRules),
                 Translator.get(Keys.FilterStatusBans),
                 Translator.get(Keys.FilterStatusRulesBans));
+    }
+
+    private String getTranslatorProviderLabel() {
+        return TranslatorConfig.formatSummaryLabel(
+                TranslatorConfig.getState(),
+                Translator.get(Keys.TranslatorStatusOff));
     }
 
     private LinearLayout.LayoutParams marginLp(int l, int t, int r, int b) {

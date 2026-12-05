@@ -146,4 +146,11 @@ public class ClassNames {
     public static final String TLRPC_UPDATES = "org.telegram.tgnet.TLRPC$Updates";
     public static final String DIALOG_CELL = "org.telegram.ui.Cells.DialogCell";
     public static final String DOWNLOAD_CONTROLLER = "org.telegram.messenger.DownloadController";
+    public static final String TRANSLATE_CONTROLLER = "org.telegram.messenger.TranslateController";
+    public static final String TL_MESSAGES_TRANSLATE_TEXT = "org.telegram.tgnet.TLRPC$TL_messages_translateText";
+    public static final String TL_MESSAGES_TRANSLATE_RESULT = "org.telegram.tgnet.TLRPC$TL_messages_translateResult";
+    public static final String TL_MESSAGES_TRANSLATE_RICH_MESSAGE = "org.telegram.tgnet.TLRPC$TL_messages_translateRichMessage";
+    public static final String TL_MESSAGES_TRANSLATED_RICH_MESSAGE = "org.telegram.tgnet.TLRPC$TL_messages_translatedRichMessage";
+    public static final String TL_TEXT_WITH_ENTITIES = "org.telegram.tgnet.TLRPC$TL_textWithEntities";
+    public static final String TL_ERROR = "org.telegram.tgnet.TLRPC$TL_error";
 }

@@ -490,4 +490,42 @@ public class Keys {
     public static final String FilterTplGambling = "FilterTplGambling";
     public static final String FilterTplButtons = "FilterTplButtons";
     public static final String FilterTplForwarded = "FilterTplForwarded";
+
+    // Third-Party Translator Provider
+    public static final String TranslatorProvider = "TranslatorProvider";
+    public static final String TranslatorProviderData = "TranslatorProviderData";
+    public static final String TranslatorProviderDesc = "TranslatorProviderDesc";
+    public static final String TranslatorStatusOff = "TranslatorStatusOff";
+    public static final String TranslatorEnableTitle = "TranslatorEnableTitle";
+    public static final String TranslatorEnableDesc = "TranslatorEnableDesc";
+    public static final String TranslatorSectionProvider = "TranslatorSectionProvider";
+    public static final String TranslatorGoogleDesc = "TranslatorGoogleDesc";
+    public static final String TranslatorBingDesc = "TranslatorBingDesc";
+    public static final String TranslatorYandexDesc = "TranslatorYandexDesc";
+    public static final String TranslatorDeepLDesc = "TranslatorDeepLDesc";
+    public static final String TranslatorOpenAIDesc = "TranslatorOpenAIDesc";
+    public static final String TranslatorSectionCredentials = "TranslatorSectionCredentials";
+    public static final String TranslatorApiKeyLabel = "TranslatorApiKeyLabel";
+    public static final String TranslatorDeepLKeyHint = "TranslatorDeepLKeyHint";
+    public static final String TranslatorDeepLUrlLabel = "TranslatorDeepLUrlLabel";
+    public static final String TranslatorDeepLUrlHint = "TranslatorDeepLUrlHint";
+    public static final String TranslatorOpenAIBaseUrlLabel = "TranslatorOpenAIBaseUrlLabel";
+    public static final String TranslatorOpenAIKeyHint = "TranslatorOpenAIKeyHint";
+    public static final String TranslatorOpenAIModelLabel = "TranslatorOpenAIModelLabel";
+    public static final String TranslatorOpenAIPromptLabel = "TranslatorOpenAIPromptLabel";
+    public static final String TranslatorOpenAIPromptHint = "TranslatorOpenAIPromptHint";
+    public static final String TranslatorSaveConfig = "TranslatorSaveConfig";
+    public static final String TranslatorConfigSaved = "TranslatorConfigSaved";
+    public static final String TranslatorSectionOptions = "TranslatorSectionOptions";
+    public static final String TranslatorUnlockChatTitle = "TranslatorUnlockChatTitle";
+    public static final String TranslatorUnlockChatDesc = "TranslatorUnlockChatDesc";
+    public static final String TranslatorAutoFallbackTitle = "TranslatorAutoFallbackTitle";
+    public static final String TranslatorAutoFallbackDesc = "TranslatorAutoFallbackDesc";
+    public static final String TranslatorTargetLangTitle = "TranslatorTargetLangTitle";
+    public static final String TranslatorTargetLangAuto = "TranslatorTargetLangAuto";
+    public static final String TranslatorSectionTest = "TranslatorSectionTest";
+    public static final String TranslatorTestHint = "TranslatorTestHint";
+    public static final String TranslatorTestBtn = "TranslatorTestBtn";
+    public static final String TranslatorTesting = "TranslatorTesting";
+    public static final String TranslatorTestError = "TranslatorTestError";
 }

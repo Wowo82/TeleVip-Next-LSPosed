@@ -26,3 +26,4 @@
     public <init>();
 }
 -keep class com.magiii.televipnext.features.filters.MessageFilterConfig$* { *; }
+-keep class com.magiii.televipnext.features.translator.TranslatorConfig$* { *; }

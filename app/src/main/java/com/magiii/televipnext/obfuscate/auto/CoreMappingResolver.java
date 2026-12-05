@@ -1457,6 +1457,8 @@ final class CoreMappingResolver {
                     }
                 }
             }
+
+            resolveTranslateController(ctx, scanner, baseControllerDesc, msgObjDesc, userConfigDesc);
         }
 
         resolveDialogCell(ctx, scanner, msgObjDesc);
@@ -3560,6 +3562,100 @@ final class CoreMappingResolver {
         if (fallback != null) {
             ctx.addField("MessagesController", "blockePeers", fallback);
         }
+    }
+
+    private static void resolveTranslateController(
+            MappingContext ctx,
+            DexScanner scanner,
+            String baseControllerDesc,
+            String msgObjDesc,
+            String userConfigDesc) {
+        String tcDesc = MappingContext.findClassByStringsWithFallback(
+                scanner, "Lorg/telegram/messenger/", baseControllerDesc, "translating_dialog_languages2");
+        if (tcDesc == null) {
+            tcDesc = MappingContext.findClassByStringsWithFallback(
+                    scanner, "Lorg/telegram/messenger/", baseControllerDesc, "translating_dialog_languages");
+        }
+        if (tcDesc == null) return;
+        ctx.addClass(ClassNames.TRANSLATE_CONTROLLER, tcDesc);
+
+        String isChatEnabled = MappingContext.hasZeroArgMethodNamed(scanner, tcDesc, "isChatTranslateEnabled")
+                ? "isChatTranslateEnabled"
+                : null;
+        if (isChatEnabled == null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+                if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0
+                        && m.usesString("translate_chat_button")) {
+                    isChatEnabled = m.name;
+                    break;
+                }
+            }
+        }
+        if (isChatEnabled != null) {
+            ctx.addMethod("TranslateController", "isChatTranslateEnabled", isChatEnabled);
+        }
+
+        String isPremiumMethod = ctx.methodMap.get("UserConfig#isPremium");
+        String feat0 = null;
+        String feat1 = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+            if (m.isStatic || !"Z".equals(m.returnDesc)) continue;
+            if (m.paramDescs.length == 0) {
+                if ("isFeatureAvailable".equals(m.name)) {
+                    feat0 = m.name;
+                } else if (feat0 == null && isChatEnabled != null && !isChatEnabled.equals(m.name)
+                        && callsMethodNamed(scanner, tcDesc, m, tcDesc, isChatEnabled)
+                        && userConfigDesc != null && isPremiumMethod != null
+                        && callsMethodNamed(scanner, tcDesc, m, userConfigDesc, isPremiumMethod)) {
+                    feat0 = m.name;
+                }
+            } else if (m.paramDescs.length == 1 && "J".equals(m.paramDescs[0])) {
+                if ("isFeatureAvailable".equals(m.name)) {
+                    feat1 = m.name;
+                } else if (feat1 == null && isChatEnabled != null
+                        && callsMethodNamed(scanner, tcDesc, m, tcDesc, isChatEnabled)
+                        && (m.readsFieldNamed("autotranslation")
+                        || (userConfigDesc != null && isPremiumMethod != null
+                        && callsMethodNamed(scanner, tcDesc, m, userConfigDesc, isPremiumMethod)))) {
+                    feat1 = m.name;
+                }
+            }
+        }
+        if (feat0 != null) {
+            ctx.addMethod("TranslateController", "isFeatureAvailable0", feat0);
+        }
+        if (feat1 != null) {
+            ctx.addMethod("TranslateController", "isFeatureAvailable1", feat1);
+        }
+
+        if (msgObjDesc != null) {
+            List<String> pushMethods = new ArrayList<>();
+            for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length < 2) continue;
+                if (!msgObjDesc.equals(m.paramDescs[0])) continue;
+                if ("pushToTranslate".equals(m.name) || m.usesString("pending translation +")) {
+                    if (!pushMethods.contains(m.name)) {
+                        pushMethods.add(m.name);
+                    }
+                }
+            }
+            if (!pushMethods.isEmpty()) {
+                ctx.addMethod("TranslateController", "pushToTranslateMethods", String.join(",", pushMethods));
+            }
+        }
+    }
+
+    private static boolean callsMethodNamed(
+            DexScanner scanner,
+            String ownerDesc,
+            DexScanner.MethodInfo m,
+            String targetOwnerDesc,
+            String targetMethodName) {
+        if (targetOwnerDesc == null || targetMethodName == null) return false;
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(ownerDesc, m.name, m.paramDescs, targetOwnerDesc)) {
+            if (targetMethodName.equals(ref.name)) return true;
+        }
+        return false;
     }
 
     private static void resolveDialogCell(MappingContext ctx, DexScanner scanner, String msgObjDesc) {
