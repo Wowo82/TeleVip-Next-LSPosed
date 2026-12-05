@@ -19,28 +19,36 @@ A dual-API Xposed module (native **libxposed API 101–102** with **Legacy API 9
 - **Hide "Typing..." Indicator**
 - **Hide Story View Status**
 - **Hide Phone Number** (`Off` / `Hide` / `Spoiler`) in Settings & Profile UI
-- **Hide Online Status** (offline visibility)
+- **Hide Online Status** (stay offline while showing real server Last Seen on profiles)
 
-### 💬 Messages
+### 💬 Messages & Chats
+- **Message Filters & Shadow Ban** — filter by keywords, regex, or message types (`Compact` / `Blur` / `Hide` modes), shadow-ban senders or forwarded sources, per-chat whitelists, and JSON import/export
+- **Third-Party Translator Provider** — translate messages via Google, Bing, Yandex, DeepL, or OpenAI-compatible APIs with whole-chat translate unlock and automatic fallback
 - **Show Deleted Messages** with per-chat-type filtering (Private / Groups / Channels), local single-message delete menu, and bulk clear
-- **Show Message ID** alongside timestamps
-- **Save Message Edit History** locally with in-menu history viewer
+- **Show Message ID** alongside timestamps (auto-hides temporary negative IDs while sending)
+- **Save Message Edit History** locally with in-menu diff & history viewer
+- **Local Unlimited Pinned Chats** with automatic top-N cloud sync
 
 ### ⚡ Connections & Speed
 - **Download Speed Boost** (`Off` / `Fast` / `Ultra`)
 - **Upload Speed Boost**
+- **MTProto Proxy Scraper** — one-tap proxy fetching from `@ProxyMTProto` or custom channel sources, configurable fetch modes/limits, and dead proxy cleanup
   *(Features already natively built into your client are automatically shown disabled; double-tap them in TeleVip Next settings to jump directly to the client's native option, or unlock them under **Credits → Experimental**)*
 
 ### 📸 Media & Stories
 - **Disable Stories**
+- **Show Media File Size** across photos, videos, albums, self-destruct media, documents, voice, and optional stickers
 - **Save Secret / Self-Destructing Media**
 - **Prevent Media Deletion**
 - **Save Protected Stories** to gallery
 - **Save Voice Messages** (Voice-to-Music saving)
 
 ### 🎨 UI & Customization
+- **Interface Styles & Seasonal Christmas Atmosphere** — switch between `Clean`, `Liquid Glass`, and `Neon Aurora`, plus seasonal Christmas visuals (Santa-hat Ghost, 2-layer snowfall, twinkling fairy lights & holiday charms with `Auto` / `On` / `Off` control)
+- **Pull-to-Search** — pull down anywhere in TeleVip Next Settings for instant cross-tab search
 - **Hide Pinned Messages** banner
-- **Hide Bottom Bar Tabs** (Contacts, Calls/Settings, Profile)
+- **Per-Slot Bottom Bar Tabs** (customize or hide Contacts, Calls/Settings, News Feed, and Profile tabs)
+- **Mutual Contact Badge** across chats, contacts, and profiles
 - **Hide New Chat Button (+)**
 - **Hide Sponsored Ads**
 - **Disable Channel Swipe Back** & **Disable Profile Swipe Back**
@@ -55,10 +63,11 @@ A dual-API Xposed module (native **libxposed API 101–102** with **Legacy API 9
 - **In-App Language Picker & RTL Support** — 42 languages (`Auto`, English, Bahasa Indonesia, Русский, Tiếng Việt, العربية, فارسی, עברית, اردو, Español, Français, Deutsch, Italiano, Português, Türkçe, Українська, 日本語, 한국어, 中文, ไทย, हिन्दी, and more)
 
 ### 🛠️ Other Features
-- **Remove Content Saving Restrictions** (`noforwards`)
+- **Remove Content Saving Restrictions** (`noforwards`, preserving Forum topic & MonoForum routing)
 - **Copy Attribution** (toggle where copied messages came from)
 - **Local Telegram Premium** unlock
-- **Hide App Update Prompts**
+- **Hide App Update Prompts** (including Telegram Beta & 13.4+ inlined updaters)
+- **Disable App Logging** (suppresses Telegram debug & network log files at source)
 - **Fix TL Scheme Parse Errors**
 
 ---
