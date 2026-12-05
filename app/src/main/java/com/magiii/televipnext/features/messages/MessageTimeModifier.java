@@ -1,6 +1,7 @@
 package com.magiii.televipnext.features.messages;
 
 import android.content.res.Resources;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -24,8 +25,14 @@ import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.virtuals.ui.Cells.ChatMessageCell;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -33,7 +40,27 @@ public class MessageTimeModifier {
 
     public static boolean loaded;
     private static boolean formatterHooked;
+    private static boolean pendingRefreshHooked;
     private static final ThreadLocal<Boolean> IN_FORMATTER_HOOK = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> IN_PENDING_REBIND = new ThreadLocal<>();
+    private static final Map<Object, PendingBind> PENDING_ID_CELLS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static Method cachedGetMessageObjectMethod;
+    private static Field cachedCurrentMsgObjField;
+    private static Field cachedForceUpdateField;
+    private static volatile boolean forceUpdateFieldSearched;
+
+    private static final class PendingBind {
+        final Method setMsgMethod;
+        final Object msgObj;
+        final Object[] args;
+
+        PendingBind(Method setMsgMethod, Object msgObj, Object[] args) {
+            this.setMsgMethod = setMsgMethod;
+            this.msgObj = msgObj;
+            this.args = args;
+        }
+    }
 
     public static boolean isSecondsEnabled() {
         return ConfigManager.showTimeSeconds != null
@@ -44,20 +71,25 @@ public class MessageTimeModifier {
         if (!loaded) {
             loaded = true;
             try {
-                HMethod.hookMethod(
-                        ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL),
-                        Obfuscate.getMethodName("ChatMessageCell", "measureTime"),
-                        ArgsResolver.merge("measureTime", new Class[]{ClassLoad.getClass(ClassNames.MESSAGE_OBJECT)},
-                                new BaseMethodHook() {
-                                    @Override
-                                    protected void afterMethod(MethodHookParam param) {
-                                        try {
-                                            apply(param.thisObject, param.args[0]);
-                                        } catch (Throwable e) {
-                                            Logger.e(e);
+                Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL);
+                Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT);
+                if (cellCls != null && msgObjCls != null) {
+                    HMethod.hookMethod(
+                            cellCls,
+                            Obfuscate.getMethodName("ChatMessageCell", "measureTime"),
+                            ArgsResolver.merge("measureTime", new Class[]{msgObjCls},
+                                    new BaseMethodHook() {
+                                        @Override
+                                        protected void afterMethod(MethodHookParam param) {
+                                            try {
+                                                apply(param.thisObject, param.args[0]);
+                                            } catch (Throwable e) {
+                                                Logger.e(e);
+                                            }
                                         }
-                                    }
-                                }));
+                                    }));
+                    initPendingIdRefreshHooks(cellCls, msgObjCls);
+                }
             } catch (Throwable e) {
                 Logger.e(e);
             }
@@ -66,6 +98,249 @@ public class MessageTimeModifier {
         if (!formatterHooked && isSecondsEnabled()) {
             initFormatterHook();
         }
+    }
+
+    /**
+     * Tracks ChatMessageCells bound with temporary negative/zero local IDs while sending,
+     * and triggers a clean cell rebind as soon as the server assigns a positive message ID
+     * (covering cases where Telegram only invalidates the check icon without re-calling measureTime).
+     */
+    private static void initPendingIdRefreshHooks(Class<?> cellCls, Class<?> msgObjCls) {
+        if (pendingRefreshHooked) return;
+        pendingRefreshHooked = true;
+        try {
+            String getMsgName = Obfuscate.getMethodName("ChatMessageCell", "getMessageObject");
+            Method getMsg = ReflectHelper.findMethodInHierarchy(cellCls, getMsgName);
+            if (getMsg == null && !"getMessageObject".equals(getMsgName)) {
+                getMsg = ReflectHelper.findMethodInHierarchy(cellCls, "getMessageObject");
+            }
+            if (getMsg != null) {
+                getMsg.setAccessible(true);
+                cachedGetMessageObjectMethod = getMsg;
+            }
+
+            List<Method> publicSetMsg = new ArrayList<>();
+            List<Method> anySetMsg = new ArrayList<>();
+            for (Method m : cellCls.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+                Class<?>[] pts = m.getParameterTypes();
+                if ((pts.length == 5 || pts.length == 6)
+                        && pts[0] == msgObjCls
+                        && pts[2] == boolean.class
+                        && pts[3] == boolean.class
+                        && pts[4] == boolean.class
+                        && (pts.length == 5 || pts[5] == boolean.class)) {
+                    m.setAccessible(true);
+                    anySetMsg.add(m);
+                    if (Modifier.isPublic(m.getModifiers())) {
+                        publicSetMsg.add(m);
+                    }
+                }
+            }
+
+            List<Method> targets = !publicSetMsg.isEmpty() ? publicSetMsg : anySetMsg;
+            if (targets.isEmpty()) return;
+
+            for (final Method target : targets) {
+                HMethod.hookMethod(target, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        if (Boolean.TRUE.equals(IN_PENDING_REBIND.get())) return;
+                        Object cell = param.thisObject;
+                        if (cell == null || param.args == null || param.args.length < 5) return;
+                        Object msgObj = param.args[0];
+                        boolean showId = ConfigManager.showMessageId != null
+                                && ConfigManager.showMessageId.isEnable();
+                        if (!showId || msgObj == null) {
+                            PENDING_ID_CELLS.remove(cell);
+                            return;
+                        }
+                        try {
+                            TLRPC.Message owner = new MessageObject(msgObj).getMessageOwner();
+                            if (owner.get_Message() == null) {
+                                PENDING_ID_CELLS.remove(cell);
+                                return;
+                            }
+                            boolean hasDeleted = (owner.getFlags() & ShowDeletedMessages.FLAG_DELETED) != 0;
+                            int msgId = owner.getId();
+                            if (isPendingMessageId(true, msgId, hasDeleted)) {
+                                Object[] snapshot = param.args.clone();
+                                if (snapshot.length >= 6 && snapshot[5] instanceof Boolean) {
+                                    snapshot[5] = Boolean.FALSE;
+                                }
+                                PENDING_ID_CELLS.put(cell, new PendingBind(target, msgObj, snapshot));
+                            } else {
+                                PENDING_ID_CELLS.remove(cell);
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+            }
+
+            Method onDrawMethod = ReflectHelper.findMethodExactIfExists(cellCls, "onDraw", Canvas.class);
+            if (onDrawMethod != null) {
+                HMethod.hookMethod(onDrawMethod, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (PENDING_ID_CELLS.isEmpty()) return;
+                        Object cell = param.thisObject;
+                        if (!(cell instanceof View)) return;
+                        PendingBind pb = PENDING_ID_CELLS.get(cell);
+                        if (pb == null) return;
+                        checkPendingCellIdConfirmed((View) cell, pb);
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void checkPendingCellIdConfirmed(View cellView, PendingBind pb) {
+        try {
+            Object curMsg = readCurrentMessageObject(cellView);
+            if (curMsg != null && curMsg != pb.msgObj) {
+                PENDING_ID_CELLS.remove(cellView);
+                return;
+            }
+            Object targetMsg = curMsg != null ? curMsg : pb.msgObj;
+            TLRPC.Message owner = new MessageObject(targetMsg).getMessageOwner();
+            if (owner.get_Message() == null) {
+                PENDING_ID_CELLS.remove(cellView);
+                return;
+            }
+            int curId = owner.getId();
+            if (curId > 0) {
+                PENDING_ID_CELLS.remove(cellView);
+                cellView.post(() -> rebindCellForConfirmedId(cellView, pb));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void rebindCellForConfirmedId(View cellView, PendingBind pb) {
+        if (!cellView.isAttachedToWindow()) return;
+        try {
+            Object curMsg = readCurrentMessageObject(cellView);
+            if (curMsg != null && curMsg != pb.msgObj) {
+                return;
+            }
+            TLRPC.Message owner = new MessageObject(pb.msgObj).getMessageOwner();
+            if (owner.get_Message() == null || owner.getId() <= 0) {
+                return;
+            }
+            IN_PENDING_REBIND.set(Boolean.TRUE);
+            Field clearedField = null;
+            Field forceUpdateField = resolveForceUpdateField(pb.msgObj.getClass());
+            boolean setForceUpdate = false;
+            try {
+                if (forceUpdateField != null) {
+                    forceUpdateField.setBoolean(pb.msgObj, true);
+                    setForceUpdate = true;
+                } else {
+                    Field curField = resolveCurrentMessageObjectField(cellView, pb.msgObj);
+                    if (curField != null && curField.get(cellView) == pb.msgObj) {
+                        curField.set(cellView, null);
+                        clearedField = curField;
+                    }
+                }
+                pb.setMsgMethod.invoke(cellView, pb.args);
+                cellView.requestLayout();
+                cellView.invalidate();
+            } catch (Throwable t) {
+                if (clearedField != null) {
+                    try {
+                        if (clearedField.get(cellView) == null) {
+                            clearedField.set(cellView, pb.msgObj);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (setForceUpdate) {
+                    try {
+                        forceUpdateField.setBoolean(pb.msgObj, false);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } finally {
+                IN_PENDING_REBIND.remove();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Field resolveForceUpdateField(Class<?> msgObjCls) {
+        if (!forceUpdateFieldSearched && msgObjCls != null) {
+            forceUpdateFieldSearched = true;
+            Field f = ReflectHelper.findFieldIfExists(msgObjCls, "forceUpdate");
+            if (f != null && f.getType() == boolean.class && !Modifier.isStatic(f.getModifiers())) {
+                f.setAccessible(true);
+                cachedForceUpdateField = f;
+            }
+        }
+        return cachedForceUpdateField;
+    }
+
+    private static Field resolveCurrentMessageObjectField(Object cellView, Object expectedMsgObj) {
+        Field cached = cachedCurrentMsgObjField;
+        if (cached != null) return cached;
+        if (cellView == null || expectedMsgObj == null) return null;
+        Class<?> cellCls = cellView.getClass();
+        Class<?> msgObjCls = expectedMsgObj.getClass();
+
+        String mapped = Obfuscate.getFieldName("ChatMessageCell", "currentMessageObject");
+        Field direct = ReflectHelper.findFieldIfExists(cellCls, mapped);
+        if (direct == null && !"currentMessageObject".equals(mapped)) {
+            direct = ReflectHelper.findFieldIfExists(cellCls, "currentMessageObject");
+        }
+        if (direct != null && !Modifier.isStatic(direct.getModifiers())
+                && direct.getType().isAssignableFrom(msgObjCls)) {
+            direct.setAccessible(true);
+            cachedCurrentMsgObjField = direct;
+            return direct;
+        }
+
+        Field match = null;
+        int matchCount = 0;
+        for (Class<?> c = cellCls; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || !f.getType().isAssignableFrom(msgObjCls)) {
+                    continue;
+                }
+                try {
+                    f.setAccessible(true);
+                    if (f.get(cellView) == expectedMsgObj) {
+                        match = f;
+                        matchCount++;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        if (matchCount == 1 && match != null) {
+            cachedCurrentMsgObjField = match;
+            return match;
+        }
+        return null;
+    }
+
+    private static Object readCurrentMessageObject(Object cell) {
+        Method m = cachedGetMessageObjectMethod;
+        if (m == null || cell == null) return null;
+        try {
+            return m.invoke(cell);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static boolean shouldDisplayMessageId(boolean showIdEnabled, int messageId, boolean hasDeletedFlag) {
+        return showIdEnabled && !hasDeletedFlag && messageId > 0;
+    }
+
+    static boolean isPendingMessageId(boolean showIdEnabled, int messageId, boolean hasDeletedFlag) {
+        return showIdEnabled && !hasDeletedFlag && messageId <= 0;
     }
 
     /**
@@ -172,14 +447,15 @@ public class MessageTimeModifier {
 
             String prefix = null;
             boolean redColor = false;
+            int msgId = message.getId();
 
-            if (id && message.getId() != 0) {
-                prefix = "ID " + message.getId();
-            }
-
-            if (hasDeletedFlag) {
+            if (shouldDisplayMessageId(id, msgId, hasDeletedFlag)) {
+                prefix = "ID " + msgId;
+                PENDING_ID_CELLS.remove(cellObject);
+            } else if (hasDeletedFlag) {
                 prefix = Translator.get(Keys.Deleted);
                 redColor = true;
+                PENDING_ID_CELLS.remove(cellObject);
             }
 
             if (prefix != null)
