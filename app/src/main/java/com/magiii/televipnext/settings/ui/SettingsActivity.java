@@ -401,7 +401,7 @@ public class SettingsActivity {
             rootView.addView(searchOverlay, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-            // 5. Full-screen first-run Welcome / channel join gate (only if not yet joined @televipnext)
+            // 5. Full-screen first-run Welcome notice screen (with optional pre-checked @televipnext join)
             destroyWelcomeGate();
             if (!welcomeUnlockedForSession && WelcomeGate.shouldShowGate()) {
                 welcomeGate = new WelcomeGate(

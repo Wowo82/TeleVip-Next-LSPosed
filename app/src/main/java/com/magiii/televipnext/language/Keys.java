@@ -48,7 +48,17 @@ public class Keys {
     public static final String JoinTeleVip = "JoinTeleVip";
     public static final String JoinedTeleVip = "JoinedTeleVip";
     public static final String WelcomeSubtitle = "WelcomeSubtitle";
+    public static final String WelcomeNoticeHeader = "WelcomeNoticeHeader";
+    public static final String WelcomeNoticePrivacyTitle = "WelcomeNoticePrivacyTitle";
+    public static final String WelcomeNoticePrivacyDesc = "WelcomeNoticePrivacyDesc";
+    public static final String WelcomeNoticeDisclaimerTitle = "WelcomeNoticeDisclaimerTitle";
+    public static final String WelcomeNoticeDisclaimerDesc = "WelcomeNoticeDisclaimerDesc";
+    public static final String WelcomeNoticeTipsTitle = "WelcomeNoticeTipsTitle";
+    public static final String WelcomeNoticeTipsDesc = "WelcomeNoticeTipsDesc";
     public static final String WelcomeJoinChannel = "WelcomeJoinChannel";
+    public static final String WelcomeJoinDesc = "WelcomeJoinDesc";
+    public static final String WelcomeAlreadyJoined = "WelcomeAlreadyJoined";
+    public static final String WelcomeContinue = "WelcomeContinue";
     public static final String WelcomeJoining = "WelcomeJoining";
     public static final String WelcomeChecking = "WelcomeChecking";
     public static final String WelcomeClose = "WelcomeClose";
