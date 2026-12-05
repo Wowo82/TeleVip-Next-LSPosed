@@ -1334,6 +1334,15 @@ final class CoreMappingResolver {
 
                 TgnetMappingResolver.resolveMessagesControllerExtras(ctx, scanner, msgCtrlDesc);
                 TgnetMappingResolver.resolvePinnedDialogsMappings(ctx, scanner, msgCtrlDesc, msgStorageDesc);
+                resolveBlockedPeersField(ctx, scanner, msgCtrlDesc);
+                if (tlObjectDesc != null) {
+                    String getUserOrChat = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getUserOrChat")
+                            ? "getUserOrChat"
+                            : scanner.findSingleMethod(msgCtrlDesc, false, tlObjectDesc, "Ljava/lang/String;");
+                    if (getUserOrChat != null) {
+                        ctx.addMethod("MessagesController", "getUserOrChat", getUserOrChat);
+                    }
+                }
                 if (chatActDesc != null) {
                     String jumpToDate = resolveJumpToDateMethod(scanner, chatActDesc, msgCtrlDesc);
                     if (jumpToDate != null) {
@@ -1419,8 +1428,38 @@ final class CoreMappingResolver {
                     ctx.addMethod("NotificationsController", "removeDeletedMessagesFromNotifications",
                             scanner.findSingleMethod(notifCtrlDesc, false, "V", lsaDesc, "Z"));
                 }
+                String processNewMsgs = MappingContext.hasMethodNamed(scanner, notifCtrlDesc, "processNewMessages")
+                        ? "processNewMessages"
+                        : scanner.findSingleMethod(notifCtrlDesc, false, "V",
+                        "Ljava/util/ArrayList;", "Z", "Z", "Ljava/util/concurrent/CountDownLatch;");
+                if (processNewMsgs != null) {
+                    ctx.addMethod("NotificationsController", "processNewMessages", processNewMsgs);
+                }
+            }
+
+            String downloadCtrlDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", baseControllerDesc, "mobilePreset");
+            if (downloadCtrlDesc != null) {
+                ctx.addClass(ClassNames.DOWNLOAD_CONTROLLER, downloadCtrlDesc);
+                if (msgObjDesc != null) {
+                    String canDlObj = MappingContext.hasMethodNamed(scanner, downloadCtrlDesc, "canDownloadMedia")
+                            ? "canDownloadMedia"
+                            : scanner.findSingleMethod(downloadCtrlDesc, false, "Z", msgObjDesc);
+                    if (canDlObj != null) {
+                        ctx.addMethod("DownloadController", "canDownloadMediaObj", canDlObj);
+                    }
+                }
+                if (tlMessageDesc != null) {
+                    String canDlMsg = MappingContext.hasMethodNamed(scanner, downloadCtrlDesc, "canDownloadMedia")
+                            ? "canDownloadMedia"
+                            : scanner.findSingleMethod(downloadCtrlDesc, false, "I", tlMessageDesc);
+                    if (canDlMsg != null) {
+                        ctx.addMethod("DownloadController", "canDownloadMediaMsg", canDlMsg);
+                    }
+                }
             }
         }
+
+        resolveDialogCell(ctx, scanner, msgObjDesc);
 
         // 4. Other core messenger & UI classes
         String localeCtrlDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", null, "LanguageName");
@@ -2001,6 +2040,7 @@ final class CoreMappingResolver {
                 if (getMsgObjM != null) {
                     ctx.addMethod("ChatMessageCell", "getMessageObject", getMsgObjM.name);
                 }
+                resolveChatMessageCellGroup(ctx, scanner, chatMsgCellDesc, msgObjDesc);
             }
             resolveChatMessageCellMediaOverlays(ctx, scanner, chatMsgCellDesc, msgObjDesc);
             resolveChatMessageCellForwardHeader(ctx, scanner, chatMsgCellDesc, msgObjDesc);
@@ -2057,6 +2097,7 @@ final class CoreMappingResolver {
                     }
                 }
             }
+            resolveChatMessageCellBgDrawMethods(ctx, scanner, chatMsgCellDesc);
         }
 
         // 6. SettingsActivity, SettingCell$Factory, UItem, and legacy DrawerLayoutAdapter
@@ -2931,6 +2972,63 @@ final class CoreMappingResolver {
                 }
             }
         }
+
+        // MessageDrawable#getPath() -> Path
+        for (DexScanner.MethodInfo mi : scanner.getMethods(mdDesc)) {
+            if (!mi.isStatic && mi.paramDescs.length == 0
+                    && "Landroid/graphics/Path;".equals(mi.returnDesc)) {
+                ctx.addMethod("MessageDrawable", "getPath", mi.name);
+                if ("getPath".equals(mi.name)) break;
+            }
+        }
+    }
+
+    private static void resolveChatMessageCellBgDrawMethods(
+            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc) {
+        String mdDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE_DRAWABLE);
+        if (chatMsgCellDesc == null || mdDesc == null) return;
+        Set<String> bgMethods = new java.util.LinkedHashSet<>();
+        for (DexScanner.MethodInfo mi : scanner.getMethods(chatMsgCellDesc)) {
+            if (mi.isStatic) continue;
+            if ("onDraw".equals(mi.name) || "draw".equals(mi.name) || "dispatchDraw".equals(mi.name)) {
+                continue;
+            }
+            boolean takesCanvas = false;
+            for (String pd : mi.paramDescs) {
+                if ("Landroid/graphics/Canvas;".equals(pd)) {
+                    takesCanvas = true;
+                    break;
+                }
+            }
+            if (!takesCanvas) continue;
+            // Exclude drawInternal(Canvas) / full content draw methods that render message text
+            boolean drawsTextLayout = false;
+            for (DexScanner.MethodRef lref : scanner.getCalledMethodsInMethod(
+                    chatMsgCellDesc, mi.name, mi.paramDescs, "Landroid/text/Layout;")) {
+                if ("draw".equals(lref.name)) {
+                    drawsTextLayout = true;
+                    break;
+                }
+            }
+            if (drawsTextLayout) continue;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    chatMsgCellDesc, mi.name, mi.paramDescs, mdDesc)) {
+                boolean refTakesCanvas = false;
+                for (String rpd : ref.paramDescs) {
+                    if ("Landroid/graphics/Canvas;".equals(rpd)) {
+                        refTakesCanvas = true;
+                        break;
+                    }
+                }
+                if (refTakesCanvas) {
+                    bgMethods.add(mi.name);
+                    break;
+                }
+            }
+        }
+        if (!bgMethods.isEmpty()) {
+            ctx.addMethod("ChatMessageCell", "bgDrawMethods", String.join(",", bgMethods));
+        }
     }
 
     private static DexScanner.MethodInfo findGlassSettingsMethod(
@@ -3422,6 +3520,150 @@ final class CoreMappingResolver {
         };
         String found = scanner.findClassByPredicate("Lorg/telegram/messenger/", pred);
         return found != null ? found : scanner.findClassByPredicate(null, pred);
+    }
+
+    private static void resolveBlockedPeersField(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
+        if (msgCtrlDesc == null) return;
+        if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "blockePeers")) {
+            ctx.addField("MessagesController", "blockePeers", "blockePeers");
+            return;
+        }
+        final String LSIA = "Lorg/telegram/messenger/support/LongSparseIntArray;";
+        String fallback = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])) {
+                continue;
+            }
+            List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
+                    msgCtrlDesc, m.name, m.paramDescs, msgCtrlDesc);
+            String lsiaField = null;
+            int lsiaCount = 0;
+            for (DexScanner.FieldInfo rf : reads) {
+                if (LSIA.equals(rf.typeDesc)) {
+                    if (!rf.name.equals(lsiaField)) {
+                        lsiaField = rf.name;
+                        lsiaCount++;
+                    }
+                }
+            }
+            if (lsiaCount != 1 || lsiaField == null) continue;
+            List<DexScanner.MethodRef> blockCalls = scanner.getCalledMethodsInMethod(
+                    msgCtrlDesc, m.name, m.paramDescs, "Lorg/telegram/tgnet/TLRPC$TL_contacts_block;");
+            if (!blockCalls.isEmpty()) {
+                ctx.addField("MessagesController", "blockePeers", lsiaField);
+                return;
+            }
+            if (fallback == null) {
+                fallback = lsiaField;
+            }
+        }
+        if (fallback != null) {
+            ctx.addField("MessagesController", "blockePeers", fallback);
+        }
+    }
+
+    private static void resolveDialogCell(MappingContext ctx, DexScanner scanner, String msgObjDesc) {
+        String dialogCellDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Cells/DialogCell;")
+                ? "Lorg/telegram/ui/Cells/DialogCell;"
+                : scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                    for (DexScanner.MethodInfo m : methods) {
+                        if (!m.isStatic && "setDialogCellDelegate".equals(m.name) && m.paramDescs.length == 1) {
+                            return true;
+                        }
+                    }
+                    return false;
+                });
+        if (dialogCellDesc == null) return;
+        ctx.addClass(ClassNames.DIALOG_CELL, dialogCellDesc);
+
+        if (msgObjDesc != null) {
+            String msgField = MappingContext.hasFieldNamed(scanner, dialogCellDesc, "message")
+                    ? "message"
+                    : scanner.findSingleField(dialogCellDesc, false, msgObjDesc);
+            if (msgField != null) {
+                ctx.addField("DialogCell", "message", msgField);
+            }
+        }
+        if (MappingContext.hasZeroArgMethodNamed(scanner, dialogCellDesc, "buildLayout")) {
+            ctx.addMethod("DialogCell", "buildLayout", "buildLayout");
+        } else {
+            DexScanner.MethodInfo best = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(dialogCellDesc)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
+                        && m.getInsnsSize() >= 2000) {
+                    if (best == null || m.getInsnsSize() > best.getInsnsSize()) {
+                        best = m;
+                    }
+                }
+            }
+            if (best != null) {
+                ctx.addMethod("DialogCell", "buildLayout", best.name);
+            }
+        }
+    }
+
+    private static void resolveChatMessageCellGroup(
+            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String msgObjDesc) {
+        if (chatMsgCellDesc == null || msgObjDesc == null) return;
+        if (MappingContext.hasFieldNamed(scanner, chatMsgCellDesc, "currentMessagesGroup")) {
+            ctx.addField("ChatMessageCell", "currentMessagesGroup", "currentMessagesGroup");
+            return;
+        }
+        // 1. Identify GroupedMessages descriptor from setMessageObject(MessageObject, GroupedMessages, Z, Z, ...)
+        String groupDesc = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length < 5
+                    || !msgObjDesc.equals(m.paramDescs[0])
+                    || !"Z".equals(m.paramDescs[2]) || !"Z".equals(m.paramDescs[3])) {
+                continue;
+            }
+            String cand = m.paramDescs[1];
+            if (cand != null && cand.startsWith("L") && !cand.startsWith("Ljava/") && !cand.startsWith("Landroid/")) {
+                groupDesc = cand;
+                break;
+            }
+        }
+        if (groupDesc == null) return;
+
+        // 2. Single-field fast path
+        String singleField = scanner.findSingleField(chatMsgCellDesc, false, groupDesc);
+        if (singleField != null) {
+            ctx.addField("ChatMessageCell", "currentMessagesGroup", singleField);
+            return;
+        }
+
+        // 3. Disambiguate via zero-arg getter returning GroupedMessages (e.g. getCurrentMessagesGroup())
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+            if (!m.isStatic && m.paramDescs.length == 0 && groupDesc.equals(m.returnDesc)) {
+                List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
+                        chatMsgCellDesc, m.name, m.paramDescs, chatMsgCellDesc);
+                for (DexScanner.FieldInfo rf : reads) {
+                    if (groupDesc.equals(rf.typeDesc)) {
+                        ctx.addField("ChatMessageCell", "currentMessagesGroup", rf.name);
+                        return;
+                    }
+                }
+            }
+        }
+
+        // 4. Fallback: choose the GroupedMessages field read by the most methods in ChatMessageCell
+        String bestField = null;
+        int bestReads = -1;
+        List<DexScanner.MethodInfo> allMethods = scanner.getMethods(chatMsgCellDesc);
+        for (DexScanner.FieldInfo f : scanner.getFields(chatMsgCellDesc)) {
+            if (f.isStatic || !groupDesc.equals(f.typeDesc)) continue;
+            int count = 0;
+            for (DexScanner.MethodInfo m : allMethods) {
+                if (m.readsFieldNamed(f.name)) count++;
+            }
+            if (count > bestReads) {
+                bestReads = count;
+                bestField = f.name;
+            }
+        }
+        if (bestField != null) {
+            ctx.addField("ChatMessageCell", "currentMessagesGroup", bestField);
+        }
     }
 
     private static void resolveChatMessageCellMediaOverlays(

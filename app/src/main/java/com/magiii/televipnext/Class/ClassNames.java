@@ -144,4 +144,6 @@ public class ClassNames {
     public static final String TL_CHANNELS_JOIN_CHANNEL = "org.telegram.tgnet.TLRPC$TL_channels_joinChannel";
     public static final String TL_INPUT_CHANNEL = "org.telegram.tgnet.TLRPC$TL_inputChannel";
     public static final String TLRPC_UPDATES = "org.telegram.tgnet.TLRPC$Updates";
+    public static final String DIALOG_CELL = "org.telegram.ui.Cells.DialogCell";
+    public static final String DOWNLOAD_CONTROLLER = "org.telegram.messenger.DownloadController";
 }

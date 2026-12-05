@@ -44,6 +44,8 @@ import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.NativeFeatureTarget;
 import com.magiii.televipnext.features.connections.ProxyScraper;
 import com.magiii.televipnext.features.connections.ProxyScraperConfig;
+import com.magiii.televipnext.features.filters.MessageFilterConfig;
+import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
@@ -1521,6 +1523,7 @@ public class SettingsActivity {
         boolean isShowMediaFileSize = Keys.ShowMediaFileSize.equals(key);
         boolean isBottomBarTabs = Keys.HideBottomBarTabs.equals(key);
         boolean isProxyScraper = Keys.ProxyScraper.equals(key);
+        boolean isMessageFilters = Keys.MessageFilters.equals(key);
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
@@ -1573,7 +1576,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1664,6 +1667,8 @@ public class SettingsActivity {
                 valTv.setText(getMediaFileSizeLabel());
             } else if (isProxyScraper) {
                 valTv.setText(getProxyScraperLabel());
+            } else if (isMessageFilters) {
+                valTv.setText(getMessageFiltersLabel());
             } else {
                 valTv.setText(getBottomBarTabsLabel());
             }
@@ -1707,6 +1712,17 @@ public class SettingsActivity {
                             ProxyScraper.init();
                         }
                     });
+                } else if (isMessageFilters) {
+                    nativeChipController.confirmNativeConflictIfNeeded(item, () ->
+                            MessageFilterSheet.show(context, p, () -> {
+                                boolean enabled = MessageFilterConfig.isEnabled();
+                                item.setEnable(enabled);
+                                valTv.setText(getMessageFiltersLabel());
+                                if (enabled) {
+                                    MessageFilterHooks.init();
+                                }
+                                MessageFilterHooks.refreshVisibleViews();
+                            }));
                 } else {
                     nativeChipController.confirmNativeConflictIfNeeded(item, () ->
                             BottomBarTabsSheet.show(context, p, () -> {
@@ -1744,11 +1760,18 @@ public class SettingsActivity {
         }
 
         wrapper.addView(row);
-        String extraTerms = isProxyScraper
-                ? (Translator.get(Keys.ProxyScraperRowTitle) + " "
-                        + Translator.get(Keys.ProxyScraperRemoveDeadTitle) + " "
-                        + Translator.get(Keys.ProxyScraperSourcesTitle) + " mtproto channel")
-                : null;
+        String extraTerms = null;
+        if (isProxyScraper) {
+            extraTerms = Translator.get(Keys.ProxyScraperRowTitle) + " "
+                    + Translator.get(Keys.ProxyScraperRemoveDeadTitle) + " "
+                    + Translator.get(Keys.ProxyScraperSourcesTitle) + " mtproto channel";
+        } else if (isMessageFilters) {
+            extraTerms = Translator.get(Keys.FilterTabRules) + " "
+                    + Translator.get(Keys.FilterTabShadowBan) + " "
+                    + Translator.get(Keys.FilterPresetsTitle) + " "
+                    + Translator.get(Keys.FilterHideBlockedTitle)
+                    + " keyword filter anti-ad shadow ban block spam";
+        }
         registerSearchEntry(key, row, Translator.get(key), subtitle, null, extraTerms);
         return wrapper;
     }
@@ -2100,6 +2123,16 @@ public class SettingsActivity {
                 ProxyScraperConfig.isEnabled(),
                 ProxyScraperConfig.getChannels(),
                 Translator.get(Keys.ProxyScraperOff));
+    }
+
+    private String getMessageFiltersLabel() {
+        return MessageFilterConfig.formatSummaryLabel(
+                MessageFilterConfig.getState(),
+                Translator.get(Keys.FilterStatusOff),
+                Translator.get(Keys.FilterStatusOn),
+                Translator.get(Keys.FilterStatusRules),
+                Translator.get(Keys.FilterStatusBans),
+                Translator.get(Keys.FilterStatusRulesBans));
     }
 
     private LinearLayout.LayoutParams marginLp(int l, int t, int r, int b) {

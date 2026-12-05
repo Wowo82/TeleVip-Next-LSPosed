@@ -410,6 +410,15 @@ public final class NativeFeatureRegistry {
         put(c, Keys.SaveEditsHistory, nagramNa(ayuSpy, "EnableSaveEditsHistory",
                 "Save Edits History", "Nagram X Fork > AyuSpy"));
 
+        put(c, Keys.MessageFilters, NativeFeatureTarget.fragment("tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity")
+                .fallbackClasses(ayuMoments)
+                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "RegexFilters")
+                .resKeys("RegexFilters", "RegexFiltersEnabled")
+                .texts("Regex Filters", "Message Filters")
+                .hint("Nagram X Fork > AyuMoments > Regex Filters")
+                .nativeConfig(NativeConfigBinding.nekoConfigItem(NA_CONFIG, "RegexFilters"))
+                .build());
+
         put(c, Keys.ShowMessageID, nagramNa(chat, "ShowMessageID",
                 "Show Message ID", "Nagram X Fork > Chats"));
 

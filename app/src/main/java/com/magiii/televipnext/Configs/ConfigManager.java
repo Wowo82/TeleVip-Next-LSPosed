@@ -14,6 +14,8 @@ import com.magiii.televipnext.features.connections.DownloadSpeed;
 import com.magiii.televipnext.features.connections.ProxyScraper;
 import com.magiii.televipnext.features.connections.ProxyScraperConfig;
 import com.magiii.televipnext.features.connections.UploadSpeed;
+import com.magiii.televipnext.features.filters.MessageFilterConfig;
+import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.media.EnableSavingStories;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.other.FixTLError;
@@ -94,6 +96,7 @@ public class ConfigManager {
     public static ConfigItem showMessageId;
     public static ConfigItem showForwardedDate;
     public static ConfigItem saveEditsHistory;
+    public static ConfigItem messageFilters;
 
     // Connections
     public static ConfigItem connections;
@@ -276,6 +279,9 @@ public class ConfigManager {
 
         saveEditsHistory = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SaveEditsHistory, ConfigPreferences.getBoolean(Keys.SaveEditsHistory), SaveEditsHistory::init));
         items.add(saveEditsHistory);
+
+        messageFilters = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.MessageFilters, MessageFilterConfig.isEnabled(), MessageFilterHooks::init));
+        items.add(messageFilters);
 
         items.add(shadows);
 
@@ -608,6 +614,9 @@ public class ConfigManager {
                     && !showDeletedMessages.isAllSwitchChildrenNative()) {
                 ShowDeletedMessages.initMenuHooks();
             }
+            if (messageFilters != null && !messageFilters.isNativeBuiltIn()) {
+                MessageFilterHooks.init();
+            }
             if (MediaFileSizeConfig.isEnabled()) {
                 ShowMediaFileSize.init();
             }
@@ -647,6 +656,9 @@ public class ConfigManager {
             }
             if (hidePhone != null && hidePhone.hasNativeEquivalent()) {
                 HidePhone.refreshAll();
+            }
+            if (messageFilters != null && messageFilters.hasNativeEquivalent()) {
+                MessageFilterHooks.refreshVisibleViews();
             }
         } catch (Throwable e) {
             Logger.e(e);
