@@ -62,6 +62,7 @@ public final class UiBottomSheet {
     private boolean rtl;
     private final int navTopBarIndex;
     private final List<PageEntry> pageStack = new ArrayList<>();
+    private final List<View> pinnedHeaders = new ArrayList<>();
 
     private ScrollView activeScrollView;
     private int maxScrimAlpha;
@@ -323,6 +324,10 @@ public final class UiBottomSheet {
         } else {
             sheet.addView(view, idx);
         }
+        pinnedHeaders.add(view);
+        if (pageStack.size() > 1) {
+            view.setVisibility(View.GONE);
+        }
     }
 
     /**
@@ -441,6 +446,10 @@ public final class UiBottomSheet {
                 subTv.setText(subtitle);
                 subTv.setVisibility(View.VISIBLE);
             }
+        }
+
+        for (View pinned : pinnedHeaders) {
+            pinned.setVisibility(showBack ? View.GONE : View.VISIBLE);
         }
 
         backBtn.animate().cancel();

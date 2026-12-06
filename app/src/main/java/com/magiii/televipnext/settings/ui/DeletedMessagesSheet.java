@@ -50,7 +50,6 @@ import com.magiii.televipnext.Configs.ConfigPreferences;
 import com.magiii.televipnext.Database.DeletedMediaVault;
 import com.magiii.televipnext.Database.DeletedMessageDatabase;
 import com.magiii.televipnext.base.BaseMethodHook;
-import com.magiii.televipnext.features.filters.MessageSnapshotExtractor;
 import com.magiii.televipnext.features.messages.DeletedBadgeRenderer;
 import com.magiii.televipnext.features.messages.DeletedMessageDetailsSheet;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
@@ -187,7 +186,7 @@ public final class DeletedMessagesSheet {
             };
 
             buildSettingsTab(
-                    activity, sheet, tabBar, p, mediumTf, rtl, account, mainHandler, dismissed,
+                    activity, sheet, p, mediumTf, rtl, account, mainHandler, dismissed,
                     toastView, hideToastHolder,
                     settingsContainer, () -> {
                         if (reloadArchiveHolder[0] != null) reloadArchiveHolder[0].run();
@@ -808,7 +807,6 @@ public final class DeletedMessagesSheet {
     private static void buildSettingsTab(
             final Activity activity,
             final UiBottomSheet sheet,
-            final View tabBar,
             final UiDesign.Palette p,
             final Typeface mediumTf,
             final boolean rtl,
@@ -1341,7 +1339,7 @@ public final class DeletedMessagesSheet {
         renderExcluded[0].run();
 
         addExBtn.setOnClickListener(v -> openExcludeChatPicker(
-                activity, sheet, tabBar, p, mediumTf, rtl, renderExcluded[0]));
+                activity, sheet, p, mediumTf, rtl, renderExcluded[0]));
 
         parent.addView(excludedCard, exLp);
 
@@ -1394,128 +1392,40 @@ public final class DeletedMessagesSheet {
     }
 
     private static void openExcludeChatPicker(
-            final Activity activity,
-            final UiBottomSheet sheet,
-            final View tabBar,
-            final UiDesign.Palette p,
-            final Typeface mediumTf,
-            final boolean rtl,
-            final Runnable onUpdated) {
-
-        tabBar.setVisibility(View.GONE);
-        LinearLayout page = sheet.pushPage(Translator.get(Keys.DeletedExcludedChats), () -> {
-            tabBar.setVisibility(View.VISIBLE);
-            if (onUpdated != null) onUpdated.run();
-        });
-        if (page == null) {
-            tabBar.setVisibility(View.VISIBLE);
-            return;
-        }
-
-        final List<MessageSnapshotExtractor.LocalDialogInfo> dialogs = MessageSnapshotExtractor.listLocalDialogs();
-
-        EditText filterEt = UiDialog.createEditText(activity, Translator.get(Keys.DeletedSearchHint), InputType.TYPE_CLASS_TEXT);
-        page.addView(filterEt, matchWrap());
-
-        final LinearLayout listCard = createCard(activity, p);
-        LinearLayout.LayoutParams lcLp = matchWrap();
-        lcLp.topMargin = dp(activity, 10);
-        page.addView(listCard, lcLp);
-
-        final Runnable[] renderList = new Runnable[1];
-        renderList[0] = () -> {
-            listCard.removeAllViews();
-            String q = filterEt.getText() != null ? filterEt.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
-            Map<Long, String> excluded = DeletedMessagesConfig.getExcludedDialogs();
-            int shown = 0;
-            for (final MessageSnapshotExtractor.LocalDialogInfo info : dialogs) {
-                if (!q.isEmpty()) {
-                    String titleL = info.title != null ? info.title.toLowerCase(Locale.ROOT) : "";
-                    String unL = info.username != null ? info.username.toLowerCase(Locale.ROOT) : "";
-                    if (!titleL.contains(q) && !unL.contains(q) && !String.valueOf(info.dialogId).contains(q)) {
-                        continue;
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            Runnable onUpdated) {
+        UiChatPickerPage.open(
+                activity,
+                sheet,
+                p,
+                mediumTf,
+                rtl,
+                Translator.get(Keys.DeletedExcludedChats),
+                new UiChatPickerPage.SelectionAdapter() {
+                    @Override
+                    public Map<Long, String> getSelectedSnapshot() {
+                        return DeletedMessagesConfig.getExcludedDialogs();
                     }
-                }
-                if (shown > 0) {
-                    listCard.addView(CreditsSheet.createDivider(activity, p));
-                }
-                boolean isEx = excluded.containsKey(info.dialogId);
-                LinearLayout row = new LinearLayout(activity);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(activity, 16), dp(activity, 11), dp(activity, 16), dp(activity, 11));
-                row.setBackground(UiDesign.createRowRipple(p.ripple));
 
-                LinearLayout textCol = new LinearLayout(activity);
-                textCol.setOrientation(LinearLayout.VERTICAL);
-                TextView t = new TextView(activity);
-                t.setText(info.title);
-                t.setTextColor(p.textPrimary);
-                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-                t.setTypeface(mediumTf);
-                t.setSingleLine(true);
-                t.setEllipsize(TextUtils.TruncateAt.END);
-                t.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-                t.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                textCol.addView(t, matchWrap());
-
-                TextView sub = new TextView(activity);
-                sub.setText(info.username != null && !info.username.isEmpty()
-                        ? ("@" + info.username + " \u00B7 " + info.dialogId)
-                        : String.valueOf(info.dialogId));
-                sub.setTextColor(p.textSecondary);
-                sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-                sub.setSingleLine(true);
-                sub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-                sub.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                textCol.addView(sub, matchWrap());
-
-                UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, isEx, p);
-                LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 28));
-                if (rtl) {
-                    sLp.rightMargin = dp(activity, 12);
-                    row.addView(sw, sLp);
-                    row.addView(textCol, tLp);
-                } else {
-                    tLp.rightMargin = dp(activity, 12);
-                    row.addView(textCol, tLp);
-                    row.addView(sw, sLp);
-                }
-
-                row.setOnClickListener(v -> {
-                    boolean nowExcluded = !DeletedMessagesConfig.isDialogExcluded(info.dialogId);
-                    if (nowExcluded) {
-                        DeletedMessagesConfig.addExcludedDialog(info.dialogId, info.title);
-                    } else {
-                        DeletedMessagesConfig.removeExcludedDialog(info.dialogId);
+                    @Override
+                    public boolean isSelected(long dialogId) {
+                        return DeletedMessagesConfig.isDialogExcluded(dialogId);
                     }
-                    sw.setChecked(nowExcluded, true);
-                    if (onUpdated != null) onUpdated.run();
-                });
 
-                listCard.addView(row, matchWrap());
-                shown++;
-                if (shown >= 80) break;
-            }
-            if (shown == 0) {
-                TextView empty = new TextView(activity);
-                empty.setText(Translator.get(Keys.DeletedNoExcludedChats));
-                empty.setTextColor(p.textMuted);
-                empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-                empty.setGravity(Gravity.CENTER);
-                empty.setPadding(dp(activity, 16), dp(activity, 20), dp(activity, 16), dp(activity, 20));
-                listCard.addView(empty, matchWrap());
-            }
-        };
-        renderList[0].run();
-
-        filterEt.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable s) { renderList[0].run(); }
-        });
+                    @Override
+                    public void setSelected(long dialogId, String title, boolean selected) {
+                        if (selected) {
+                            DeletedMessagesConfig.addExcludedDialog(dialogId, title);
+                        } else {
+                            DeletedMessagesConfig.removeExcludedDialog(dialogId);
+                        }
+                    }
+                },
+                onUpdated);
     }
 
     // =========================================================================

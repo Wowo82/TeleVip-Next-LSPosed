@@ -5,6 +5,7 @@ import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
@@ -14,11 +15,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -33,14 +31,6 @@ public final class MessageSnapshotExtractor {
     private static final ConcurrentHashMap<Class<?>, Method> LSIA_INDEX_OF_KEY_CACHE = new ConcurrentHashMap<>();
     private static volatile Field cachedBlockePeersField;
     private static volatile boolean blockePeersScanned = false;
-    private static volatile Field cachedDialogsDictField;
-    private static volatile boolean dialogsDictScanned = false;
-    private static volatile Method cachedGetDialogsMethod;
-    private static volatile boolean getDialogsScanned = false;
-    private static volatile Method cachedLsaSizeMethod;
-    private static volatile Method cachedLsaValueAtMethod;
-    private static volatile Class<?> cachedDialogFolderClass;
-    private static volatile boolean dialogFolderClassScanned = false;
 
     private MessageSnapshotExtractor() {}
 
@@ -114,242 +104,7 @@ public final class MessageSnapshotExtractor {
      * from {@code MessagesController}'s local cache (0ms, no network).
      */
     public static String resolveLocalPeerTitle(long id) {
-        if (id == 0L) return null;
-        try {
-            MessagesController mc = MessagesController.getMessagesController();
-            if (mc == null) return null;
-            if (id > 0L) {
-                Object user = mc.getUser(id);
-                if (user != null) {
-                    String name = formatUserName(user);
-                    if (name != null) return name;
-                }
-            }
-            long abs = MessageFilterConfig.normalizePeerId(id);
-            if (abs > 0L) {
-                Object chat = mc.getChat(abs);
-                if (chat != null) {
-                    String title = readMappedString(chat, "TLRPC$Chat", "title");
-                    if (title != null && !title.trim().isEmpty()) return title.trim();
-                }
-                if (id < 0L) {
-                    Object user = mc.getUser(abs);
-                    if (user != null) {
-                        String name = formatUserName(user);
-                        if (name != null) return name;
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-        return null;
-    }
-
-    public static final class LocalDialogInfo {
-        public final long dialogId;
-        public final String title;
-        public final String username;
-        public final int scopeBit;
-
-        public LocalDialogInfo(long dialogId, String title, String username, int scopeBit) {
-            this.dialogId = dialogId;
-            this.title = title;
-            this.username = username;
-            this.scopeBit = scopeBit;
-        }
-    }
-
-    /**
-     * Lists locally cached Telegram dialogs (channels, groups, and private chats) from
-     * {@code MessagesController} in recency order without network calls.
-     */
-    public static List<LocalDialogInfo> listLocalDialogs() {
-        Map<Long, LocalDialogInfo> out = new LinkedHashMap<>();
-        try {
-            MessagesController mcWrap = MessagesController.getMessagesController();
-            Object mc = mcWrap != null ? mcWrap.getMessagesControllerObject() : null;
-            if (mc == null) return Collections.emptyList();
-
-            Method getDialogsM = resolveGetDialogsMethod(mc.getClass());
-            if (getDialogsM != null) {
-                for (int folder : new int[]{0, 1}) {
-                    try {
-                        Object listObj = getDialogsM.invoke(mc, folder);
-                        if (listObj instanceof List) {
-                            collectDialogsFromIterable((List<?>) listObj, out);
-                        }
-                    } catch (Throwable ignored) {}
-                }
-            }
-
-            Field dictField = resolveDialogsDictField(mc.getClass());
-            if (dictField != null) {
-                Object dict = dictField.get(mc);
-                if (dict != null) {
-                    Method sizeM = resolveLsaSizeMethod(dict.getClass());
-                    Method valAtM = resolveLsaValueAtMethod(dict.getClass());
-                    if (sizeM != null && valAtM != null) {
-                        int size = (Integer) sizeM.invoke(dict);
-                        List<Object> extra = new ArrayList<>();
-                        for (int i = 0; i < size; i++) {
-                            Object d = valAtM.invoke(dict, i);
-                            if (d != null) extra.add(d);
-                        }
-                        extra.sort((a, b) -> Integer.compare(
-                                readIntField(b, "last_message_date", 0),
-                                readIntField(a, "last_message_date", 0)));
-                        collectDialogsFromIterable(extra, out);
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-        return new ArrayList<>(out.values());
-    }
-
-    /**
-     * Resolves a locally cached user, group, or channel by {@code @username} with its signed
-     * Telegram Android {@code dialogId} ({@code >0} for users, {@code <0} for chats/channels).
-     */
-    public static LocalDialogInfo resolveLocalDialogByUsername(String rawUsername) {
-        String clean = com.magiii.televipnext.virtuals.tgnet.TelegramChannelClient.normalizeUsername(rawUsername);
-        if (clean == null) return null;
-        try {
-            MessagesController mcWrap = MessagesController.getMessagesController();
-            Object mc = mcWrap != null ? mcWrap.getMessagesControllerObject() : null;
-            if (mc == null) return null;
-            String mName = Obfuscate.getMethodName("MessagesController", "getUserOrChat");
-            Method m = ReflectHelper.findMethodExactIfExists(mc.getClass(), mName, String.class);
-            if (m == null && !"getUserOrChat".equals(mName)) {
-                m = ReflectHelper.findMethodExactIfExists(mc.getClass(), "getUserOrChat", String.class);
-            }
-            Object entity = m != null ? m.invoke(mc, clean) : null;
-            if (entity == null) return null;
-
-            Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
-            boolean isChat = chatCls != null && chatCls.isInstance(entity);
-            long rawId = isChat ? readMappedLong(entity, "TLRPC$Chat", "id") : readMappedLong(entity, "TLRPC$User", "id");
-            if (rawId == 0L) rawId = readLongField(entity, "id", 0L);
-            long absId = MessageFilterConfig.normalizePeerId(rawId);
-            if (absId <= 0L) return null;
-
-            if (!isChat) {
-                String chatTitle = readMappedString(entity, "TLRPC$Chat", "title");
-                if (chatTitle != null && !chatTitle.trim().isEmpty()) {
-                    isChat = true;
-                }
-            }
-            long dialogId = isChat ? -absId : absId;
-            int scopeBit = isChat
-                    ? (readMappedBoolean(entity, "TLRPC$Chat", "broadcast", false)
-                    ? MessageFilterConfig.SCOPE_CHANNELS : MessageFilterConfig.SCOPE_GROUPS)
-                    : MessageFilterConfig.SCOPE_PRIVATE;
-            String title = isChat ? readMappedString(entity, "TLRPC$Chat", "title") : formatUserName(entity);
-            if (title == null || title.trim().isEmpty()) {
-                title = "@" + clean;
-            }
-            return new LocalDialogInfo(dialogId, title.trim(), clean, scopeBit);
-        } catch (Throwable ignored) {}
-        return null;
-    }
-
-    private static void collectDialogsFromIterable(List<?> dialogs, Map<Long, LocalDialogInfo> out) {
-        if (dialogs == null) return;
-        for (Object d : dialogs) {
-            if (d == null || isFolderDialogObject(d)) continue;
-            long did = readLongField(d, "id", 0L);
-            if (did == 0L) {
-                did = extractPeerId(readMappedObject(d, "TLRPC$Dialog", "peer"));
-            }
-            if (did == 0L || isEncryptedDialogId(did) || out.containsKey(did)) continue;
-            String title = resolveLocalPeerTitle(did);
-            if (title == null || title.trim().isEmpty()) continue;
-            String username = resolveLocalPeerUsername(did);
-            int scopeBit = did > 0L
-                    ? MessageFilterConfig.SCOPE_PRIVATE
-                    : (isLocalBroadcastChannel(did)
-                    ? MessageFilterConfig.SCOPE_CHANNELS
-                    : MessageFilterConfig.SCOPE_GROUPS);
-            out.put(did, new LocalDialogInfo(did, title.trim(), username, scopeBit));
-        }
-    }
-
-    private static boolean isEncryptedDialogId(long did) {
-        return (did & 0x4000000000000000L) != 0L && (did & 0x8000000000000000L) == 0L;
-    }
-
-    private static boolean isFolderDialogObject(Object d) {
-        if (!dialogFolderClassScanned) {
-            cachedDialogFolderClass = ClassLoad.getClass(ClassNames.TLRPC_TL_DIALOG_FOLDER, Utils.classLoader, false);
-            dialogFolderClassScanned = true;
-        }
-        return cachedDialogFolderClass != null && cachedDialogFolderClass.isInstance(d);
-    }
-
-    private static Method resolveGetDialogsMethod(Class<?> mcCls) {
-        if (getDialogsScanned) return cachedGetDialogsMethod;
-        getDialogsScanned = true;
-        String mapped = Obfuscate.getMethodName("MessagesController", "getDialogs");
-        Method m = mapped != null ? ReflectHelper.findMethodExactIfExists(mcCls, mapped, int.class) : null;
-        if (m == null && !"getDialogs".equals(mapped)) {
-            m = ReflectHelper.findMethodExactIfExists(mcCls, "getDialogs", int.class);
-        }
-        if (m != null && ArrayList.class.isAssignableFrom(m.getReturnType())) {
-            m.setAccessible(true);
-            cachedGetDialogsMethod = m;
-        }
-        return cachedGetDialogsMethod;
-    }
-
-    private static Field resolveDialogsDictField(Class<?> mcCls) {
-        if (dialogsDictScanned) return cachedDialogsDictField;
-        dialogsDictScanned = true;
-        String mapped = Obfuscate.getFieldName("MessagesController", "dialogs_dict");
-        Field f = mapped != null ? ReflectHelper.findFieldIfExists(mcCls, mapped) : null;
-        if (f == null && !"dialogs_dict".equals(mapped)) {
-            f = ReflectHelper.findFieldIfExists(mcCls, "dialogs_dict");
-        }
-        if (f != null) {
-            f.setAccessible(true);
-            cachedDialogsDictField = f;
-        }
-        return cachedDialogsDictField;
-    }
-
-    private static Method resolveLsaSizeMethod(Class<?> lsaCls) {
-        if (cachedLsaSizeMethod != null) return cachedLsaSizeMethod;
-        Method exact = ReflectHelper.findMethodExactIfExists(lsaCls, "size");
-        if (exact != null && exact.getReturnType() == int.class) {
-            exact.setAccessible(true);
-            cachedLsaSizeMethod = exact;
-            return exact;
-        }
-        for (Method m : lsaCls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == int.class
-                    && m.getParameterCount() == 0 && !"hashCode".equals(m.getName())) {
-                m.setAccessible(true);
-                cachedLsaSizeMethod = m;
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static Method resolveLsaValueAtMethod(Class<?> lsaCls) {
-        if (cachedLsaValueAtMethod != null) return cachedLsaValueAtMethod;
-        Method exact = ReflectHelper.findMethodExactIfExists(lsaCls, "valueAt", int.class);
-        if (exact != null && exact.getReturnType() == Object.class) {
-            exact.setAccessible(true);
-            cachedLsaValueAtMethod = exact;
-            return exact;
-        }
-        for (Method m : lsaCls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == Object.class
-                    && m.getParameterCount() == 1 && m.getParameterTypes()[0] == int.class) {
-                m.setAccessible(true);
-                cachedLsaValueAtMethod = m;
-                return m;
-            }
-        }
-        return null;
+        return LocalDialogCatalog.resolvePeerTitle(id);
     }
 
     public static final class LocalPeerInfo {
@@ -365,24 +120,7 @@ public final class MessageSnapshotExtractor {
     }
 
     public static String resolveLocalPeerUsername(long id) {
-        if (id == 0L) return null;
-        try {
-            MessagesController mc = MessagesController.getMessagesController();
-            if (mc == null) return null;
-            long abs = MessageFilterConfig.normalizePeerId(id);
-            boolean isUser = id > 0L;
-            Object entity = isUser ? mc.getUser(id) : mc.getChat(abs);
-            if (entity == null && abs > 0L) {
-                entity = mc.getUser(abs);
-                if (entity != null) isUser = true;
-            }
-            if (entity == null) return null;
-            String un = isUser
-                    ? readMappedString(entity, "TLRPC$User", "username")
-                    : readStringField(entity, "username");
-            if (un != null && !un.trim().isEmpty()) return un.trim();
-        } catch (Throwable ignored) {}
-        return null;
+        return LocalDialogCatalog.resolvePeerUsername(id);
     }
 
     /**
@@ -696,17 +434,7 @@ public final class MessageSnapshotExtractor {
      * ({@code TLRPC$Chat.broadcast == true}), as opposed to a group / supergroup or private chat.
      */
     public static boolean isLocalBroadcastChannel(long dialogId) {
-        if (dialogId >= 0L) return false;
-        try {
-            MessagesController mc = MessagesController.getMessagesController();
-            if (mc == null) return false;
-            long abs = MessageFilterConfig.normalizePeerId(dialogId);
-            if (abs <= 0L) return false;
-            Object chat = mc.getChat(abs);
-            return chat != null && readMappedBoolean(chat, "TLRPC$Chat", "broadcast", false);
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return LocalDialogCatalog.isBroadcastChannel(dialogId);
     }
 
     private static boolean isLocalUserBot(long userId) {
@@ -832,17 +560,6 @@ public final class MessageSnapshotExtractor {
         try {
             f.setAccessible(true);
             return f.getBoolean(obj);
-        } catch (Throwable ignored) {
-            return def;
-        }
-    }
-
-    private static int readIntField(Object obj, String name, int def) {
-        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-        if (f == null || f.getType() != int.class) return def;
-        try {
-            f.setAccessible(true);
-            return f.getInt(obj);
         } catch (Throwable ignored) {
             return def;
         }

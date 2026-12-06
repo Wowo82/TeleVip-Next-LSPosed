@@ -5,31 +5,23 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.text.Editable;
 import android.text.TextUtils;
-import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.inputmethod.InputMethodManager;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.FilterRule;
-import com.magiii.televipnext.features.filters.MessageSnapshotExtractor;
-import com.magiii.televipnext.features.filters.MessageSnapshotExtractor.LocalDialogInfo;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
-import com.magiii.televipnext.virtuals.tgnet.TelegramChannelClient;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -39,10 +31,6 @@ import java.util.Map;
  * specific chats chosen via an in-sheet searchable Telegram dialog picker.
  */
 final class FilterScopePicker {
-
-    private static final int MAX_VISIBLE_PICKER_ROWS = 100;
-    private static final int ERROR_COLOR_LIGHT = 0xFFD93025;
-    private static final int ERROR_COLOR_DARK = 0xFFFF6B6B;
 
     private static final int[] CATEGORY_BITS = {
             MessageFilterConfig.SCOPE_CHANNELS,
@@ -131,7 +119,7 @@ final class FilterScopePicker {
         WrapChipGroup categoryGroup = new WrapChipGroup(activity, 6f, 6f, rtl);
         for (int i = 0; i < CATEGORY_BITS.length; i++) {
             final int bit = CATEGORY_BITS[i];
-            TextView chip = buildToggleChip(activity, p, mediumTf, catLabels[i]);
+            TextView chip = UiChatPickerPage.buildToggleChip(activity, p, mediumTf, catLabels[i]);
             chip.setOnClickListener(v -> {
                 chatScopeMask ^= bit;
                 render();
@@ -168,7 +156,7 @@ final class FilterScopePicker {
 
     private void render() {
         for (int i = 0; i < CATEGORY_BITS.length; i++) {
-            styleToggleChip(activity, p, categoryChips[i], (chatScopeMask & CATEGORY_BITS[i]) != 0);
+            UiChatPickerPage.styleToggleChip(activity, p, categoryChips[i], (chatScopeMask & CATEGORY_BITS[i]) != 0);
         }
 
         chatsChipGroup.removeAllViews();
@@ -262,414 +250,18 @@ final class FilterScopePicker {
 
     private void openChatPickerPage() {
         if (beforeOpenPicker != null) beforeOpenPicker.run();
-        final EditText[] searchEtHolder = new EditText[1];
-        final TelegramChannelClient.Handle[] activeResolve = new TelegramChannelClient.Handle[1];
-        final boolean[] pageClosed = {false};
-
-        Runnable cleanupPicker = () -> {
-            pageClosed[0] = true;
-            hideKeyboard(activity, searchEtHolder[0]);
-            if (activeResolve[0] != null) {
-                activeResolve[0].cancel();
-                activeResolve[0] = null;
-            }
-        };
-
-        LinearLayout page = sheet.pushPage(
-                Translator.get(Keys.FilterPickChatsTitle),
+        UiChatPickerPage.open(
+                activity,
+                sheet,
+                p,
+                mediumTf,
+                rtl,
+                null,
+                UiChatPickerPage.forMap(selectedChats),
                 () -> {
-                    cleanupPicker.run();
                     render();
                     if (onChanged != null) onChanged.run();
                 });
-        if (page == null) return;
-        page.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View v) {}
-            @Override public void onViewDetachedFromWindow(View v) {
-                cleanupPicker.run();
-            }
-        });
-
-        // Collect all locally cached dialogs + ensure any already-selected chats appear at top
-        List<LocalDialogInfo> loaded = MessageSnapshotExtractor.listLocalDialogs();
-        LinkedHashMap<Long, LocalDialogInfo> catalogMap = new LinkedHashMap<>();
-        for (LocalDialogInfo d : loaded) {
-            if (d != null && d.dialogId != 0L) {
-                catalogMap.put(d.dialogId, d);
-            }
-        }
-        List<LocalDialogInfo> allDialogs = new ArrayList<>();
-        for (Map.Entry<Long, String> sel : selectedChats.entrySet()) {
-            long did = sel.getKey();
-            LocalDialogInfo existing = catalogMap.remove(did);
-            if (existing != null) {
-                allDialogs.add(existing);
-            } else {
-                allDialogs.add(new LocalDialogInfo(
-                        did,
-                        resolveChatDisplayName(did, sel.getValue()),
-                        MessageSnapshotExtractor.resolveLocalPeerUsername(did),
-                        inferScopeBit(did)));
-            }
-        }
-        allDialogs.addAll(catalogMap.values());
-
-        // 1. Search Box + Category Filter Pills Card
-        LinearLayout searchCard = createCard(activity, p);
-        searchCard.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
-
-        EditText searchEt = new EditText(activity);
-        searchEtHolder[0] = searchEt;
-        searchEt.setHint(Translator.get(Keys.FilterPickChatsSearch));
-        searchEt.setTextColor(p.textPrimary);
-        searchEt.setHintTextColor(p.textMuted);
-        searchEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        searchEt.setBackground(null);
-        searchEt.setSingleLine(true);
-        searchEt.setGravity(Gravity.CENTER_VERTICAL | (rtl ? Gravity.RIGHT : Gravity.LEFT));
-        searchEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        searchEt.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 6), dp(activity, 8));
-
-        LinearLayout searchPill = new LinearLayout(activity);
-        searchPill.setOrientation(LinearLayout.HORIZONTAL);
-        searchPill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        searchPill.setGravity(Gravity.CENTER_VERTICAL);
-        searchPill.setBackground(UiDesign.createPillDrawable(p, dp(activity, 12f)));
-
-        TextView clearBtn = new TextView(activity);
-        clearBtn.setText("\u00D7");
-        clearBtn.setTextColor(p.textMuted);
-        clearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
-        clearBtn.setGravity(Gravity.CENTER);
-        clearBtn.setVisibility(View.GONE);
-        clearBtn.setOnClickListener(v -> searchEt.setText(""));
-
-        LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(dp(activity, 34), dp(activity, 34));
-        if (rtl) {
-            searchPill.addView(clearBtn, clrLp);
-            searchPill.addView(searchEt, etLp);
-        } else {
-            searchPill.addView(searchEt, etLp);
-            searchPill.addView(clearBtn, clrLp);
-        }
-        searchCard.addView(searchPill, matchWrap());
-
-        // Filter pills: All Chats | Channels | Groups | Private Chats
-        final int[] filterValues = {
-                0,
-                MessageFilterConfig.SCOPE_CHANNELS,
-                MessageFilterConfig.SCOPE_GROUPS,
-                MessageFilterConfig.SCOPE_PRIVATE
-        };
-        final String[] filterLabels = {
-                Translator.get(Keys.FilterScopeAllChats),
-                Translator.get(Keys.FilterScopeChannels),
-                Translator.get(Keys.FilterScopeGroups),
-                Translator.get(Keys.FilterScopePrivate)
-        };
-        final int[] activeFilter = {0};
-        WrapChipGroup filterGroup = new WrapChipGroup(activity, 6f, 6f, rtl);
-        final TextView[] filterChips = new TextView[filterValues.length];
-        for (int i = 0; i < filterValues.length; i++) {
-            filterChips[i] = buildToggleChip(activity, p, mediumTf, filterLabels[i]);
-            filterGroup.addView(filterChips[i]);
-        }
-        LinearLayout.LayoutParams fgLp = matchWrap();
-        fgLp.topMargin = dp(activity, 9);
-        searchCard.addView(filterGroup, fgLp);
-        page.addView(searchCard, matchWrap());
-
-        // 2. Direct @username / ID quick-add card (visible when typing an @username or ID)
-        LinearLayout directCard = createCard(activity, p);
-        directCard.setVisibility(View.GONE);
-        LinearLayout.LayoutParams dcLp = matchWrap();
-        dcLp.topMargin = dp(activity, 10);
-        page.addView(directCard, dcLp);
-
-        // 3. Dialogs List Card
-        LinearLayout listCard = createCard(activity, p);
-        LinearLayout.LayoutParams lcLp = matchWrap();
-        lcLp.topMargin = dp(activity, 10);
-        page.addView(listCard, lcLp);
-
-        // 4. Primary Done button
-        float btnRadius = dp(activity, p.usesFloatingChrome ? 13f : 10f);
-        TextView doneBtn = new TextView(activity);
-        doneBtn.setTextColor(Color.WHITE);
-        doneBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        doneBtn.setTypeface(mediumTf);
-        doneBtn.setGravity(Gravity.CENTER);
-        doneBtn.setBackground(UiDesign.createPrimaryButtonDrawable(p, btnRadius));
-        doneBtn.setForeground(UiDesign.createPillRippleOverlay(Color.argb(46, 255, 255, 255), btnRadius));
-        UiDesign.attachPressScale(doneBtn);
-        doneBtn.setOnClickListener(v -> sheet.popPage());
-        LinearLayout.LayoutParams doneLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 44));
-        doneLp.topMargin = dp(activity, 12);
-        page.addView(doneBtn, doneLp);
-
-        int errorColor = p.light ? ERROR_COLOR_LIGHT : ERROR_COLOR_DARK;
-
-        Runnable syncDoneLabel = () -> {
-            String base = Translator.get(Keys.Done);
-            int cnt = selectedChats.size();
-            doneBtn.setText(cnt > 0 ? (base + " (" + cnt + ")") : base);
-        };
-
-        final Runnable[] renderListHolder = new Runnable[1];
-        renderListHolder[0] = () -> {
-            syncDoneLabel.run();
-            for (int i = 0; i < filterValues.length; i++) {
-                styleToggleChip(activity, p, filterChips[i], activeFilter[0] == filterValues[i]);
-            }
-
-            String rawQuery = searchEt.getText() != null ? searchEt.getText().toString().trim() : "";
-            String lowerQuery = rawQuery.toLowerCase(Locale.US);
-            clearBtn.setVisibility(rawQuery.isEmpty() ? View.GONE : View.VISIBLE);
-
-            // Populate direct @username / numeric ID lookup card if query matches
-            directCard.removeAllViews();
-            directCard.setVisibility(View.GONE);
-            if (!rawQuery.isEmpty()) {
-                Long parsedNumericId = parseManualDialogId(rawQuery);
-                String normUn = parsedNumericId == null ? TelegramChannelClient.normalizeUsername(rawQuery) : null;
-                boolean alreadyExactInList = false;
-                for (LocalDialogInfo d : allDialogs) {
-                    if (parsedNumericId != null && d.dialogId == parsedNumericId) {
-                        alreadyExactInList = true;
-                        break;
-                    }
-                    if (normUn != null && d.username != null && d.username.equalsIgnoreCase(normUn)) {
-                        alreadyExactInList = true;
-                        break;
-                    }
-                }
-                if (!alreadyExactInList && (parsedNumericId != null || (normUn != null && (rawQuery.startsWith("@") || rawQuery.contains("t.me/"))))) {
-                    String displayTarget = parsedNumericId != null ? ("ID " + parsedNumericId) : ("@" + normUn);
-                    LinearLayout row = new LinearLayout(activity);
-                    row.setOrientation(LinearLayout.VERTICAL);
-                    row.setPadding(dp(activity, 14), dp(activity, 11), dp(activity, 14), dp(activity, 11));
-                    row.setBackground(UiDesign.createRowRipple(p.ripple));
-
-                    TextView addTv = new TextView(activity);
-                    addTv.setText("+ " + String.format(Locale.getDefault(),
-                            Translator.get(Keys.FilterPickChatsAddDirect), displayTarget));
-                    addTv.setTextColor(p.accentBlue);
-                    addTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-                    addTv.setTypeface(mediumTf);
-                    addTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-                    addTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                    row.addView(addTv, matchWrap());
-
-                    TextView statusTv = new TextView(activity);
-                    statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-                    statusTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-                    statusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                    statusTv.setVisibility(View.GONE);
-                    LinearLayout.LayoutParams stLp = matchWrap();
-                    stLp.topMargin = dp(activity, 4);
-                    row.addView(statusTv, stLp);
-
-                    row.setOnClickListener(v -> {
-                        hideKeyboard(activity, searchEt);
-                        if (parsedNumericId != null) {
-                            String resolvedTitle = resolveChatDisplayName(parsedNumericId, null);
-                            LocalDialogInfo info = new LocalDialogInfo(
-                                    parsedNumericId,
-                                    resolvedTitle,
-                                    MessageSnapshotExtractor.resolveLocalPeerUsername(parsedNumericId),
-                                    inferScopeBit(parsedNumericId));
-                            selectedChats.put(info.dialogId, info.title);
-                            allDialogs.removeIf(d -> d.dialogId == info.dialogId);
-                            allDialogs.add(0, info);
-                            searchEt.setText("");
-                            render();
-                            if (onChanged != null) onChanged.run();
-                            renderListHolder[0].run();
-                            return;
-                        }
-                        LocalDialogInfo local = MessageSnapshotExtractor.resolveLocalDialogByUsername(normUn);
-                        if (local != null && local.dialogId != 0L) {
-                            selectedChats.put(local.dialogId, local.title);
-                            allDialogs.removeIf(d -> d.dialogId == local.dialogId);
-                            allDialogs.add(0, local);
-                            searchEt.setText("");
-                            render();
-                            if (onChanged != null) onChanged.run();
-                            renderListHolder[0].run();
-                            return;
-                        }
-                        statusTv.setTextColor(p.accentBlue);
-                        statusTv.setText(Translator.get(Keys.FilterShadowBanResolving));
-                        statusTv.setVisibility(View.VISIBLE);
-                        row.setEnabled(false);
-                        if (activeResolve[0] != null) activeResolve[0].cancel();
-                        activeResolve[0] = TelegramChannelClient.resolveChannel(normUn, false, ch -> {
-                            activeResolve[0] = null;
-                            if (pageClosed[0] || !sheet.dialog.isShowing()) return;
-                            row.setEnabled(true);
-                            if (ch != null && ch.channelId > 0L) {
-                                long did = -ch.channelId;
-                                String ttl = resolveChatDisplayName(did, "@" + ch.username);
-                                LocalDialogInfo info = new LocalDialogInfo(
-                                        did, ttl, ch.username, inferScopeBit(did));
-                                selectedChats.put(info.dialogId, info.title);
-                                allDialogs.removeIf(d -> d.dialogId == info.dialogId);
-                                allDialogs.add(0, info);
-                                searchEt.setText("");
-                                render();
-                                if (onChanged != null) onChanged.run();
-                                renderListHolder[0].run();
-                            } else {
-                                statusTv.setTextColor(errorColor);
-                                statusTv.setText(Translator.get(Keys.FilterShadowBanNotFound));
-                                statusTv.setVisibility(View.VISIBLE);
-                            }
-                        });
-                    });
-
-                    directCard.addView(row, matchWrap());
-                    directCard.setVisibility(View.VISIBLE);
-                }
-            }
-
-            // Filter & render dialogs list
-            listCard.removeAllViews();
-            int shown = 0;
-            for (LocalDialogInfo d : allDialogs) {
-                if (activeFilter[0] != 0 && d.scopeBit != activeFilter[0]) {
-                    continue;
-                }
-                if (!lowerQuery.isEmpty()) {
-                    boolean matchTitle = d.title != null && d.title.toLowerCase(Locale.US).contains(lowerQuery);
-                    boolean matchUn = d.username != null && ("@" + d.username).toLowerCase(Locale.US).contains(lowerQuery);
-                    boolean matchId = String.valueOf(d.dialogId).contains(lowerQuery);
-                    if (!matchTitle && !matchUn && !matchId) continue;
-                }
-                if (shown > 0) {
-                    listCard.addView(CreditsSheet.createDivider(activity, p));
-                }
-                listCard.addView(buildDialogPickerRow(d, syncDoneLabel));
-                shown++;
-                if (shown >= MAX_VISIBLE_PICKER_ROWS) break;
-            }
-
-            if (shown == 0) {
-                TextView emptyTv = new TextView(activity);
-                emptyTv.setText(Translator.get(Keys.FilterPickChatsEmpty));
-                emptyTv.setTextColor(p.textSecondary);
-                emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-                emptyTv.setGravity(Gravity.CENTER);
-                emptyTv.setPadding(dp(activity, 16), dp(activity, 20), dp(activity, 16), dp(activity, 20));
-                listCard.addView(emptyTv, matchWrap());
-            }
-        };
-
-        for (int i = 0; i < filterValues.length; i++) {
-            final int fv = filterValues[i];
-            filterChips[i].setOnClickListener(v -> {
-                activeFilter[0] = fv;
-                renderListHolder[0].run();
-            });
-        }
-
-        searchEt.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable s) { renderListHolder[0].run(); }
-        });
-
-        renderListHolder[0].run();
-    }
-
-    private View buildDialogPickerRow(LocalDialogInfo info, Runnable onToggle) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(activity, 54));
-        row.setPadding(dp(activity, 14), dp(activity, 9), dp(activity, 14), dp(activity, 9));
-        row.setBackground(UiDesign.createRowRipple(p.ripple));
-
-        LinearLayout textCol = new LinearLayout(activity);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-        textCol.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-
-        TextView titleTv = new TextView(activity);
-        titleTv.setText(info.title);
-        titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        titleTv.setTypeface(mediumTf);
-        titleTv.setSingleLine(true);
-        titleTv.setEllipsize(TextUtils.TruncateAt.END);
-        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        String typeLabel = scopeBitLabel(info.scopeBit);
-        String subText = !TextUtils.isEmpty(info.username)
-                ? (typeLabel + " \u00B7 @" + info.username)
-                : typeLabel;
-        TextView subTv = new TextView(activity);
-        subTv.setText(subText);
-        subTv.setTextColor(p.textSecondary);
-        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        subTv.setSingleLine(true);
-        subTv.setEllipsize(TextUtils.TruncateAt.END);
-        subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams subLp = matchWrap();
-        subLp.topMargin = dp(activity, 2);
-
-        textCol.addView(titleTv, matchWrap());
-        textCol.addView(subTv, subLp);
-
-        TextView checkView = new TextView(activity);
-        checkView.setGravity(Gravity.CENTER);
-        checkView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        checkView.setTypeface(mediumTf);
-
-        Runnable syncCheck = () -> {
-            boolean checked = selectedChats.containsKey(info.dialogId);
-            GradientDrawable circle = new GradientDrawable();
-            circle.setShape(GradientDrawable.OVAL);
-            if (checked) {
-                circle.setColor(p.accentBlue);
-                checkView.setText("\u2713");
-                checkView.setTextColor(Color.WHITE);
-            } else {
-                circle.setColor(Color.TRANSPARENT);
-                circle.setStroke(dp(activity, 1.5f), p.textMuted);
-                checkView.setText("");
-            }
-            checkView.setBackground(circle);
-        };
-        syncCheck.run();
-
-        LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams ckLp = new LinearLayout.LayoutParams(dp(activity, 24), dp(activity, 24));
-        if (rtl) {
-            ckLp.rightMargin = dp(activity, 12);
-            row.addView(checkView, ckLp);
-            row.addView(textCol, tcLp);
-        } else {
-            tcLp.rightMargin = dp(activity, 12);
-            row.addView(textCol, tcLp);
-            row.addView(checkView, ckLp);
-        }
-
-        row.setOnClickListener(v -> {
-            if (selectedChats.containsKey(info.dialogId)) {
-                selectedChats.remove(info.dialogId);
-            } else {
-                selectedChats.put(info.dialogId, info.title);
-            }
-            syncCheck.run();
-            render();
-            if (onToggle != null) onToggle.run();
-            if (onChanged != null) onChanged.run();
-        });
-        return row;
     }
 
     // -------------------------------------------------------------------------
@@ -723,95 +315,17 @@ final class FilterScopePicker {
     }
 
     static String resolveChatDisplayName(long dialogId, String fallbackTitle) {
-        if (fallbackTitle != null && !fallbackTitle.trim().isEmpty()) {
-            return fallbackTitle.trim();
-        }
-        String live = MessageSnapshotExtractor.resolveLocalPeerTitle(dialogId);
-        if (live != null && !live.trim().isEmpty()) {
-            return live.trim();
-        }
-        return "Chat " + dialogId;
+        return UiChatPickerPage.resolveChatDisplayName(dialogId, fallbackTitle);
     }
 
     // -------------------------------------------------------------------------
     // Internal helpers
     // -------------------------------------------------------------------------
 
-    private static Long parseManualDialogId(String raw) {
-        if (raw == null) return null;
-        String s = raw.trim();
-        if (s.startsWith("#")) s = s.substring(1).trim();
-        if (s.isEmpty()) return null;
-        try {
-            long val = Long.parseLong(s);
-            if (val == 0L) return null;
-            // Convert Bot-API style -100xxxxxxxxxx to Telegram Android signed -xxxxxxxxxx
-            if (val <= -1_000_000_000_000L) {
-                val = val + 1_000_000_000_000L;
-            }
-            return val;
-        } catch (NumberFormatException ignored) {
-            return null;
-        }
-    }
-
-    private static int inferScopeBit(long dialogId) {
-        if (dialogId > 0L) return MessageFilterConfig.SCOPE_PRIVATE;
-        return MessageSnapshotExtractor.isLocalBroadcastChannel(dialogId)
-                ? MessageFilterConfig.SCOPE_CHANNELS
-                : MessageFilterConfig.SCOPE_GROUPS;
-    }
-
-    private static String scopeBitLabel(int scopeBit) {
-        if (scopeBit == MessageFilterConfig.SCOPE_CHANNELS) return Translator.get(Keys.FilterScopeChannels);
-        if (scopeBit == MessageFilterConfig.SCOPE_PRIVATE) return Translator.get(Keys.FilterScopePrivate);
-        return Translator.get(Keys.FilterScopeGroups);
-    }
-
     private static String truncate(String s, int maxLen) {
         if (s == null) return "";
         String t = s.trim();
         return t.length() > maxLen ? t.substring(0, maxLen - 1) + "\u2026" : t;
-    }
-
-    private static TextView buildToggleChip(Context ctx, UiDesign.Palette p, Typeface tf, String text) {
-        TextView tv = new TextView(ctx);
-        tv.setText(text);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        tv.setTypeface(tf);
-        tv.setSingleLine(true);
-        tv.setPadding(dp(ctx, 12), dp(ctx, 6), dp(ctx, 12), dp(ctx, 6));
-        tv.setBackground(new GradientDrawable());
-        tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(ctx, 13)));
-        tv.setClipToOutline(true);
-        UiDesign.attachPressScale(tv);
-        return tv;
-    }
-
-    private static void styleToggleChip(Context ctx, UiDesign.Palette p, TextView chip, boolean active) {
-        GradientDrawable bg = (GradientDrawable) chip.getBackground();
-        bg.setCornerRadius(dp(ctx, 13));
-        bg.setColor(active ? p.accentSoft : p.divider);
-        bg.setStroke(
-                active ? Math.max(1, dp(ctx, 0.8f)) : 0,
-                active ? Color.argb(95, Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)) : Color.TRANSPARENT);
-        chip.setTextColor(active ? p.accentBlue : p.textSecondary);
-    }
-
-    private static LinearLayout createCard(Context ctx, UiDesign.Palette p) {
-        LinearLayout card = new LinearLayout(ctx);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, dp(ctx, p.cardRadiusDp)));
-        card.setClipToOutline(true);
-        return card;
-    }
-
-    private static void hideKeyboard(Activity activity, View view) {
-        if (activity == null || view == null) return;
-        try {
-            InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null) imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
-        } catch (Throwable ignored) {}
     }
 
     private static int dp(Context ctx, float dp) {
