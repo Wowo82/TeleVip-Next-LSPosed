@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.os.Bundle;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -13,6 +14,7 @@ import android.text.TextUtils;
 import android.text.style.ReplacementSpan;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.FrameLayout;
 
 import com.magiii.televipnext.Class.ClassLoad;
@@ -66,14 +68,17 @@ public class MutualContactBadge {
     private static final float BADGE_COMPACT_DIAMETER_DP = 14.5f;
     private static final float BADGE_COMPACT_THRESHOLD_DP = 44f;
     private static final float BADGE_RING_STROKE_DP = 1.5f;
+    private static final float MIN_VISIBLE_ALPHA = 0.02f;
+    private static final long THEME_CACHE_TTL_MS = 250L;
+    private static final String EXTRA_ORIG_DIALOG_ID = "televip_mutual_orig_dialog_id";
 
     private static volatile boolean initialized = false;
-    private static final ThreadLocal<Boolean> IN_AVATAR_CONTAINER_DRAW = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> STORY_DRAW_DEPTH = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> IN_PROFILE_APPLY = new ThreadLocal<>();
 
     private static final Map<View, WeakReference<Object>> AVATAR_CONTAINER_TO_CHAT =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Set<Class<?>> HOOKED_AVATAR_CONTAINER_CLASSES =
+    private static final Set<Method> HOOKED_DRAW_METHODS =
             Collections.synchronizedSet(new HashSet<>());
     private static volatile Field cachedChatCurrentUserField;
     private static volatile Method cachedChatGetCurrentUserMethod;
@@ -89,18 +94,32 @@ public class MutualContactBadge {
     private static volatile Field imgYField;
     private static volatile Field imgWField;
     private static volatile Field imgHField;
+    private static volatile Field imgParentViewField;
+    private static volatile Field imgVisibleField;
+    private static volatile Field imgAlphaField;
     private static volatile Method imgGetXMethod;
     private static volatile Method imgGetYMethod;
     private static volatile Method imgGetWMethod;
     private static volatile Method imgGetHMethod;
+    private static volatile Method imgGetParentViewMethod;
+    private static volatile Method imgGetVisibleMethod;
+    private static volatile Method imgGetAlphaMethod;
+
+    private static volatile boolean paramsReflectionScanned = false;
+    private static volatile Field paramsOrigRectField;
+    private static volatile Field paramsAlphaField;
 
     private static volatile boolean getUserScanned = false;
     private static volatile Method getUserBoxedMethod;
     private static volatile Method getUserPrimitiveMethod;
 
     private static volatile Class<?> cachedUserClass;
+    private static volatile Class<?> cachedUserCellClass;
     private static volatile Field cachedUserCellObjField;
-    private static volatile boolean userCellFieldScanned = false;
+    private static volatile boolean userCellHookInstalled = false;
+
+    private static volatile long lastThemeCheckMs = 0L;
+    private static volatile boolean cachedIsLightTheme = true;
 
     private static final class BadgePaints {
         static final Paint FILL = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -160,6 +179,10 @@ public class MutualContactBadge {
         Class<?> paramsClass = ClassLoad.getClass(ClassNames.AVATAR_STORY_PARAMS, Utils.classLoader, false);
         if (suClass == null) return;
 
+        if (paramsClass != null) {
+            ensureParamsReflection(paramsClass);
+        }
+
         final String isDscField = Obfuscate.getFieldName("AvatarStoryParams", "isDialogStoriesCell");
         final boolean hasIsDsc = paramsClass != null
                 && ReflectHelper.findFieldIfExists(paramsClass, isDscField) != null;
@@ -175,33 +198,90 @@ public class MutualContactBadge {
                     && p[3] == boolean.class && (paramsClass == null ? !p[4].isPrimitive() : p[4] == paramsClass)) {
                 HMethod.hookMethod(m, new BaseMethodHook() {
                     @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        if (!isEnabled() || Boolean.TRUE.equals(IN_AVATAR_CONTAINER_DRAW.get())) return;
-                        if (isDialogStoriesCell(param.args[4], hasIsDsc, isDscField)) return;
-                        long dialogId = param.args[0] instanceof Long ? (Long) param.args[0] : 0L;
-                        if (dialogId == 0L) {
-                            Long orig = DisableStories.ORIGINAL_AVATAR_DIALOG_ID.get();
-                            if (orig != null) dialogId = orig;
+                    protected void beforeMethod(MethodHookParam param) {
+                        Integer prev = STORY_DRAW_DEPTH.get();
+                        STORY_DRAW_DEPTH.set((prev != null ? prev : 0) + 1);
+                        if (!isEnabled() || param.args == null || param.args.length < 5) return;
+                        long argId = param.args[0] instanceof Long ? (Long) param.args[0] : 0L;
+                        long origId = resolveOriginalDialogId(argId, null, DisableStories.ORIGINAL_AVATAR_DIALOG_ID.get());
+                        if (origId > 0L) {
+                            param.setObjectExtra(EXTRA_ORIG_DIALOG_ID, origId);
                         }
+                    }
+
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        Integer cur = STORY_DRAW_DEPTH.get();
+                        int nextDepth = cur != null ? cur - 1 : 0;
+                        if (nextDepth <= 0) {
+                            STORY_DRAW_DEPTH.remove();
+                        } else {
+                            STORY_DRAW_DEPTH.set(nextDepth);
+                            return;
+                        }
+                        if (param.hasThrowable() || !isEnabled()) return;
+                        if (param.args == null || param.args.length < 5) return;
+                        Object paramsObj = param.args[4];
+                        if (isDialogStoriesCell(paramsObj, hasIsDsc, isDscField)) return;
+
+                        long argId = param.args[0] instanceof Long ? (Long) param.args[0] : 0L;
+                        Object extra = param.getObjectExtra(EXTRA_ORIG_DIALOG_ID);
+                        Long extraId = extra instanceof Long ? (Long) extra : null;
+                        long dialogId = resolveOriginalDialogId(
+                                argId, extraId, DisableStories.ORIGINAL_AVATAR_DIALOG_ID.get());
                         if (dialogId <= 0L) return;
 
-                        Canvas canvas = (Canvas) param.args[1];
+                        Canvas canvas = param.args[1] instanceof Canvas ? (Canvas) param.args[1] : null;
                         Object imageReceiver = param.args[2];
                         if (canvas == null || imageReceiver == null) return;
+
+                        ensureImageReceiverReflection(imageReceiver);
+                        View parentView = readImageReceiverParentView(imageReceiver);
+                        if (isInsideManagedAvatarContainer(parentView)) return;
+                        if (parentView != null && (parentView.getVisibility() != View.VISIBLE
+                                || !isAlphaVisible(parentView.getAlpha()))) {
+                            return;
+                        }
+                        if (!isImageReceiverVisible(imageReceiver)) return;
 
                         Object user = getUserById(dialogId);
                         if (!isMutualContact(user)) return;
 
-                        ensureImageReceiverReflection(imageReceiver);
-                        float x = readFloat(imageReceiver, imgXField, imgGetXMethod);
-                        float y = readFloat(imageReceiver, imgYField, imgGetYMethod);
-                        float w = readFloat(imageReceiver, imgWField, imgGetWMethod);
-                        float h = readFloat(imageReceiver, imgHField, imgGetHMethod);
-                        float density = resolveDensity(null);
+                        if (paramsObj != null) {
+                            ensureParamsReflection(paramsObj.getClass());
+                        }
+                        float alpha = combineAlpha(readParamsAlpha(paramsObj), readImageReceiverAlpha(imageReceiver));
+                        if (!isAlphaVisible(alpha)) return;
+
+                        RectF origRect = readParamsOriginalRect(paramsObj);
+                        float x;
+                        float y;
+                        float w;
+                        float h;
+                        if (origRect != null && origRect.width() > 0f && origRect.height() > 0f) {
+                            x = origRect.left;
+                            y = origRect.top;
+                            w = origRect.width();
+                            h = origRect.height();
+                        } else {
+                            x = readFloat(imageReceiver, imgXField, imgGetXMethod);
+                            y = readFloat(imageReceiver, imgYField, imgGetYMethod);
+                            w = readFloat(imageReceiver, imgWField, imgGetWMethod);
+                            h = readFloat(imageReceiver, imgHField, imgGetHMethod);
+                        }
+
+                        float density = resolveDensity(parentView);
                         if (!isEligibleAvatarSize(w, h, density)) return;
 
-                        boolean avatarOnRight = (x + w * 0.5f) > (canvas.getWidth() * 0.5f);
-                        drawCornerBadge(canvas, x, y, w, density, avatarOnRight);
+                        float boundsW = (parentView != null && parentView.getWidth() > 0)
+                                ? parentView.getWidth() : canvas.getWidth();
+                        float boundsH = (parentView != null && parentView.getHeight() > 0)
+                                ? parentView.getHeight() : canvas.getHeight();
+                        boolean isParentRtl = parentView != null
+                                && parentView.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+                        boolean avatarOnRight = resolveAvatarOnRight(x, w, boundsW, isParentRtl);
+
+                        drawCornerBadge(canvas, x, y, w, boundsW, boundsH, density, avatarOnRight, alpha);
                     }
                 });
             }
@@ -212,32 +292,62 @@ public class MutualContactBadge {
         Class<?> userCellCls = ClassLoad.getClass(ClassNames.USER_CELL, Utils.classLoader, false);
         if (userCellCls == null) return;
 
-        Method dispatchDraw = ReflectHelper.findMethodInHierarchy(userCellCls, "dispatchDraw", Canvas.class);
-        if (dispatchDraw == null) return;
+        Field objField = resolveUserCellCurrentObjectField(userCellCls);
+        if (objField == null) return;
 
-        HMethod.hookMethod(dispatchDraw, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (isEnabled()) {
-                    IN_AVATAR_CONTAINER_DRAW.set(Boolean.TRUE);
+        Method drawChild = findNonFrameworkMethod(userCellCls, "drawChild", Canvas.class, View.class, long.class);
+        if (drawChild != null && HOOKED_DRAW_METHODS.add(drawChild)) {
+            cachedUserCellClass = userCellCls;
+            cachedUserCellObjField = objField;
+            HMethod.hookMethod(drawChild, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!isEnabled()) return;
+                    if (!userCellCls.isInstance(param.thisObject)
+                            || !(param.thisObject instanceof ViewGroup)
+                            || param.args == null || param.args.length < 2
+                            || !(param.args[0] instanceof Canvas)
+                            || !(param.args[1] instanceof View)) {
+                        return;
+                    }
+                    ViewGroup cell = (ViewGroup) param.thisObject;
+                    View child = (View) param.args[1];
+                    float density = resolveDensity(cell);
+                    if (!isCandidateAvatarChild(cell, child, density)) return;
+
+                    Object obj = readUserCellCurrentObject(cell);
+                    if (!isUserInstance(obj) || !isMutualContact(obj)) return;
+
+                    drawBadgeForAvatarChild((Canvas) param.args[0], cell, child, density);
                 }
-            }
+            });
+            userCellHookInstalled = true;
+            return;
+        }
 
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                IN_AVATAR_CONTAINER_DRAW.remove();
-                if (!isEnabled()) return;
-                if (!(param.thisObject instanceof ViewGroup) || param.args == null
-                        || !(param.args[0] instanceof Canvas)) {
-                    return;
+        Method declaredDispatchDraw = findNonFrameworkMethod(userCellCls, "dispatchDraw", Canvas.class);
+        if (declaredDispatchDraw != null && HOOKED_DRAW_METHODS.add(declaredDispatchDraw)) {
+            cachedUserCellClass = userCellCls;
+            cachedUserCellObjField = objField;
+            HMethod.hookMethod(declaredDispatchDraw, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!isEnabled()) return;
+                    if (!userCellCls.isInstance(param.thisObject)
+                            || !(param.thisObject instanceof ViewGroup)
+                            || param.args == null
+                            || !(param.args[0] instanceof Canvas)) {
+                        return;
+                    }
+                    ViewGroup cell = (ViewGroup) param.thisObject;
+                    Object obj = readUserCellCurrentObject(cell);
+                    if (!isUserInstance(obj) || !isMutualContact(obj)) return;
+
+                    drawBadgeOnChildAvatar((Canvas) param.args[0], cell);
                 }
-                ViewGroup cell = (ViewGroup) param.thisObject;
-                Object obj = readUserCellCurrentObject(cell);
-                if (!isUserInstance(obj) || !isMutualContact(obj)) return;
-
-                drawBadgeOnChildAvatar((Canvas) param.args[0], cell);
-            }
-        });
+            });
+            userCellHookInstalled = true;
+        }
     }
 
     private static void hookChatActivity() {
@@ -261,8 +371,9 @@ public class MutualContactBadge {
                     ViewGroup container = findChatAvatarContainer((ViewGroup) actionBar, 0);
                     if (container == null) return;
 
-                    AVATAR_CONTAINER_TO_CHAT.put(container, new WeakReference<>(param.thisObject));
-                    hookAvatarContainerDraw(container.getClass());
+                    if (hookAvatarContainerDraw(container.getClass())) {
+                        AVATAR_CONTAINER_TO_CHAT.put(container, new WeakReference<>(param.thisObject));
+                    }
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
@@ -270,41 +381,79 @@ public class MutualContactBadge {
         });
     }
 
-    private static void hookAvatarContainerDraw(Class<?> containerCls) {
-        if (containerCls == null || !HOOKED_AVATAR_CONTAINER_CLASSES.add(containerCls)) return;
-        Method dispatchDraw = ReflectHelper.findMethodInHierarchy(containerCls, "dispatchDraw", Canvas.class);
-        if (dispatchDraw == null) {
-            HOOKED_AVATAR_CONTAINER_CLASSES.remove(containerCls);
-            return;
+    private static boolean hookAvatarContainerDraw(Class<?> containerCls) {
+        if (containerCls == null) return false;
+
+        Method drawChild = findNonFrameworkMethod(containerCls, "drawChild", Canvas.class, View.class, long.class);
+        if (drawChild != null) {
+            if (HOOKED_DRAW_METHODS.add(drawChild)) {
+                HMethod.hookMethod(drawChild, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        if (!isEnabled()) return;
+                        if (!(param.thisObject instanceof ViewGroup)
+                                || param.args == null || param.args.length < 2
+                                || !(param.args[0] instanceof Canvas)
+                                || !(param.args[1] instanceof View)) {
+                            return;
+                        }
+                        ViewGroup container = (ViewGroup) param.thisObject;
+                        WeakReference<Object> chatRef = AVATAR_CONTAINER_TO_CHAT.get(container);
+                        Object chatActivity = chatRef != null ? chatRef.get() : null;
+                        if (chatActivity == null) return;
+
+                        View child = (View) param.args[1];
+                        float density = resolveDensity(container);
+                        if (!isCandidateAvatarChild(container, child, density)) return;
+
+                        Object user = resolveChatActivityUser(chatActivity);
+                        if (!isMutualContact(user)) return;
+
+                        drawBadgeForAvatarChild((Canvas) param.args[0], container, child, density);
+                    }
+                });
+            }
+            return true;
         }
 
-        HMethod.hookMethod(dispatchDraw, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (isEnabled()) {
-                    IN_AVATAR_CONTAINER_DRAW.set(Boolean.TRUE);
+        Method dispatchDraw = findNonFrameworkMethod(containerCls, "dispatchDraw", Canvas.class);
+        if (dispatchDraw == null) {
+            dispatchDraw = ReflectHelper.findMethodInHierarchy(containerCls, "dispatchDraw", Canvas.class);
+        }
+        if (dispatchDraw == null) return false;
+
+        if (HOOKED_DRAW_METHODS.add(dispatchDraw)) {
+            HMethod.hookMethod(dispatchDraw, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!isEnabled()) return;
+                    if (!(param.thisObject instanceof ViewGroup) || param.args == null
+                            || !(param.args[0] instanceof Canvas)) {
+                        return;
+                    }
+                    ViewGroup container = (ViewGroup) param.thisObject;
+                    WeakReference<Object> chatRef = AVATAR_CONTAINER_TO_CHAT.get(container);
+                    Object chatActivity = chatRef != null ? chatRef.get() : null;
+                    if (chatActivity == null) return;
+
+                    Object user = resolveChatActivityUser(chatActivity);
+                    if (!isMutualContact(user)) return;
+
+                    drawBadgeOnChildAvatar((Canvas) param.args[0], container);
                 }
-            }
+            });
+        }
+        return true;
+    }
 
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                IN_AVATAR_CONTAINER_DRAW.remove();
-                if (!isEnabled()) return;
-                if (!(param.thisObject instanceof ViewGroup) || param.args == null
-                        || !(param.args[0] instanceof Canvas)) {
-                    return;
-                }
-                ViewGroup container = (ViewGroup) param.thisObject;
-                WeakReference<Object> chatRef = AVATAR_CONTAINER_TO_CHAT.get(container);
-                Object chatActivity = chatRef != null ? chatRef.get() : null;
-                if (chatActivity == null) return;
-
-                Object user = resolveChatActivityUser(chatActivity);
-                if (!isMutualContact(user)) return;
-
-                drawBadgeOnChildAvatar((Canvas) param.args[0], container);
-            }
-        });
+    private static boolean isCandidateAvatarChild(ViewGroup container, View child, float density) {
+        if (child == null || child.getVisibility() != View.VISIBLE || !isAlphaVisible(child.getAlpha())) {
+            return false;
+        }
+        float[] bounds = computeChildVisualBounds(child);
+        if (!isEligibleAvatarSize(bounds[2], bounds[3], density)) return false;
+        boolean isRtl = container.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        return findAvatarChildView(container, density, isRtl) == child;
     }
 
     private static void drawBadgeOnChildAvatar(Canvas canvas, ViewGroup container) {
@@ -313,14 +462,51 @@ public class MutualContactBadge {
         View avatarView = findAvatarChildView(container, density, isRtl);
         if (avatarView == null) return;
 
+        drawBadgeForAvatarChild(canvas, container, avatarView, density);
+    }
+
+    private static void drawBadgeForAvatarChild(Canvas canvas, ViewGroup container, View avatarView, float density) {
+        if (avatarView == null || avatarView.getVisibility() != View.VISIBLE) return;
+        float alpha = avatarView.getAlpha();
+        if (!isAlphaVisible(alpha)) return;
+
+        float[] bounds = computeChildVisualBounds(avatarView);
+        if (!isEligibleAvatarSize(bounds[2], bounds[3], density)) return;
+
+        float boundsW = container.getWidth() > 0 ? container.getWidth() : canvas.getWidth();
+        float boundsH = container.getHeight() > 0 ? container.getHeight() : canvas.getHeight();
+        boolean isRtl = container.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+
         drawCornerBadge(
                 canvas,
-                avatarView.getLeft(),
-                avatarView.getTop(),
-                avatarView.getWidth(),
+                bounds[0],
+                bounds[1],
+                bounds[2],
+                boundsW,
+                boundsH,
                 density,
-                isRtl
+                isRtl,
+                alpha
         );
+    }
+
+    private static boolean isInsideManagedAvatarContainer(View parentView) {
+        if (parentView == null) return false;
+        Class<?> ucCls = (userCellHookInstalled && cachedUserCellObjField != null)
+                ? cachedUserCellClass : null;
+        ViewParent vp = parentView.getParent();
+        for (int depth = 0; depth < 2 && vp != null; depth++, vp = vp.getParent()) {
+            if (ucCls != null && ucCls.isInstance(vp)) {
+                return true;
+            }
+            if (vp instanceof View) {
+                WeakReference<Object> chatRef = AVATAR_CONTAINER_TO_CHAT.get(vp);
+                if (chatRef != null && chatRef.get() != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static ViewGroup findChatAvatarContainer(ViewGroup root, int depth) {
@@ -459,21 +645,37 @@ public class MutualContactBadge {
         );
 
         String updateOnline = Obfuscate.getMethodName("ProfileActivity", "updateOnlineTextView");
-        if (ReflectHelper.findMethodExactIfExists(profileCls, updateOnline) != null) {
-            HMethod.hookMethod(profileCls, updateOnline, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    applyToProfile(param.thisObject);
-                }
-            });
-        } else if (ReflectHelper.findMethodExactIfExists(profileCls, updateOnline, boolean.class) != null) {
-            HMethod.hookMethod(profileCls, updateOnline, boolean.class, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    applyToProfile(param.thisObject);
-                }
-            });
+        if (!hookProfileOnlineMethod(profileCls, updateOnline)) {
+            if (!"updateOnlineText".equals(updateOnline) && hookProfileOnlineMethod(profileCls, "updateOnlineText")) {
+                return;
+            }
+            if (!"updateOnlineTextView".equals(updateOnline)) {
+                hookProfileOnlineMethod(profileCls, "updateOnlineTextView");
+            }
         }
+    }
+
+    private static boolean hookProfileOnlineMethod(Class<?> profileCls, String methodName) {
+        if (profileCls == null || methodName == null) return false;
+        if (ReflectHelper.findMethodExactIfExists(profileCls, methodName) != null) {
+            HMethod.hookMethod(profileCls, methodName, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    applyToProfile(param.thisObject);
+                }
+            });
+            return true;
+        }
+        if (ReflectHelper.findMethodExactIfExists(profileCls, methodName, boolean.class) != null) {
+            HMethod.hookMethod(profileCls, methodName, boolean.class, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    applyToProfile(param.thisObject);
+                }
+            });
+            return true;
+        }
+        return false;
     }
 
     private static void applyToProfile(Object profileObj) {
@@ -554,26 +756,42 @@ public class MutualContactBadge {
         return avatarWidthDp <= BADGE_COMPACT_THRESHOLD_DP ? BADGE_COMPACT_DIAMETER_DP : BADGE_DIAMETER_DP;
     }
 
+    private static boolean resolveIsLightTheme() {
+        long now = System.currentTimeMillis();
+        if (now - lastThemeCheckMs > THEME_CACHE_TTL_MS) {
+            cachedIsLightTheme = Theme.isLight();
+            lastThemeCheckMs = now;
+        }
+        return cachedIsLightTheme;
+    }
+
     private static void drawCornerBadge(Canvas canvas, float avatarX, float avatarY, float avatarW,
-                                        float density, boolean avatarOnRight) {
+                                        float boundsW, float boundsH, float density,
+                                        boolean avatarOnRight, float alpha) {
+        if (!isAlphaVisible(alpha)) return;
         float avatarWidthDp = density > 0f ? (avatarW / density) : 50f;
         float diameter = computeBadgeDiameterDp(avatarWidthDp) * density;
         float radius = diameter * 0.5f;
-        float cx = computeBadgeCenterX(avatarX, avatarW, radius, canvas.getWidth(), avatarOnRight);
-        float cy = computeBadgeCenterY(avatarY, radius, canvas.getHeight());
+        float cx = computeBadgeCenterX(avatarX, avatarW, radius, boundsW, avatarOnRight);
+        float cy = computeBadgeCenterY(avatarY, radius, boundsH);
 
+        int alphaInt = toPaintAlpha(alpha);
         float ringStroke = BADGE_RING_STROKE_DP * density;
+        BadgePaints.FILL.setColor(BADGE_BLUE);
+        BadgePaints.FILL.setAlpha(alphaInt);
         BadgePaints.RING.setStrokeWidth(ringStroke);
-        BadgePaints.RING.setColor(Theme.isLight() ? RING_LIGHT : RING_DARK);
+        BadgePaints.RING.setColor(resolveIsLightTheme() ? RING_LIGHT : RING_DARK);
+        BadgePaints.RING.setAlpha(alphaInt);
 
         canvas.drawCircle(cx, cy, radius, BadgePaints.FILL);
         canvas.drawCircle(cx, cy, radius - ringStroke * 0.5f, BadgePaints.RING);
-        drawMutualArrows(canvas, cx, cy, radius * 0.54f, 1.35f * density, Color.WHITE);
+        drawMutualArrows(canvas, cx, cy, radius * 0.54f, 1.35f * density, Color.WHITE, alphaInt);
     }
 
     private static void drawMutualArrows(Canvas canvas, float cx, float cy, float halfSpan,
-                                         float strokeWidth, int color) {
+                                         float strokeWidth, int color, int alphaInt) {
         BadgePaints.ICON.setColor(color);
+        BadgePaints.ICON.setAlpha(alphaInt);
         BadgePaints.ICON.setStrokeWidth(strokeWidth);
 
         float rowOffset = halfSpan * 0.48f;
@@ -669,15 +887,126 @@ public class MutualContactBadge {
         return Math.max(minY, Math.min(cy, maxY));
     }
 
+    static float[] computeVisualAvatarBounds(float left, float top, float width, float height,
+                                             float translationX, float translationY,
+                                             float scaleX, float scaleY,
+                                             float pivotX, float pivotY) {
+        float tx = Float.isFinite(translationX) ? translationX : 0f;
+        float ty = Float.isFinite(translationY) ? translationY : 0f;
+        float sx = Float.isFinite(scaleX) ? scaleX : 1f;
+        float sy = Float.isFinite(scaleY) ? scaleY : 1f;
+        float px = Float.isFinite(pivotX) ? pivotX : width * 0.5f;
+        float py = Float.isFinite(pivotY) ? pivotY : height * 0.5f;
+
+        float x0 = left + tx + px - px * sx;
+        float x1 = left + tx + px + (width - px) * sx;
+        float y0 = top + ty + py - py * sy;
+        float y1 = top + ty + py + (height - py) * sy;
+
+        return new float[]{
+                Math.min(x0, x1),
+                Math.min(y0, y1),
+                Math.abs(x1 - x0),
+                Math.abs(y1 - y0)
+        };
+    }
+
+    static boolean resolveAvatarOnRight(float avatarX, float avatarW, float boundsW, boolean isParentRtl) {
+        if (boundsW <= 0f || boundsW <= avatarW * 1.5f) {
+            return isParentRtl;
+        }
+        return (avatarX + avatarW * 0.5f) > (boundsW * 0.5f);
+    }
+
+    static long resolveOriginalDialogId(long argDialogId, Long beforeHookId, Long disableStoriesOrigId) {
+        if (argDialogId != 0L) return argDialogId;
+        if (beforeHookId != null && beforeHookId != 0L) return beforeHookId;
+        if (disableStoriesOrigId != null && disableStoriesOrigId != 0L) return disableStoriesOrigId;
+        return 0L;
+    }
+
+    static float combineAlpha(float a, float b) {
+        return clamp01(a) * clamp01(b);
+    }
+
+    static boolean isAlphaVisible(float alpha) {
+        return Float.isFinite(alpha) && alpha > MIN_VISIBLE_ALPHA;
+    }
+
+    static int toPaintAlpha(float alpha) {
+        return Math.round(clamp01(alpha) * 255f);
+    }
+
+    private static float clamp01(float v) {
+        if (!Float.isFinite(v) || v <= 0f) return 0f;
+        return Math.min(1f, v);
+    }
+
+    static Method findNonFrameworkMethod(Class<?> cls, String name, Class<?>... params) {
+        Method m = ReflectHelper.findMethodInHierarchy(cls, name, params);
+        if (m == null) return null;
+        Class<?> declaring = m.getDeclaringClass();
+        if (declaring == ViewGroup.class || declaring == View.class || declaring == FrameLayout.class) {
+            return null;
+        }
+        return m;
+    }
+
+    static Field findUniqueFieldOfType(Class<?> cls, String preferredName, Class<?> exactType) {
+        if (cls == null || exactType == null) return null;
+        if (preferredName != null) {
+            Field named = ReflectHelper.findFieldIfExists(cls, preferredName);
+            if (named != null && !Modifier.isStatic(named.getModifiers()) && named.getType() == exactType) {
+                named.setAccessible(true);
+                return named;
+            }
+        }
+        Field unique = null;
+        int matches = 0;
+        for (Class<?> cur = cls; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+            for (Field f : cur.getDeclaredFields()) {
+                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == exactType) {
+                    unique = f;
+                    matches++;
+                    if (matches > 1) return null;
+                }
+            }
+        }
+        if (matches == 1 && unique != null) {
+            unique.setAccessible(true);
+            return unique;
+        }
+        return null;
+    }
+
+    private static float[] computeChildVisualBounds(View child) {
+        return computeVisualAvatarBounds(
+                child.getLeft(),
+                child.getTop(),
+                child.getWidth(),
+                child.getHeight(),
+                child.getTranslationX(),
+                child.getTranslationY(),
+                child.getScaleX(),
+                child.getScaleY(),
+                child.getPivotX(),
+                child.getPivotY()
+        );
+    }
+
     private static View findAvatarChildView(ViewGroup cell, float density, boolean preferRightmost) {
         View best = null;
-        int bestEdge = preferRightmost ? Integer.MIN_VALUE : Integer.MAX_VALUE;
+        float bestEdge = preferRightmost ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY;
         int count = cell.getChildCount();
         for (int i = 0; i < count; i++) {
             View child = cell.getChildAt(i);
-            if (child == null || child.getVisibility() != View.VISIBLE) continue;
-            if (!isEligibleAvatarSize(child.getWidth(), child.getHeight(), density)) continue;
-            int edge = child.getLeft();
+            if (child == null || child.getVisibility() != View.VISIBLE
+                    || !isAlphaVisible(child.getAlpha())) {
+                continue;
+            }
+            float[] bounds = computeChildVisualBounds(child);
+            if (!isEligibleAvatarSize(bounds[2], bounds[3], density)) continue;
+            float edge = bounds[0];
             if (best == null || (preferRightmost ? edge > bestEdge : edge < bestEdge)) {
                 best = child;
                 bestEdge = edge;
@@ -686,24 +1015,24 @@ public class MutualContactBadge {
         return best;
     }
 
-    private static Object readUserCellCurrentObject(ViewGroup cell) {
-        if (!userCellFieldScanned) {
-            synchronized (MutualContactBadge.class) {
-                if (!userCellFieldScanned) {
-                    String mapped = Obfuscate.getFieldName("UserCell", "currentObject");
-                    Field f = ReflectHelper.findFieldIfExists(cell.getClass(), mapped);
-                    if (f == null && !"currentObject".equals(mapped)) {
-                        f = ReflectHelper.findFieldIfExists(cell.getClass(), "currentObject");
-                    }
-                    if (f != null) f.setAccessible(true);
-                    cachedUserCellObjField = f;
-                    userCellFieldScanned = true;
-                }
-            }
+    private static Field resolveUserCellCurrentObjectField(Class<?> userCellCls) {
+        if (userCellCls == null) return null;
+        String mapped = Obfuscate.getFieldName("UserCell", "currentObject");
+        Field f = ReflectHelper.findFieldIfExists(userCellCls, mapped);
+        if (f == null && !"currentObject".equals(mapped)) {
+            f = ReflectHelper.findFieldIfExists(userCellCls, "currentObject");
         }
-        if (cachedUserCellObjField == null) return null;
+        if (f != null) {
+            f.setAccessible(true);
+        }
+        return f;
+    }
+
+    private static Object readUserCellCurrentObject(ViewGroup cell) {
+        Field f = cachedUserCellObjField;
+        if (f == null) return null;
         try {
-            return cachedUserCellObjField.get(cell);
+            return f.get(cell);
         } catch (Throwable ignored) {
             return null;
         }
@@ -765,18 +1094,130 @@ public class MutualContactBadge {
         if (imageReceiverScanned || ir == null) return;
         synchronized (MutualContactBadge.class) {
             if (imageReceiverScanned) return;
-            Class<?> irCls = ir.getClass();
+            Class<?> irCls = ClassLoad.getClass(ClassNames.IMAGE_RECEIVER, Utils.classLoader, false);
+            if (irCls == null) {
+                irCls = ir.getClass();
+            }
             imgXField = findFieldWithFallback(irCls, "ImageReceiver", "imageX", "imageX");
             imgYField = findFieldWithFallback(irCls, "ImageReceiver", "imageY", "imageY");
             imgWField = findFieldWithFallback(irCls, "ImageReceiver", "imageW", "imageW");
             imgHField = findFieldWithFallback(irCls, "ImageReceiver", "imageH", "imageH");
 
+            String pvMapped = Obfuscate.getFieldName("ImageReceiver", "parentView");
+            imgParentViewField = findUniqueFieldOfType(irCls, pvMapped, View.class);
+            if (imgParentViewField == null && !"parentView".equals(pvMapped)) {
+                imgParentViewField = findUniqueFieldOfType(irCls, "parentView", View.class);
+            }
+
+            Field visField = ReflectHelper.findFieldIfExists(irCls, "isVisible");
+            if (visField != null && visField.getType() == boolean.class) {
+                visField.setAccessible(true);
+                imgVisibleField = visField;
+            }
+            Field alphaField = ReflectHelper.findFieldIfExists(irCls, "overrideAlpha");
+            if (alphaField != null && alphaField.getType() == float.class) {
+                alphaField.setAccessible(true);
+                imgAlphaField = alphaField;
+            }
+
             imgGetXMethod = ReflectHelper.findMethodInHierarchy(irCls, "getImageX");
             imgGetYMethod = ReflectHelper.findMethodInHierarchy(irCls, "getImageY");
             imgGetWMethod = ReflectHelper.findMethodInHierarchy(irCls, "getImageWidth");
             imgGetHMethod = ReflectHelper.findMethodInHierarchy(irCls, "getImageHeight");
+
+            Method getPv = ReflectHelper.findMethodInHierarchy(irCls, "getParentView");
+            if (getPv != null && getPv.getParameterCount() == 0
+                    && View.class.isAssignableFrom(getPv.getReturnType())) {
+                imgGetParentViewMethod = getPv;
+            }
+            Method getVis = ReflectHelper.findMethodInHierarchy(irCls, "getVisible");
+            if (getVis != null && getVis.getParameterCount() == 0
+                    && getVis.getReturnType() == boolean.class) {
+                imgGetVisibleMethod = getVis;
+            }
+            Method getAlpha = ReflectHelper.findMethodInHierarchy(irCls, "getAlpha");
+            if (getAlpha != null && getAlpha.getParameterCount() == 0
+                    && getAlpha.getReturnType() == float.class) {
+                imgGetAlphaMethod = getAlpha;
+            }
             imageReceiverScanned = true;
         }
+    }
+
+    private static void ensureParamsReflection(Class<?> paramsCls) {
+        if (paramsReflectionScanned || paramsCls == null) return;
+        synchronized (MutualContactBadge.class) {
+            if (paramsReflectionScanned) return;
+            paramsOrigRectField = findUniqueFieldOfType(paramsCls, "originalAvatarRect", RectF.class);
+            Field alphaF = ReflectHelper.findFieldIfExists(paramsCls, "alpha");
+            if (alphaF != null && !Modifier.isStatic(alphaF.getModifiers()) && alphaF.getType() == float.class) {
+                alphaF.setAccessible(true);
+                paramsAlphaField = alphaF;
+            }
+            paramsReflectionScanned = true;
+        }
+    }
+
+    private static View readImageReceiverParentView(Object ir) {
+        try {
+            if (imgParentViewField != null) {
+                Object v = imgParentViewField.get(ir);
+                if (v instanceof View) return (View) v;
+            }
+            if (imgGetParentViewMethod != null) {
+                Object v = imgGetParentViewMethod.invoke(ir);
+                if (v instanceof View) return (View) v;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static boolean isImageReceiverVisible(Object ir) {
+        try {
+            if (imgVisibleField != null) {
+                return imgVisibleField.getBoolean(ir);
+            }
+            if (imgGetVisibleMethod != null) {
+                Object v = imgGetVisibleMethod.invoke(ir);
+                if (v instanceof Boolean) return (Boolean) v;
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
+    private static float readImageReceiverAlpha(Object ir) {
+        try {
+            if (imgAlphaField != null) {
+                return imgAlphaField.getFloat(ir);
+            }
+            if (imgGetAlphaMethod != null) {
+                Object v = imgGetAlphaMethod.invoke(ir);
+                if (v instanceof Float) return (Float) v;
+            }
+        } catch (Throwable ignored) {
+        }
+        return 1f;
+    }
+
+    private static RectF readParamsOriginalRect(Object params) {
+        if (params == null || paramsOrigRectField == null) return null;
+        try {
+            Object v = paramsOrigRectField.get(params);
+            if (v instanceof RectF) return (RectF) v;
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static float readParamsAlpha(Object params) {
+        if (params == null || paramsAlphaField == null) return 1f;
+        try {
+            return paramsAlphaField.getFloat(params);
+        } catch (Throwable ignored) {
+        }
+        return 1f;
     }
 
     private static Field findFieldWithFallback(Class<?> cls, String mapClass, String mapKey, String fallbackName) {
@@ -875,7 +1316,7 @@ public class MutualContactBadge {
             canvas.drawRoundRect(left, rectTop, left + pillW, rectBottom, radius, radius, borderPaint);
 
             float iconCx = left + padH + iconSize * 0.5f;
-            drawMutualArrows(canvas, iconCx, textCenterY, iconSize * 0.44f, 1.25f * density, Color.WHITE);
+            drawMutualArrows(canvas, iconCx, textCenterY, iconSize * 0.44f, 1.25f * density, Color.WHITE, 255);
 
             if (labelW > 0f) {
                 labelPaint.setColor(Color.WHITE);
