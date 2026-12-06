@@ -89,20 +89,20 @@ public final class DeletedBadgeRenderer {
             strokePaint.setStrokeJoin(Paint.Join.ROUND);
 
             // Clean minimalist handle arch on top of the lid (24x24 viewport)
-            handlePath.moveTo(9.2f, 6.2f);
-            handlePath.lineTo(9.2f, 4.5f);
-            handlePath.quadTo(9.2f, 3.3f, 10.4f, 3.3f);
-            handlePath.lineTo(13.6f, 3.3f);
-            handlePath.quadTo(14.8f, 3.3f, 14.8f, 4.5f);
-            handlePath.lineTo(14.8f, 6.2f);
+            handlePath.moveTo(9.0f, 6.2f);
+            handlePath.lineTo(9.0f, 4.4f);
+            handlePath.quadTo(9.0f, 3.2f, 10.2f, 3.2f);
+            handlePath.lineTo(13.8f, 3.2f);
+            handlePath.quadTo(15.0f, 3.2f, 15.0f, 4.4f);
+            handlePath.lineTo(15.0f, 6.2f);
 
-            // Tapered rounded bin body (24x24 viewport)
-            binPath.moveTo(6.3f, 6.2f);
-            binPath.lineTo(7.25f, 18.9f);
-            binPath.quadTo(7.4f, 20.6f, 9.1f, 20.6f);
-            binPath.lineTo(14.9f, 20.6f);
-            binPath.quadTo(16.6f, 20.6f, 16.75f, 18.9f);
-            binPath.lineTo(17.7f, 6.2f);
+            // Wide tapered rounded bin body for crisp separation at 11-12sp
+            binPath.moveTo(5.6f, 6.2f);
+            binPath.lineTo(6.5f, 18.8f);
+            binPath.quadTo(6.65f, 20.6f, 8.4f, 20.6f);
+            binPath.lineTo(15.6f, 20.6f);
+            binPath.quadTo(17.35f, 20.6f, 17.5f, 18.8f);
+            binPath.lineTo(18.4f, 6.2f);
         }
 
         private float iconSizePx(Paint paint) {
@@ -132,27 +132,27 @@ public final class DeletedBadgeRenderer {
             float textCenterY = y + (metrics.ascent + metrics.descent) * 0.5f;
             float iconTop = textCenterY - size * 0.5f + size * 0.03f;
 
-            int baseColor = tintColor != 0 ? tintColor : paint.getColor();
-            int alpha = paint.getAlpha();
-            int finalAlpha = Math.round(((baseColor >>> 24) & 0xFF) * (alpha / 255f));
-            strokePaint.setColor((baseColor & 0x00FFFFFF) | (finalAlpha << 24));
-            strokePaint.setStrokeWidth(2.15f); // in 24x24 viewport (~1.1-1.3px at 12sp)
+            // Match ForegroundColorSpan opacity directly: never dim tintColor by
+            // Android's default semi-transparent TextView/chat_timePaint alpha.
+            int finalColor = tintColor != 0 ? tintColor : paint.getColor();
+            strokePaint.setColor(finalColor);
+            strokePaint.setStrokeWidth(2.1f); // in 24x24 viewport
 
             canvas.save();
-            canvas.translate(x, iconTop);
+            canvas.translate(Math.round(x), Math.round(iconTop));
             float scale = size / 24f;
             canvas.scale(scale, scale);
 
             // Handle + lid line
             canvas.drawPath(handlePath, strokePaint);
-            canvas.drawLine(4.2f, 6.2f, 19.8f, 6.2f, strokePaint);
+            canvas.drawLine(3.8f, 6.2f, 20.2f, 6.2f, strokePaint);
 
             // Tapered body
             canvas.drawPath(binPath, strokePaint);
 
-            // Two subtle interior ribs
-            canvas.drawLine(10.3f, 10.2f, 10.6f, 16.8f, strokePaint);
-            canvas.drawLine(13.7f, 10.2f, 13.4f, 16.8f, strokePaint);
+            // Two crisp vertical interior ribs with wide spacing for 11-12sp clarity
+            canvas.drawLine(10.0f, 10.2f, 10.0f, 16.8f, strokePaint);
+            canvas.drawLine(14.0f, 10.2f, 14.0f, 16.8f, strokePaint);
 
             canvas.restore();
         }
