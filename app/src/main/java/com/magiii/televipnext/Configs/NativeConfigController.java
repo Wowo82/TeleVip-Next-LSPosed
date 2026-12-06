@@ -19,10 +19,11 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Unified runtime bridge to read and update client-native boolean settings across
- * supported client config architectures (static accessors, per-account static accessors,
- * Neko ConfigItems, InuConfig items, Kotlin property delegates, and SharedPreferences with
- * optional static boolean caches), including polarity inversion when native naming is negated.
+ * Unified runtime bridge to read and update client-native settings across supported
+ * client config architectures (static accessors, per-account static accessors, Neko
+ * ConfigItems, InuConfig items, Kotlin property delegates, SharedPreferences with
+ * optional static caches, and read-and-disable int/enum multi-option bindings), including
+ * polarity inversion when native boolean naming is negated.
  */
 public final class NativeConfigController {
 
@@ -98,6 +99,18 @@ public final class NativeConfigController {
                 case INU_CONFIG_ITEM:
                     raw = readInuConfigItem(binding, loader);
                     break;
+                case STATIC_INT_DISABLE:
+                    raw = readStaticIntDisable(binding, loader);
+                    break;
+                case SHARED_PREFS_INT_DISABLE:
+                    raw = readSharedPrefsIntDisable(prefsLookup, binding, loader);
+                    break;
+                case INU_INT_DISABLE:
+                    raw = readInuIntDisable(binding, loader);
+                    break;
+                case IME_ACCOUNT_ENUM_DISABLE:
+                    raw = readIMeAccountEnumDisable(binding, loader, accountOverride);
+                    break;
                 default:
                     raw = null;
                     break;
@@ -130,6 +143,9 @@ public final class NativeConfigController {
             PrefsLookup prefsLookup, NativeConfigBinding binding, boolean value,
             ClassLoader loader, int accountOverride) {
         if (binding == null) return false;
+        if (value && !binding.supportsEnable()) {
+            return false;
+        }
         boolean effectiveValue = binding.inverted ? !value : value;
         try {
             switch (binding.kind) {
@@ -145,6 +161,14 @@ public final class NativeConfigController {
                     return writeSharedPrefsBool(prefsLookup, binding, effectiveValue, loader);
                 case INU_CONFIG_ITEM:
                     return writeInuConfigItem(binding, effectiveValue, loader);
+                case STATIC_INT_DISABLE:
+                    return writeStaticIntDisable(binding, loader);
+                case SHARED_PREFS_INT_DISABLE:
+                    return writeSharedPrefsIntDisable(prefsLookup, binding, loader);
+                case INU_INT_DISABLE:
+                    return writeInuIntDisable(binding, loader);
+                case IME_ACCOUNT_ENUM_DISABLE:
+                    return writeIMeAccountEnumDisable(binding, loader, accountOverride);
                 default:
                     return false;
             }
@@ -188,6 +212,24 @@ public final class NativeConfigController {
         Method setter = ReflectHelper.findMethodInHierarchy(cls, b.setterMethod, true, boolean.class);
         if (setter == null) return false;
         setter.invoke(null, value);
+        return true;
+    }
+
+    private static Boolean readStaticIntDisable(NativeConfigBinding b, ClassLoader loader) throws Throwable {
+        Class<?> cls = resolveClass(b.className, loader);
+        if (cls == null || isEmpty(b.getterMethod)) return null;
+        Method getter = ReflectHelper.findMethodInHierarchy(cls, b.getterMethod, true);
+        if (getter == null) return null;
+        Object res = getter.invoke(null);
+        return (res instanceof Integer) ? Boolean.valueOf(((Integer) res).intValue() != b.offIntValue) : null;
+    }
+
+    private static boolean writeStaticIntDisable(NativeConfigBinding b, ClassLoader loader) throws Throwable {
+        Class<?> cls = resolveClass(b.className, loader);
+        if (cls == null || isEmpty(b.setterMethod)) return false;
+        Method setter = ReflectHelper.findMethodInHierarchy(cls, b.setterMethod, true, int.class);
+        if (setter == null) return false;
+        setter.invoke(null, b.offIntValue);
         return true;
     }
 
@@ -524,31 +566,286 @@ public final class NativeConfigController {
     }
 
     private static Boolean readInuBoolValue(Object item) throws Throwable {
-        if (item == null) return null;
-        Method getMethod = findInstanceMethodInHierarchy(item.getClass(), "getValue");
-        if (getMethod == null) return null;
-        Object res = getMethod.invoke(item);
+        Object res = readInuRawValue(item);
         return (res instanceof Boolean) ? (Boolean) res : null;
     }
 
     private static boolean writeInuBoolValue(Object item, boolean value) throws Throwable {
+        return writeInuRawValue(item, Boolean.valueOf(value), boolean.class);
+    }
+
+    private static Boolean readInuIntDisable(NativeConfigBinding b, ClassLoader loader) throws Throwable {
+        Object item = findInuConfigItem(b.className, b.prefKey, loader);
+        Object res = readInuRawValue(item);
+        return (res instanceof Integer) ? Boolean.valueOf(((Integer) res).intValue() != b.offIntValue) : null;
+    }
+
+    private static boolean writeInuIntDisable(NativeConfigBinding b, ClassLoader loader) throws Throwable {
+        Object item = findInuConfigItem(b.className, b.prefKey, loader);
+        return writeInuRawValue(item, Integer.valueOf(b.offIntValue), int.class);
+    }
+
+    private static Object readInuRawValue(Object item) throws Throwable {
+        if (item == null) return null;
+        Method getMethod = findInstanceMethodInHierarchy(item.getClass(), "getValue");
+        return getMethod != null ? getMethod.invoke(item) : null;
+    }
+
+    private static boolean writeInuRawValue(
+            Object item, Object boxedValue, Class<?> primitiveType) throws Throwable {
         if (item == null) return false;
         Class<?> itemCls = item.getClass();
         Method setMethod = findInstanceMethodInHierarchy(itemCls, "setValue", Object.class);
         if (setMethod == null) {
-            setMethod = findInstanceMethodInHierarchy(itemCls, "setValue", boolean.class);
+            setMethod = findInstanceMethodInHierarchy(itemCls, "setValue", primitiveType);
         }
         if (setMethod == null) return false;
-        setMethod.invoke(item, Boolean.valueOf(value));
+        setMethod.invoke(item, boxedValue);
         return true;
+    }
+
+    private static Boolean readIMeAccountEnumDisable(
+            NativeConfigBinding b, ClassLoader loader, int accountOverride) throws Throwable {
+        Object accountInstance = resolveIMeAccountInstance(b, loader, accountOverride);
+        if (accountInstance == null || isEmpty(b.getterMethod) || isEmpty(b.prefKey)) return null;
+        Method getSettings = findInstanceMethodInHierarchy(accountInstance.getClass(), b.getterMethod);
+        if (getSettings == null) return null;
+        Object settings = getSettings.invoke(accountInstance);
+        if (settings == null) return null;
+        Field enumField = findUniqueMatchingEnumField(settings.getClass(), b.prefKey);
+        if (enumField == null) return null;
+        Object current = enumField.get(settings);
+        if (!(current instanceof Enum<?>)) return null;
+        return Boolean.valueOf(!b.prefKey.equals(((Enum<?>) current).name()));
+    }
+
+    private static boolean writeIMeAccountEnumDisable(
+            NativeConfigBinding b, ClassLoader loader, int accountOverride) throws Throwable {
+        Object accountInstance = resolveIMeAccountInstance(b, loader, accountOverride);
+        if (accountInstance == null || isEmpty(b.getterMethod) || isEmpty(b.setterMethod) || isEmpty(b.prefKey)) {
+            return false;
+        }
+        Method getSettings = findInstanceMethodInHierarchy(accountInstance.getClass(), b.getterMethod);
+        Method getManager = findInstanceMethodInHierarchy(accountInstance.getClass(), b.setterMethod);
+        if (getSettings == null || getManager == null) return false;
+        Object settings = getSettings.invoke(accountInstance);
+        Object manager = getManager.invoke(accountInstance);
+        if (settings == null || manager == null) return false;
+
+        Field enumField = findUniqueMatchingEnumField(settings.getClass(), b.prefKey);
+        if (enumField == null) return false;
+        Object current = enumField.get(settings);
+        if (current instanceof Enum<?> && b.prefKey.equals(((Enum<?>) current).name())) {
+            return true;
+        }
+        Object offEnum = findEnumConstantByName(enumField.getType(), b.prefKey);
+        if (offEnum == null) return false;
+
+        Object updatedSettings = copyKotlinDataWithEnum(settings, enumField.getType(), offEnum);
+        if (updatedSettings == null) return false;
+        return invokeIMeSetSettings(manager, updatedSettings);
+    }
+
+    private static Object resolveIMeAccountInstance(
+            NativeConfigBinding b, ClassLoader loader, int accountOverride) throws Throwable {
+        Class<?> accCls = resolveClass(b.className, loader);
+        if (accCls == null) return null;
+        Method getInstance = ReflectHelper.findMethodInHierarchy(accCls, "getInstance", true, int.class);
+        if (getInstance == null) return null;
+        Integer account = accountOverride >= 0 ? Integer.valueOf(accountOverride) : resolveCurrentAccount(loader);
+        if (account == null) return null;
+        return getInstance.invoke(null, account.intValue());
+    }
+
+    private static Field findUniqueMatchingEnumField(Class<?> settingsCls, String enumName) {
+        Field unique = null;
+        for (Class<?> cur = settingsCls; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+            for (Field f : cur.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                Class<?> ft = f.getType();
+                if (!ft.isEnum() || findEnumConstantByName(ft, enumName) == null) continue;
+                if (unique != null) {
+                    return null;
+                }
+                f.setAccessible(true);
+                unique = f;
+            }
+        }
+        return unique;
+    }
+
+    private static Object findEnumConstantByName(Class<?> enumCls, String name) {
+        if (enumCls == null || !enumCls.isEnum() || isEmpty(name)) return null;
+        Object[] constants = enumCls.getEnumConstants();
+        if (constants == null) return null;
+        for (Object c : constants) {
+            if (c instanceof Enum<?> && name.equals(((Enum<?>) c).name())) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private static Object copyKotlinDataWithEnum(
+            Object settings, Class<?> enumType, Object newEnumValue) throws Throwable {
+        Class<?> settingsCls = settings.getClass();
+        Method matched = null;
+        int matchedFieldCount = -1;
+        int matchedEnumIdx = -1;
+
+        for (Method m : settingsCls.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers()) || m.isBridge()) continue;
+            if (m.getReturnType() != settingsCls) continue;
+            Class<?>[] params = m.getParameterTypes();
+            if (params.length < 3 || params[0] != settingsCls) continue;
+
+            int fieldCount = resolveKotlinCopyFieldCount(params);
+            if (fieldCount <= 0 || fieldCount > 30) continue;
+
+            int enumIdx = findUniqueParamIndex(params, 1, fieldCount, enumType);
+            if (enumIdx < 0) continue;
+
+            if (matched != null) {
+                return null;
+            }
+            matched = m;
+            matchedFieldCount = fieldCount;
+            matchedEnumIdx = enumIdx;
+        }
+        if (matched == null) return null;
+
+        Class<?>[] params = matched.getParameterTypes();
+        Object[] args = new Object[params.length];
+        args[0] = settings;
+        for (int i = 0; i < matchedFieldCount; i++) {
+            args[1 + i] = (i == matchedEnumIdx) ? newEnumValue : defaultArgValue(params[1 + i]);
+        }
+        int mask = ((1 << matchedFieldCount) - 1) & ~(1 << matchedEnumIdx);
+        args[1 + matchedFieldCount] = Integer.valueOf(mask);
+        if (params.length == matchedFieldCount + 3) {
+            args[matchedFieldCount + 2] = null;
+        }
+        matched.setAccessible(true);
+        return matched.invoke(null, args);
+    }
+
+    private static int resolveKotlinCopyFieldCount(Class<?>[] params) {
+        int len = params.length;
+        if (params[len - 1] == int.class) {
+            return len - 2;
+        }
+        if (len >= 4 && params[len - 2] == int.class && params[len - 1] == Object.class) {
+            return len - 3;
+        }
+        return -1;
+    }
+
+    private static int findUniqueParamIndex(
+            Class<?>[] params, int start, int count, Class<?> targetType) {
+        int found = -1;
+        for (int i = 0; i < count; i++) {
+            if (params[start + i] == targetType) {
+                if (found >= 0) {
+                    return -1;
+                }
+                found = i;
+            }
+        }
+        return found;
+    }
+
+    private static boolean invokeIMeSetSettings(Object manager, Object newSettings) throws Throwable {
+        Class<?> managerCls = manager.getClass();
+        Class<?> settingsCls = newSettings.getClass();
+
+        Method uniqueInstance = null;
+        boolean ambiguousInstance = false;
+        Set<String> seenInstanceNames = new HashSet<>();
+        for (Class<?> cur = managerCls; cur != null && cur != Object.class && !ambiguousInstance; cur = cur.getSuperclass()) {
+            for (Method m : cur.getDeclaredMethods()) {
+                int mod = m.getModifiers();
+                if (Modifier.isStatic(mod)
+                        || Modifier.isAbstract(mod)
+                        || m.isSynthetic()
+                        || m.isBridge()
+                        || m.getReturnType() != void.class) {
+                    continue;
+                }
+                Class<?>[] params = m.getParameterTypes();
+                if (params.length == 1 && params[0] != Object.class && params[0].isAssignableFrom(settingsCls)) {
+                    if (!seenInstanceNames.add(m.getName())) continue;
+                    if (uniqueInstance != null) {
+                        uniqueInstance = null;
+                        ambiguousInstance = true;
+                        break;
+                    }
+                    uniqueInstance = m;
+                }
+            }
+        }
+        if (ambiguousInstance) {
+            return false;
+        }
+        if (uniqueInstance != null) {
+            uniqueInstance.setAccessible(true);
+            uniqueInstance.invoke(manager, newSettings);
+            return true;
+        }
+
+        Method uniqueStatic = null;
+        boolean ambiguousStatic = false;
+        for (Class<?> cur = managerCls; cur != null && cur != Object.class && !ambiguousStatic; cur = cur.getSuperclass()) {
+            for (Method m : cur.getDeclaredMethods()) {
+                if (!Modifier.isStatic(m.getModifiers())
+                        || m.isBridge()
+                        || m.getReturnType() != void.class) {
+                    continue;
+                }
+                Class<?>[] params = m.getParameterTypes();
+                if (params.length == 2
+                        && params[0] != Object.class
+                        && params[1] != Object.class
+                        && params[0].isAssignableFrom(managerCls)
+                        && params[1].isAssignableFrom(settingsCls)) {
+                    if (uniqueStatic != null) {
+                        uniqueStatic = null;
+                        ambiguousStatic = true;
+                        break;
+                    }
+                    uniqueStatic = m;
+                }
+            }
+        }
+        if (!ambiguousStatic && uniqueStatic != null) {
+            uniqueStatic.setAccessible(true);
+            uniqueStatic.invoke(null, manager, newSettings);
+            return true;
+        }
+        return false;
+    }
+
+    private static Object defaultArgValue(Class<?> type) {
+        if (!type.isPrimitive()) return null;
+        if (type == boolean.class) return Boolean.FALSE;
+        if (type == byte.class) return Byte.valueOf((byte) 0);
+        if (type == short.class) return Short.valueOf((short) 0);
+        if (type == char.class) return Character.valueOf('\0');
+        if (type == int.class) return Integer.valueOf(0);
+        if (type == long.class) return Long.valueOf(0L);
+        if (type == float.class) return Float.valueOf(0f);
+        if (type == double.class) return Double.valueOf(0d);
+        return null;
+    }
+
+    private static SharedPreferences resolvePrefs(PrefsLookup prefsLookup, NativeConfigBinding b) {
+        return (prefsLookup != null && b != null && !isEmpty(b.prefsName))
+                ? prefsLookup.get(b.prefsName)
+                : null;
     }
 
     private static Boolean readSharedPrefsBool(
             PrefsLookup prefsLookup, NativeConfigBinding b, ClassLoader loader) {
-        SharedPreferences prefs = (prefsLookup != null && !isEmpty(b.prefsName))
-                ? prefsLookup.get(b.prefsName)
-                : null;
-        return readSharedPrefsBool(prefs, b, loader);
+        return readSharedPrefsBool(resolvePrefs(prefsLookup, b), b, loader);
     }
 
     static Boolean readSharedPrefsBool(
@@ -570,10 +867,7 @@ public final class NativeConfigController {
 
     private static boolean writeSharedPrefsBool(
             PrefsLookup prefsLookup, NativeConfigBinding b, boolean value, ClassLoader loader) {
-        SharedPreferences prefs = (prefsLookup != null && !isEmpty(b.prefsName))
-                ? prefsLookup.get(b.prefsName)
-                : null;
-        return writeSharedPrefsBool(prefs, b, value, loader);
+        return writeSharedPrefsBool(resolvePrefs(prefsLookup, b), b, value, loader);
     }
 
     static boolean writeSharedPrefsBool(
@@ -594,9 +888,40 @@ public final class NativeConfigController {
         return true;
     }
 
+    private static Boolean readSharedPrefsIntDisable(
+            PrefsLookup prefsLookup, NativeConfigBinding b, ClassLoader loader) {
+        if (b == null || isEmpty(b.prefKey)) {
+            return null;
+        }
+        SharedPreferences prefs = resolvePrefs(prefsLookup, b);
+        if (prefs != null) {
+            return Boolean.valueOf(prefs.getInt(b.prefKey, b.defaultIntValue) != b.offIntValue);
+        }
+        if (!isEmpty(b.cacheMappingKey)) {
+            Integer cached = readStaticIntCache(b.cacheMappingKey, loader);
+            return cached != null ? Boolean.valueOf(cached.intValue() != b.offIntValue) : null;
+        }
+        return null;
+    }
+
+    private static boolean writeSharedPrefsIntDisable(
+            PrefsLookup prefsLookup, NativeConfigBinding b, ClassLoader loader) {
+        SharedPreferences prefs = resolvePrefs(prefsLookup, b);
+        if (prefs == null || b == null || isEmpty(b.prefKey)) {
+            return false;
+        }
+        prefs.edit().putInt(b.prefKey, b.offIntValue).apply();
+        if (!isEmpty(b.cacheMappingKey)) {
+            if (!writeStaticIntCache(b.cacheMappingKey, b.offIntValue, loader)) {
+                logWarn("NativeConfigController: failed to update static int cache " + b.cacheMappingKey);
+            }
+        }
+        return true;
+    }
+
     private static Boolean readStaticBooleanCache(String cacheSpec, ClassLoader loader) {
         try {
-            Field f = resolveStaticBooleanCacheField(cacheSpec, loader);
+            Field f = resolveStaticCacheField(cacheSpec, boolean.class, loader);
             if (f != null) {
                 return f.getBoolean(null);
             }
@@ -607,7 +932,7 @@ public final class NativeConfigController {
 
     private static boolean writeStaticBooleanCache(String cacheSpec, boolean value, ClassLoader loader) {
         try {
-            Field f = resolveStaticBooleanCacheField(cacheSpec, loader);
+            Field f = resolveStaticCacheField(cacheSpec, boolean.class, loader);
             if (f != null) {
                 f.setBoolean(null, value);
                 return true;
@@ -618,7 +943,32 @@ public final class NativeConfigController {
         return false;
     }
 
-    private static Field resolveStaticBooleanCacheField(String cacheSpec, ClassLoader loader) {
+    private static Integer readStaticIntCache(String cacheSpec, ClassLoader loader) {
+        try {
+            Field f = resolveStaticCacheField(cacheSpec, int.class, loader);
+            if (f != null) {
+                return Integer.valueOf(f.getInt(null));
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static boolean writeStaticIntCache(String cacheSpec, int value, ClassLoader loader) {
+        try {
+            Field f = resolveStaticCacheField(cacheSpec, int.class, loader);
+            if (f != null) {
+                f.setInt(null, value);
+                return true;
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+        return false;
+    }
+
+    private static Field resolveStaticCacheField(
+            String cacheSpec, Class<?> expectedType, ClassLoader loader) {
         if (isEmpty(cacheSpec)) return null;
         Class<?> cls;
         String fieldName;
@@ -635,7 +985,7 @@ public final class NativeConfigController {
         }
         if (cls == null || isEmpty(fieldName)) return null;
         Field f = ReflectHelper.findFieldIfExists(cls, fieldName);
-        if (f != null && Modifier.isStatic(f.getModifiers()) && f.getType() == boolean.class) {
+        if (f != null && Modifier.isStatic(f.getModifiers()) && f.getType() == expectedType) {
             return f;
         }
         return null;

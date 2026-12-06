@@ -4,17 +4,29 @@ import java.util.Objects;
 
 /**
  * Immutable descriptor specifying how TeleVip Next can read and update
- * a client's native boolean setting counterpart (in-memory cache + disk).
+ * a client's native setting counterpart (in-memory cache + disk), including
+ * read-and-disable bindings ({@link #supportsEnable()} == {@code false}) for
+ * multi-option (int/enum) native settings.
  */
 public final class NativeConfigBinding {
 
     public enum Kind {
-        STATIC_ACCESSOR,
-        ACCOUNT_STATIC_ACCESSOR,
-        NEKO_CONFIG_ITEM,
-        CHERRYGRAM_DELEGATE,
-        SHARED_PREFS_BOOL,
-        INU_CONFIG_ITEM
+        STATIC_ACCESSOR(true),
+        ACCOUNT_STATIC_ACCESSOR(true),
+        NEKO_CONFIG_ITEM(true),
+        CHERRYGRAM_DELEGATE(true),
+        SHARED_PREFS_BOOL(true),
+        INU_CONFIG_ITEM(true),
+        STATIC_INT_DISABLE(false),
+        SHARED_PREFS_INT_DISABLE(false),
+        INU_INT_DISABLE(false),
+        IME_ACCOUNT_ENUM_DISABLE(false);
+
+        final boolean supportsEnable;
+
+        Kind(boolean supportsEnable) {
+            this.supportsEnable = supportsEnable;
+        }
     }
 
     public final Kind kind;
@@ -26,6 +38,8 @@ public final class NativeConfigBinding {
     public final String prefsName;
     public final String prefKey;
     public final boolean defaultValue;
+    public final int defaultIntValue;
+    public final int offIntValue;
     public final String gateKey;
     public final boolean gateDefault;
     public final boolean inverted;
@@ -40,6 +54,8 @@ public final class NativeConfigBinding {
             String prefsName,
             String prefKey,
             boolean defaultValue,
+            int defaultIntValue,
+            int offIntValue,
             String gateKey,
             boolean gateDefault,
             boolean inverted) {
@@ -52,6 +68,8 @@ public final class NativeConfigBinding {
         this.prefsName = prefsName;
         this.prefKey = prefKey;
         this.defaultValue = defaultValue;
+        this.defaultIntValue = defaultIntValue;
+        this.offIntValue = offIntValue;
         this.gateKey = gateKey;
         this.gateDefault = gateDefault;
         this.inverted = inverted;
@@ -65,6 +83,10 @@ public final class NativeConfigBinding {
         return value;
     }
 
+    public boolean supportsEnable() {
+        return kind.supportsEnable;
+    }
+
     public static NativeConfigBinding staticAccessor(
             String className, String getterMethod, String setterMethod) {
         return new NativeConfigBinding(
@@ -72,7 +94,7 @@ public final class NativeConfigBinding {
                 requireNonBlank(className, "className"),
                 requireNonBlank(getterMethod, "getterMethod"),
                 requireNonBlank(setterMethod, "setterMethod"),
-                null, null, null, null, false, null, false, false);
+                null, null, null, null, false, 0, 0, null, false, false);
     }
 
     public static NativeConfigBinding accountStaticAccessor(
@@ -82,7 +104,7 @@ public final class NativeConfigBinding {
                 requireNonBlank(className, "className"),
                 requireNonBlank(getterMethod, "getterMethod"),
                 requireNonBlank(setterMethod, "setterMethod"),
-                null, null, null, null, false, null, false, false);
+                null, null, null, null, false, 0, 0, null, false, false);
     }
 
     public static NativeConfigBinding nekoConfigItem(String configClassName, String prefKey) {
@@ -91,14 +113,14 @@ public final class NativeConfigBinding {
                 requireNonBlank(configClassName, "configClassName"),
                 null, null, null, null, null,
                 requireNonBlank(prefKey, "prefKey"),
-                false, null, false, false);
+                false, 0, 0, null, false, false);
     }
 
     public static NativeConfigBinding cherrygramDelegate(String mappingKey) {
         return new NativeConfigBinding(
                 Kind.CHERRYGRAM_DELEGATE, null, null, null,
                 requireNonBlank(mappingKey, "mappingKey"),
-                null, null, null, false, null, false, false);
+                null, null, null, false, 0, 0, null, false, false);
     }
 
     public static NativeConfigBinding sharedPrefsBool(
@@ -108,7 +130,7 @@ public final class NativeConfigBinding {
                 null, null,
                 requireNonBlank(prefsName, "prefsName"),
                 requireNonBlank(prefKey, "prefKey"),
-                defaultValue, null, false, false);
+                defaultValue, 0, 0, null, false, false);
     }
 
     public static NativeConfigBinding inuConfigItem(String configClassName, String prefKey) {
@@ -117,7 +139,55 @@ public final class NativeConfigBinding {
                 requireNonBlank(configClassName, "configClassName"),
                 null, null, null, null, null,
                 requireNonBlank(prefKey, "prefKey"),
-                false, null, false, false);
+                false, 0, 0, null, false, false);
+    }
+
+    public static NativeConfigBinding staticIntDisable(
+            String className, String getterMethod, String setterMethod, int offIntValue) {
+        return new NativeConfigBinding(
+                Kind.STATIC_INT_DISABLE,
+                requireNonBlank(className, "className"),
+                requireNonBlank(getterMethod, "getterMethod"),
+                requireNonBlank(setterMethod, "setterMethod"),
+                null, null, null, null, false, 0, offIntValue, null, false, false);
+    }
+
+    public static NativeConfigBinding sharedPrefsIntDisable(
+            String prefsName, String prefKey, int defaultIntValue, int offIntValue) {
+        return new NativeConfigBinding(
+                Kind.SHARED_PREFS_INT_DISABLE, null, null, null,
+                null, null,
+                requireNonBlank(prefsName, "prefsName"),
+                requireNonBlank(prefKey, "prefKey"),
+                false, defaultIntValue, offIntValue, null, false, false);
+    }
+
+    public static NativeConfigBinding inuIntDisable(
+            String configClassName, String prefKey, int offIntValue) {
+        return new NativeConfigBinding(
+                Kind.INU_INT_DISABLE,
+                requireNonBlank(configClassName, "configClassName"),
+                null, null, null, null, null,
+                requireNonBlank(prefKey, "prefKey"),
+                false, 0, offIntValue, null, false, false);
+    }
+
+    /**
+     * Read-and-disable binding for iMe per-account enum settings accessed via
+     * {@code accountClassName.getInstance(account).<settingsGetter>()} and persisted via
+     * {@code <managerGetter>()}. Stores {@code settingsGetter} in {@link #getterMethod},
+     * {@code managerGetter} in {@link #setterMethod}, and {@code offEnumName} in {@link #prefKey}.
+     */
+    public static NativeConfigBinding imeAccountEnumDisable(
+            String accountClassName, String settingsGetter, String managerGetter, String offEnumName) {
+        return new NativeConfigBinding(
+                Kind.IME_ACCOUNT_ENUM_DISABLE,
+                requireNonBlank(accountClassName, "accountClassName"),
+                requireNonBlank(settingsGetter, "settingsGetter"),
+                requireNonBlank(managerGetter, "managerGetter"),
+                null, null, null,
+                requireNonBlank(offEnumName, "offEnumName"),
+                false, 0, 0, null, false, false);
     }
 
     public NativeConfigBinding withGate(String gateKey, boolean gateDefault) {
@@ -131,27 +201,32 @@ public final class NativeConfigBinding {
         return new NativeConfigBinding(
                 kind, className, getterMethod, setterMethod,
                 mappingKey, cacheMappingKey, prefsName, prefKey,
-                defaultValue, requireNonBlank(gateKey, "gateKey"), gateDefault, false);
+                defaultValue, defaultIntValue, offIntValue,
+                requireNonBlank(gateKey, "gateKey"), gateDefault, false);
     }
 
     public NativeConfigBinding withStaticCache(String cacheSpec) {
-        if (kind != Kind.SHARED_PREFS_BOOL) {
-            throw new IllegalStateException("withStaticCache is only valid for SHARED_PREFS_BOOL bindings");
+        if (kind != Kind.SHARED_PREFS_BOOL && kind != Kind.SHARED_PREFS_INT_DISABLE) {
+            throw new IllegalStateException(
+                    "withStaticCache is only valid for SHARED_PREFS_BOOL and SHARED_PREFS_INT_DISABLE bindings");
         }
         return new NativeConfigBinding(
                 kind, className, getterMethod, setterMethod,
                 mappingKey, requireNonBlank(cacheSpec, "cacheSpec"), prefsName, prefKey,
-                defaultValue, gateKey, gateDefault, inverted);
+                defaultValue, defaultIntValue, offIntValue, gateKey, gateDefault, inverted);
     }
 
     public NativeConfigBinding inverted() {
+        if (!supportsEnable()) {
+            throw new IllegalStateException("inverted() requires a binding that supports enabling");
+        }
         if (gateKey != null) {
             throw new IllegalStateException("inverted() cannot be combined with gateKey");
         }
         return new NativeConfigBinding(
                 kind, className, getterMethod, setterMethod,
                 mappingKey, cacheMappingKey, prefsName, prefKey,
-                defaultValue, gateKey, gateDefault, !inverted);
+                defaultValue, defaultIntValue, offIntValue, gateKey, gateDefault, !inverted);
     }
 
     @Override
@@ -160,6 +235,8 @@ public final class NativeConfigBinding {
         if (!(o instanceof NativeConfigBinding)) return false;
         NativeConfigBinding that = (NativeConfigBinding) o;
         return defaultValue == that.defaultValue
+                && defaultIntValue == that.defaultIntValue
+                && offIntValue == that.offIntValue
                 && gateDefault == that.gateDefault
                 && inverted == that.inverted
                 && kind == that.kind
@@ -178,6 +255,6 @@ public final class NativeConfigBinding {
         return Objects.hash(
                 kind, className, getterMethod, setterMethod,
                 mappingKey, cacheMappingKey, prefsName, prefKey,
-                defaultValue, gateKey, gateDefault, inverted);
+                defaultValue, defaultIntValue, offIntValue, gateKey, gateDefault, inverted);
     }
 }

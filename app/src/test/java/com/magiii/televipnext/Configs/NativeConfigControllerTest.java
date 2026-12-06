@@ -14,9 +14,12 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -94,6 +97,16 @@ public class NativeConfigControllerTest {
 
         public static void setHidePhoneNumber(boolean value) {
             enabled = value;
+        }
+
+        static int showIdAndDc = 2;
+
+        public static int getShowIdAndDc() {
+            return showIdAndDc;
+        }
+
+        public static void setShowIdAndDc(int value) {
+            showIdAndDc = value;
         }
     }
 
@@ -221,6 +234,164 @@ public class NativeConfigControllerTest {
     }
 
     @SuppressWarnings("unused")
+    public static final class FakeNekoIntCache {
+        public static int idType = 2;
+    }
+
+    @SuppressWarnings("unused")
+    public static final class FakeInuIntItem {
+        private final String key;
+        private Object value;
+
+        FakeInuIntItem(String key, int value) {
+            this.key = key;
+            this.value = Integer.valueOf(value);
+        }
+
+        public String getKey() {
+            return key;
+        }
+
+        public Object getValue() {
+            return value;
+        }
+
+        public void setValue(Object value) {
+            this.value = value;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public enum FakeIMeProfileIdType {
+        TELEGRAM_API,
+        BOT_API,
+        DISABLED
+    }
+
+    public interface FakeIMeBaseSettings {}
+
+    @SuppressWarnings("unused")
+    public static final class FakeIMeProfileSettings implements FakeIMeBaseSettings {
+        public final FakeIMeProfileIdType a;
+        public final boolean b;
+        public final Set<String> c;
+        public final Set<String> d;
+
+        FakeIMeProfileSettings(
+                FakeIMeProfileIdType a, boolean b, Set<String> c, Set<String> d) {
+            this.a = a;
+            this.b = b;
+            this.c = c;
+            this.d = d;
+        }
+
+        // Matches R8-shrunk Kotlin copy$default(settings, f0, f1, f2, f3, mask)
+        public static FakeIMeProfileSettings a(
+                FakeIMeProfileSettings src,
+                FakeIMeProfileIdType idType,
+                boolean flag,
+                Set<String> s1,
+                Set<String> s2,
+                int mask) {
+            if ((mask & 1) != 0) idType = src.a;
+            if ((mask & 2) != 0) flag = src.b;
+            if ((mask & 4) != 0) s1 = src.c;
+            if ((mask & 8) != 0) s2 = src.d;
+            return new FakeIMeProfileSettings(idType, flag, s1, s2);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static abstract class FakeIMeBaseManager {
+        public volatile FakeIMeBaseSettings e;
+        int setCalls = 0;
+
+        public final void A(FakeIMeBaseSettings newSettings) {
+            setCalls++;
+            this.e = newSettings;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static final class FakeIMeProfileManager extends FakeIMeBaseManager {}
+
+    @SuppressWarnings("unused")
+    public static final class FakeIMeAccountInstance {
+        static final FakeIMeProfileManager[] MANAGERS = new FakeIMeProfileManager[]{
+                new FakeIMeProfileManager(),
+                new FakeIMeProfileManager()
+        };
+        private final int account;
+
+        private FakeIMeAccountInstance(int account) {
+            this.account = account;
+        }
+
+        public static FakeIMeAccountInstance getInstance(int account) {
+            return new FakeIMeAccountInstance(account);
+        }
+
+        public FakeIMeProfileManager getProfileManager() {
+            return MANAGERS[account];
+        }
+
+        public FakeIMeProfileSettings getProfileSettings() {
+            return (FakeIMeProfileSettings) MANAGERS[account].e;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static final class FakeUnshrunkIMeSettings implements FakeIMeBaseSettings {
+        public final boolean flag;
+        public final FakeIMeProfileIdType idType;
+
+        FakeUnshrunkIMeSettings(boolean flag, FakeIMeProfileIdType idType) {
+            this.flag = flag;
+            this.idType = idType;
+        }
+
+        // Unshrunk Kotlin copy$default(..., int mask, Object marker) with enum in 2nd slot
+        public static FakeUnshrunkIMeSettings copy$default(
+                FakeUnshrunkIMeSettings src,
+                boolean flag,
+                FakeIMeProfileIdType idType,
+                int mask,
+                Object marker) {
+            if ((mask & 1) != 0) flag = src.flag;
+            if ((mask & 2) != 0) idType = src.idType;
+            return new FakeUnshrunkIMeSettings(flag, idType);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static final class FakeStaticSaveIMeManager {
+        volatile FakeIMeBaseSettings settings;
+        int staticSaves = 0;
+
+        public static void save(FakeStaticSaveIMeManager mgr, FakeIMeBaseSettings next) {
+            mgr.staticSaves++;
+            mgr.settings = next;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    public static final class FakeUnshrunkIMeAccountInstance {
+        static final FakeStaticSaveIMeManager MANAGER = new FakeStaticSaveIMeManager();
+
+        public static FakeUnshrunkIMeAccountInstance getInstance(int account) {
+            return new FakeUnshrunkIMeAccountInstance();
+        }
+
+        public FakeStaticSaveIMeManager getProfileManager() {
+            return MANAGER;
+        }
+
+        public FakeUnshrunkIMeSettings getProfileSettings() {
+            return (FakeUnshrunkIMeSettings) MANAGER.settings;
+        }
+    }
+
+    @SuppressWarnings("unused")
     public static final class FakeInuBoolItem {
         private final String key;
         private Object value;
@@ -249,10 +420,11 @@ public class NativeConfigControllerTest {
         static final FakeInuBoolItem GHOST_MASTER = new FakeInuBoolItem("ghost_mode_enabled", false);
         static final FakeInuBoolItem GHOST_HIDE_READ = new FakeInuBoolItem("ghost_hide_read", true);
         static final FakeInuBoolItem UPDATES_ENABLED = new FakeInuBoolItem("updates_enabled", true);
-        private static final List<FakeInuBoolItem> ITEMS =
-                Arrays.asList(GHOST_MASTER, GHOST_HIDE_READ, UPDATES_ENABLED);
+        static final FakeInuIntItem PROFILE_ID_MODE = new FakeInuIntItem("profile_id_mode", 2);
+        private static final List<Object> ITEMS =
+                Arrays.asList(GHOST_MASTER, GHOST_HIDE_READ, UPDATES_ENABLED, PROFILE_ID_MODE);
 
-        public List<FakeInuBoolItem> getItems() {
+        public List<Object> getItems() {
             return ITEMS;
         }
     }
@@ -268,6 +440,12 @@ public class NativeConfigControllerTest {
                             boolean def = (Boolean) args[1];
                             Object v = data.get(k);
                             return v instanceof Boolean ? (Boolean) v : def;
+                        }
+                        case "getInt": {
+                            String k = (String) args[0];
+                            int def = (Integer) args[1];
+                            Object v = data.get(k);
+                            return v instanceof Integer ? (Integer) v : def;
                         }
                         case "edit":
                             return fakeEditor(data);
@@ -285,6 +463,9 @@ public class NativeConfigControllerTest {
                 (proxy, method, args) -> {
                     switch (method.getName()) {
                         case "putBoolean":
+                            pending.put((String) args[0], args[1]);
+                            return proxy;
+                        case "putInt":
                             pending.put((String) args[0], args[1]);
                             return proxy;
                         case "apply":
@@ -681,6 +862,177 @@ public class NativeConfigControllerTest {
     }
 
     @Test
+    public void staticIntDisableReadsDisablesAndRefusesQuickEnable() {
+        FakeStaticConfig.showIdAndDc = 2;
+        NativeConfigBinding b = NativeConfigBinding.staticIntDisable(
+                FakeStaticConfig.class.getName(), "getShowIdAndDc", "setShowIdAndDc", 0);
+        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
+
+        assertFalse(b.supportsEnable());
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, b, cl));
+
+        // Enabling returns false so UI falls through to open native settings
+        assertFalse(NativeConfigController.writeBinding((android.content.Context) null, b, true, cl));
+        assertEquals(2, FakeStaticConfig.showIdAndDc);
+
+        // Disabling writes offIntValue (0)
+        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl));
+        assertEquals(0, FakeStaticConfig.showIdAndDc);
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, b, cl));
+
+        // Still refuses quick-enable when OFF without mutating
+        assertFalse(NativeConfigController.writeBinding((android.content.Context) null, b, true, cl));
+        assertEquals(0, FakeStaticConfig.showIdAndDc);
+    }
+
+    @Test
+    public void sharedPrefsIntDisableUpdatesPrefsAndStaticIntCache() {
+        Map<String, Object> nekoPrefs = new HashMap<>();
+        // Untouched pref with defaultIntValue=1, offIntValue=0 -> enabled by default
+        SharedPreferences prefs = fakeSharedPrefs(nekoPrefs);
+        NativeConfigController.PrefsLookup lookup = singlePrefs("nekoconfig", prefs);
+
+        FakeNekoIntCache.idType = 2;
+        String mapKey = "native.neko.TestIdType";
+        getObfMap("classMap").put(mapKey, FakeNekoIntCache.class.getName());
+        getObfMap("fieldMap").put(mapKey + "#field", "idType");
+
+        NativeConfigBinding b = NativeConfigBinding.sharedPrefsIntDisable("nekoconfig", "idType", 1, 0)
+                .withStaticCache(mapKey);
+        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
+
+        assertFalse(b.supportsEnable());
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding(lookup, b, cl));
+
+        assertTrue(NativeConfigController.writeBinding(lookup, b, false, cl));
+        assertEquals(Integer.valueOf(0), nekoPrefs.get("idType"));
+        assertEquals(0, FakeNekoIntCache.idType);
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding(lookup, b, cl));
+
+        // Quick-enable must return false and leave both prefs and static cache at 0
+        assertFalse(NativeConfigController.writeBinding(lookup, b, true, cl));
+        assertEquals(Integer.valueOf(0), nekoPrefs.get("idType"));
+        assertEquals(0, FakeNekoIntCache.idType);
+
+        // Fallback to static int cache when prefs == null
+        FakeNekoIntCache.idType = 1;
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((NativeConfigController.PrefsLookup) null, b, cl));
+        FakeNekoIntCache.idType = 0;
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((NativeConfigController.PrefsLookup) null, b, cl));
+    }
+
+    @Test
+    public void inuIntDisableReadsDisablesAndRefusesQuickEnable() {
+        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
+        FakeInuConfig.PROFILE_ID_MODE.setValue(Integer.valueOf(2));
+
+        NativeConfigBinding b = NativeConfigBinding.inuIntDisable(
+                FakeInuConfig.class.getName(), "profile_id_mode", 0);
+        assertFalse(b.supportsEnable());
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, b, cl));
+
+        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl));
+        assertEquals(Integer.valueOf(0), FakeInuConfig.PROFILE_ID_MODE.getValue());
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, b, cl));
+
+        assertFalse(NativeConfigController.writeBinding((android.content.Context) null, b, true, cl));
+        assertEquals(Integer.valueOf(0), FakeInuConfig.PROFILE_ID_MODE.getValue());
+    }
+
+    @Test
+    public void imeAccountEnumDisablePreservesOtherFieldsAndRefusesQuickEnable() {
+        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
+        Set<String> hiddenData = new HashSet<>(Collections.singletonList("BIRTHDAY"));
+        Set<String> hiddenFeatures = new HashSet<>(Collections.singletonList("GIFTS"));
+        FakeIMeProfileSettings initial = new FakeIMeProfileSettings(
+                FakeIMeProfileIdType.BOT_API, true, hiddenData, hiddenFeatures);
+        FakeIMeAccountInstance.MANAGERS[1].e = initial;
+        FakeIMeAccountInstance.MANAGERS[1].setCalls = 0;
+
+        NativeConfigBinding b = NativeConfigBinding.imeAccountEnumDisable(
+                FakeIMeAccountInstance.class.getName(),
+                "getProfileSettings",
+                "getProfileManager",
+                "DISABLED");
+        assertFalse(b.supportsEnable());
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, b, cl, 1));
+
+        // Disabling copies settings with idType=DISABLED while preserving b, c, d untouched
+        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl, 1));
+        assertEquals(1, FakeIMeAccountInstance.MANAGERS[1].setCalls);
+        FakeIMeProfileSettings updated = FakeIMeAccountInstance.getInstance(1).getProfileSettings();
+        assertEquals(FakeIMeProfileIdType.DISABLED, updated.a);
+        assertTrue(updated.b);
+        assertSame(hiddenData, updated.c);
+        assertSame(hiddenFeatures, updated.d);
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, b, cl, 1));
+
+        // Calling disable again when already DISABLED is a safe no-op
+        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl, 1));
+        assertEquals(1, FakeIMeAccountInstance.MANAGERS[1].setCalls);
+
+        // Enabling must return false and not mutate settings
+        assertFalse(NativeConfigController.writeBinding((android.content.Context) null, b, true, cl, 1));
+        assertEquals(FakeIMeProfileIdType.DISABLED, FakeIMeAccountInstance.getInstance(1).getProfileSettings().a);
+        assertEquals(1, FakeIMeAccountInstance.MANAGERS[1].setCalls);
+    }
+
+    @Test
+    public void imeAccountEnumDisableSupportsUnshrunkCopyDefaultAndStaticManagerSave() {
+        ClassLoader cl = NativeConfigControllerTest.class.getClassLoader();
+        FakeUnshrunkIMeAccountInstance.MANAGER.settings =
+                new FakeUnshrunkIMeSettings(true, FakeIMeProfileIdType.TELEGRAM_API);
+        FakeUnshrunkIMeAccountInstance.MANAGER.staticSaves = 0;
+
+        NativeConfigBinding b = NativeConfigBinding.imeAccountEnumDisable(
+                FakeUnshrunkIMeAccountInstance.class.getName(),
+                "getProfileSettings",
+                "getProfileManager",
+                "DISABLED");
+
+        assertEquals(Boolean.TRUE, NativeConfigController.readBinding((android.content.Context) null, b, cl, 0));
+        assertTrue(NativeConfigController.writeBinding((android.content.Context) null, b, false, cl, 0));
+        assertEquals(1, FakeUnshrunkIMeAccountInstance.MANAGER.staticSaves);
+
+        FakeUnshrunkIMeSettings updated = FakeUnshrunkIMeAccountInstance.getInstance(0).getProfileSettings();
+        assertTrue(updated.flag);
+        assertEquals(FakeIMeProfileIdType.DISABLED, updated.idType);
+        assertEquals(Boolean.FALSE, NativeConfigController.readBinding((android.content.Context) null, b, cl, 0));
+    }
+
+    @Test
+    public void nonEnablingBindingsEnforceBuilderInvariantsAndEquality() {
+        NativeConfigBinding intPrefA = NativeConfigBinding.sharedPrefsIntDisable("nekoconfig", "idType", 1, 0);
+        NativeConfigBinding intPrefB = NativeConfigBinding.sharedPrefsIntDisable("nekoconfig", "idType", 1, 0);
+        NativeConfigBinding intPrefDiffDefault = NativeConfigBinding.sharedPrefsIntDisable("nekoconfig", "idType", 2, 0);
+        NativeConfigBinding intPrefDiffOff = NativeConfigBinding.sharedPrefsIntDisable("nekoconfig", "idType", 1, -1);
+
+        assertEquals(intPrefA, intPrefB);
+        assertEquals(intPrefA.hashCode(), intPrefB.hashCode());
+        assertNotEquals(intPrefA, intPrefDiffDefault);
+        assertNotEquals(intPrefA, intPrefDiffOff);
+
+        try {
+            NativeConfigBinding.staticIntDisable("com.example.Cfg", "get", "set", 0).inverted();
+            fail("Expected IllegalStateException when calling inverted() on binding without enable support");
+        } catch (IllegalStateException expected) {
+            // expected
+        }
+        try {
+            intPrefA.withGate("master", false);
+            fail("Expected IllegalStateException when calling withGate() on SHARED_PREFS_INT_DISABLE");
+        } catch (IllegalStateException expected) {
+            // expected
+        }
+        try {
+            NativeConfigBinding.staticIntDisable("com.example.Cfg", "get", "set", 0).withStaticCache("k");
+            fail("Expected IllegalStateException when calling withStaticCache() on STATIC_INT_DISABLE");
+        } catch (IllegalStateException expected) {
+            // expected
+        }
+    }
+
+    @Test
     public void registryBindingsHaveValidNonNullKeysAndImmutableClientMaps() {
         Map<ClientManager.Client, Map<String, NativeFeatureTarget>> all = NativeFeatureRegistry.allEntries();
         assertFalse(all.isEmpty());
@@ -732,6 +1084,29 @@ public class NativeConfigControllerTest {
                         assertNonEmpty(b.className);
                         assertNonEmpty(b.prefKey);
                         assertFalse("gateKey + inverted must not coexist", b.gateKey != null && b.inverted);
+                        break;
+                    case STATIC_INT_DISABLE:
+                        assertNonEmpty(b.className);
+                        assertNonEmpty(b.getterMethod);
+                        assertNonEmpty(b.setterMethod);
+                        assertFalse(b.supportsEnable());
+                        break;
+                    case SHARED_PREFS_INT_DISABLE:
+                        assertNonEmpty(b.prefsName);
+                        assertNonEmpty(b.prefKey);
+                        assertFalse(b.supportsEnable());
+                        break;
+                    case INU_INT_DISABLE:
+                        assertNonEmpty(b.className);
+                        assertNonEmpty(b.prefKey);
+                        assertFalse(b.supportsEnable());
+                        break;
+                    case IME_ACCOUNT_ENUM_DISABLE:
+                        assertNonEmpty(b.className);
+                        assertNonEmpty(b.getterMethod);
+                        assertNonEmpty(b.setterMethod);
+                        assertNonEmpty(b.prefKey);
+                        assertFalse(b.supportsEnable());
                         break;
                 }
             }
