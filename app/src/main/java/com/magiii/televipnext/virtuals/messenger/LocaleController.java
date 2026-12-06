@@ -1,14 +1,22 @@
 package com.magiii.televipnext.virtuals.messenger;
 
+import android.content.Context;
+
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 
+import java.io.BufferedInputStream;
+import java.io.DataInputStream;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -97,6 +105,229 @@ public class LocaleController {
     private static Method formatUserStatus4Method;
     private static Method formatUserStatus3Method;
     private static Method formatUserStatus2Method;
+
+    private static final String STRING_RESOURCE_IDS_ASSET = "string_resource_ids.bin";
+    private static final int MAX_BINARY_STRING_ENTRIES = 200_000;
+    private static final ConcurrentHashMap<String, Integer> KEY_RES_ID_CACHE = new ConcurrentHashMap<>();
+    private static volatile boolean binaryResIdsLoaded;
+    private static volatile Map<Integer, Integer> binaryHashToResId;
+
+    static boolean isValidLocalizedString(String value) {
+        return value != null && !value.isEmpty() && !value.startsWith("LOC_ERR");
+    }
+
+    /**
+     * Resolves a Telegram localized string by resource ID using {@code LocaleController.getString(int)}.
+     */
+    public static String getString(int resId) {
+        if (resId <= 0) return null;
+        Class<?> localeCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
+        return getStringByRes(localeCls, Obfuscate.getMethodName("LocaleController", "getString"), resId);
+    }
+
+    /**
+     * Resolves a Telegram localized string by string key (e.g. {@code "Settings"}) directly through
+     * Telegram's {@code LocaleController}, independent of Android {@code R$string} or
+     * {@code resources.arsc} entry names.
+     */
+    public static String getString(String key) {
+        return getString((Context) null, key);
+    }
+
+    /**
+     * Resolves a Telegram localized string by string key, falling back to resource ID lookup
+     * ({@code Resources.getIdentifier}, {@code R$string}, and {@code assets/string_resource_ids.bin})
+     * and Android resources when needed. Never caches the localized text itself so live language
+     * switches in Telegram take effect immediately.
+     */
+    public static String getString(Context ctx, String key) {
+        if (key == null || key.isEmpty()) return null;
+        Class<?> localeCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
+        String mappedByKey = Obfuscate.getMethodName("LocaleController", "getStringByKey");
+        String mappedByInt = Obfuscate.getMethodName("LocaleController", "getString");
+
+        String direct = getStringFromLocaleClass(localeCls, mappedByKey, mappedByInt, key, 0);
+        if (isValidLocalizedString(direct)) {
+            return direct;
+        }
+
+        int resId = resolveStringResId(ctx, key);
+        if (resId > 0) {
+            String localized = getStringFromLocaleClass(localeCls, mappedByKey, mappedByInt, key, resId);
+            if (isValidLocalizedString(localized)) {
+                return localized;
+            }
+            if (ctx != null) {
+                try {
+                    String s = ctx.getString(resId);
+                    if (isValidLocalizedString(s)) return s;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    static String getStringFromLocaleClass(
+            Class<?> localeCls,
+            String mappedByKey,
+            String mappedByInt,
+            String key,
+            int resId) {
+        if (localeCls == null) return null;
+        if (key != null && !key.isEmpty()) {
+            String byMapped = invokeTwoArgGetString(localeCls, mappedByKey, key, resId);
+            if (isValidLocalizedString(byMapped)) return byMapped;
+
+            if (!"getString".equals(mappedByKey)) {
+                String byPlainTwoArg = invokeTwoArgGetString(localeCls, "getString", key, resId);
+                if (isValidLocalizedString(byPlainTwoArg)) return byPlainTwoArg;
+            }
+
+            String byPlainOneArg = invokeOneArgStringGetString(localeCls, "getString", key);
+            if (isValidLocalizedString(byPlainOneArg)) return byPlainOneArg;
+        }
+        if (resId > 0) {
+            return getStringByRes(localeCls, mappedByInt, resId);
+        }
+        return null;
+    }
+
+    private static String invokeTwoArgGetString(Class<?> localeCls, String methodName, String key, int resId) {
+        if (methodName == null || methodName.isEmpty()) return null;
+        try {
+            Method strInt = ReflectHelper.findMethodInHierarchy(
+                    localeCls, methodName, true, String.class, int.class);
+            if (strInt != null && strInt.getReturnType() == String.class) {
+                Object res = strInt.invoke(null, key, resId);
+                if (res instanceof String && isValidLocalizedString((String) res)) {
+                    return (String) res;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Method intStr = ReflectHelper.findMethodInHierarchy(
+                    localeCls, methodName, true, int.class, String.class);
+            if (intStr != null && intStr.getReturnType() == String.class) {
+                Object res = intStr.invoke(null, resId, key);
+                if (res instanceof String && isValidLocalizedString((String) res)) {
+                    return (String) res;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static String invokeOneArgStringGetString(Class<?> localeCls, String methodName, String key) {
+        if (methodName == null || methodName.isEmpty()) return null;
+        try {
+            Method m = ReflectHelper.findMethodInHierarchy(localeCls, methodName, true, String.class);
+            if (m != null && m.getReturnType() == String.class) {
+                Object res = m.invoke(null, key);
+                if (res instanceof String && isValidLocalizedString((String) res)) {
+                    return (String) res;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static String getStringByRes(Class<?> localeCls, String mappedByInt, int resId) {
+        if (localeCls == null || resId <= 0) return null;
+        try {
+            Method m = mappedByInt != null
+                    ? ReflectHelper.findMethodInHierarchy(localeCls, mappedByInt, true, int.class)
+                    : null;
+            if (m == null && !"getString".equals(mappedByInt)) {
+                m = ReflectHelper.findMethodInHierarchy(localeCls, "getString", true, int.class);
+            }
+            if (m != null && m.getReturnType() == String.class) {
+                Object res = m.invoke(null, resId);
+                if (res instanceof String && isValidLocalizedString((String) res)) {
+                    return (String) res;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static int resolveStringResId(Context ctx, String key) {
+        Integer cached = KEY_RES_ID_CACHE.get(key);
+        if (cached != null) return cached;
+
+        int resId = 0;
+        if (ctx != null && ctx.getResources() != null) {
+            try {
+                resId = ctx.getResources().getIdentifier(key, "string", ctx.getPackageName());
+            } catch (Throwable ignored) {
+            }
+        }
+        if (resId == 0) {
+            Class<?> rString = ClassLoad.getClass("org.telegram.messenger.R$string", Utils.classLoader, false);
+            if (rString != null) {
+                try {
+                    resId = ReflectHelper.getStaticIntField(rString, key);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        if (resId == 0 && ctx != null) {
+            Map<Integer, Integer> table = loadBinaryStringResourceIds(ctx);
+            if (table != null) {
+                Integer fromTable = table.get(key.hashCode());
+                if (fromTable != null) {
+                    resId = fromTable;
+                }
+            }
+        }
+        if (resId != 0 || (ctx != null && ctx.getResources() != null)) {
+            KEY_RES_ID_CACHE.put(key, resId);
+        }
+        return resId;
+    }
+
+    private static Map<Integer, Integer> loadBinaryStringResourceIds(Context ctx) {
+        if (binaryResIdsLoaded) return binaryHashToResId;
+        synchronized (LocaleController.class) {
+            if (binaryResIdsLoaded) return binaryHashToResId;
+            try {
+                if (ctx != null && ctx.getAssets() != null) {
+                    try (InputStream in = ctx.getAssets().open(STRING_RESOURCE_IDS_ASSET)) {
+                        binaryHashToResId = parseStringResourceIdTable(in);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            binaryResIdsLoaded = true;
+            return binaryHashToResId;
+        }
+    }
+
+    static Map<Integer, Integer> parseStringResourceIdTable(InputStream in) {
+        if (in == null) return null;
+        try {
+            DataInputStream dis = new DataInputStream(new BufferedInputStream(in));
+            int count = Integer.reverseBytes(dis.readInt());
+            if (count <= 0 || count > MAX_BINARY_STRING_ENTRIES) {
+                return null;
+            }
+            Map<Integer, Integer> hashToResId = new HashMap<>(count);
+            for (int i = 0; i < count; i++) {
+                int resId = Integer.reverseBytes(dis.readInt());
+                int keyHash = Integer.reverseBytes(dis.readInt());
+                if (resId != 0) {
+                    hashToResId.putIfAbsent(keyHash, resId);
+                }
+            }
+            return hashToResId;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
 
     private static void ensureStatusFormatters() {
         if (statusFormattersResolved) return;

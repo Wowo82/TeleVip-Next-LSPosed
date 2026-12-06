@@ -131,4 +131,24 @@ public class HideBottomBarTabsTest {
         assertEquals(base.posChats, oob.posChats);
         assertEquals(base.posProfile, oob.posProfile);
     }
+
+    @Test
+    public void fallbackSettingsLabel_usesLocalizedLabelOrDefaultsToSettings() {
+        assertEquals("Налаштування", HideBottomBarTabs.fallbackSettingsLabel("Налаштування"));
+        assertEquals("Cài đặt", HideBottomBarTabs.fallbackSettingsLabel("  Cài đặt  "));
+        assertEquals("Settings", HideBottomBarTabs.fallbackSettingsLabel(null));
+        assertEquals("Settings", HideBottomBarTabs.fallbackSettingsLabel(""));
+        assertEquals("Settings", HideBottomBarTabs.fallbackSettingsLabel("   "));
+    }
+
+    @Test
+    public void isSettingsMenuLabel_matchesLocalizedSettingsLabelCaseInsensitively() {
+        assertTrue(HideBottomBarTabs.isSettingsMenuLabel("Налаштування", "Налаштування"));
+        assertTrue(HideBottomBarTabs.isSettingsMenuLabel("Налаштування", "  налаштування "));
+        assertFalse(HideBottomBarTabs.isSettingsMenuLabel("Налаштування", "Settings"));
+        assertFalse(HideBottomBarTabs.isSettingsMenuLabel("Налаштування", "Контактики"));
+        assertTrue(HideBottomBarTabs.isSettingsMenuLabel(null, "Settings"));
+        assertFalse(HideBottomBarTabs.isSettingsMenuLabel("Settings", null));
+        assertFalse(HideBottomBarTabs.isSettingsMenuLabel("Settings", "   "));
+    }
 }

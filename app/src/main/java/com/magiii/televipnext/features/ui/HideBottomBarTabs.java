@@ -16,6 +16,7 @@ import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.settings.controller.SettingsController;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.messenger.LocaleController;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -161,7 +162,6 @@ public class HideBottomBarTabs {
     private static boolean indexToPositionChecked;
 
     private static Set<Integer> settingsIconResIds;
-    private static int settingsLabelResId = -1;
 
     private static boolean isNativeLocked() {
         return ConfigManager.hideBottomBarTabs != null && ConfigManager.hideBottomBarTabs.isNativeBuiltIn();
@@ -713,9 +713,22 @@ public class HideBottomBarTabs {
             if (iconRes != 0 && getSettingsIconResIds(ctx).contains(iconRes)) return true;
         }
         if (labelArg instanceof CharSequence) {
-            return resolveSettingsLabel(ctx).equalsIgnoreCase(labelArg.toString().trim());
+            return isSettingsMenuLabel(resolveSettingsLabel(ctx), (CharSequence) labelArg);
         }
         return false;
+    }
+
+    static boolean isSettingsMenuLabel(String resolvedSettingsLabel, CharSequence candidateLabel) {
+        if (candidateLabel == null) return false;
+        String candidate = candidateLabel.toString().trim();
+        if (candidate.isEmpty()) return false;
+        return fallbackSettingsLabel(resolvedSettingsLabel).equalsIgnoreCase(candidate);
+    }
+
+    static String fallbackSettingsLabel(String resolved) {
+        if (resolved == null) return "Settings";
+        String trimmed = resolved.trim();
+        return trimmed.isEmpty() ? "Settings" : trimmed;
     }
 
     private static Set<Integer> getSettingsIconResIds(Context ctx) {
@@ -741,53 +754,7 @@ public class HideBottomBarTabs {
     }
 
     private static String resolveSettingsLabel(Context ctx) {
-        if (ctx != null && ctx.getResources() != null) {
-            if (settingsLabelResId == -1) {
-                int resId = ctx.getResources().getIdentifier("Settings", "string", ctx.getPackageName());
-                if (resId == 0) {
-                    Class<?> rString = ClassLoad.getClass("org.telegram.messenger.R$string", Utils.classLoader, false);
-                    if (rString != null) {
-                        try {
-                            resId = ReflectHelper.getStaticIntField(rString, "Settings");
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                }
-                settingsLabelResId = resId;
-            }
-            if (settingsLabelResId > 0) {
-                String localized = getTelegramLocalizedString(settingsLabelResId);
-                if (localized != null && !localized.isEmpty()) {
-                    return localized;
-                }
-                try {
-                    String s = ctx.getString(settingsLabelResId);
-                    if (s != null && !s.isEmpty()) return s;
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-        return "Settings";
-    }
-
-    private static String getTelegramLocalizedString(int resId) {
-        try {
-            Class<?> localeCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
-            if (localeCls == null) return null;
-            String mapped = Obfuscate.getMethodName("LocaleController", "getString");
-            Method m = mapped != null
-                    ? ReflectHelper.findMethodInHierarchy(localeCls, mapped, true, int.class)
-                    : null;
-            if (m == null && !"getString".equals(mapped)) {
-                m = ReflectHelper.findMethodInHierarchy(localeCls, "getString", true, int.class);
-            }
-            if (m != null && m.getReturnType() == String.class) {
-                Object res = m.invoke(null, resId);
-                return res instanceof String ? (String) res : null;
-            }
-        } catch (Throwable ignored) {
-        }
-        return null;
+        return fallbackSettingsLabel(LocaleController.getString(ctx, "Settings"));
     }
 
     private static void registerInstance(Object mainTabs) {

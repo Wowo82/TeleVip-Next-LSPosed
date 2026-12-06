@@ -37,6 +37,7 @@ import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.ActionBar.Theme;
+import com.magiii.televipnext.virtuals.messenger.LocaleController;
 import com.magiii.televipnext.virtuals.ui.Components.UItem;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
@@ -957,10 +958,9 @@ public final class NativeFeatureNavigator {
         for (String resKey : target.rowStringResKeys) {
             if (resKey == null || resKey.isEmpty()) continue;
             try {
+                addNormalizedLabel(labels, LocaleController.getString(activity, resKey));
                 int resId = activity.getResources().getIdentifier(resKey, "string", pkg);
                 if (resId != 0) {
-                    String inApp = getTelegramLocalizedString(resId);
-                    addNormalizedLabel(labels, inApp);
                     try {
                         addNormalizedLabel(labels, activity.getString(resId));
                     } catch (Throwable ignored) {}
@@ -973,24 +973,6 @@ public final class NativeFeatureNavigator {
         }
 
         return new ArrayList<>(labels);
-    }
-
-    private static String getTelegramLocalizedString(int resId) {
-        try {
-            Class<?> localeCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
-            if (localeCls == null) return null;
-            String mapped = Obfuscate.getMethodName("LocaleController", "getString");
-            Method m = mapped != null
-                    ? ReflectHelper.findMethodInHierarchy(localeCls, mapped, true, int.class) : null;
-            if (m == null && !"getString".equals(mapped)) {
-                m = ReflectHelper.findMethodInHierarchy(localeCls, "getString", true, int.class);
-            }
-            if (m != null && m.getReturnType() == String.class) {
-                Object res = m.invoke(null, resId);
-                return res instanceof String ? (String) res : null;
-            }
-        } catch (Throwable ignored) {}
-        return null;
     }
 
     private static void addNormalizedLabel(Set<String> out, String raw) {

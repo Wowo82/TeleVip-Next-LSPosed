@@ -1380,37 +1380,46 @@ final class CoreMappingResolver {
 
             // LocaleController#getString: static (I) -> String (delegates to 2-arg getString(String, int) or (int, String))
             String localeGetString = null;
+            String localeGetStringByKey = null;
             DexScanner.MethodInfo bestLocaleGetString = null;
+            String bestTwoArgGetString = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(localeCtrlDesc)) {
                 if (!m.isStatic || !"Ljava/lang/String;".equals(m.returnDesc)
                         || m.paramDescs.length != 1 || !"I".equals(m.paramDescs[0])
                         || m.name.startsWith("lambda$")) {
                     continue;
                 }
-                if ("getString".equals(m.name)) {
-                    localeGetString = m.name;
-                    break;
-                }
-                if (m.getInsnsSize() <= 0) continue;
-                boolean delegatesToTwoArgGetString = false;
-                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                        localeCtrlDesc, m.name, m.paramDescs, localeCtrlDesc)) {
-                    if ("Ljava/lang/String;".equals(ref.returnDesc) && ref.paramDescs.length == 2
-                            && (("I".equals(ref.paramDescs[0]) && "Ljava/lang/String;".equals(ref.paramDescs[1]))
-                            || ("Ljava/lang/String;".equals(ref.paramDescs[0]) && "I".equals(ref.paramDescs[1])))) {
-                        delegatesToTwoArgGetString = true;
-                        break;
+                String twoArgTarget = null;
+                if (m.getInsnsSize() > 0) {
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            localeCtrlDesc, m.name, m.paramDescs, localeCtrlDesc)) {
+                        if ("Ljava/lang/String;".equals(ref.returnDesc) && ref.paramDescs.length == 2
+                                && (("I".equals(ref.paramDescs[0]) && "Ljava/lang/String;".equals(ref.paramDescs[1]))
+                                || ("Ljava/lang/String;".equals(ref.paramDescs[0]) && "I".equals(ref.paramDescs[1])))) {
+                            twoArgTarget = ref.name;
+                            break;
+                        }
                     }
                 }
-                if (delegatesToTwoArgGetString && (bestLocaleGetString == null
+                if ("getString".equals(m.name)) {
+                    localeGetString = m.name;
+                    localeGetStringByKey = twoArgTarget != null ? twoArgTarget : "getString";
+                    break;
+                }
+                if (twoArgTarget != null && (bestLocaleGetString == null
                         || m.getInsnsSize() < bestLocaleGetString.getInsnsSize())) {
                     bestLocaleGetString = m;
+                    bestTwoArgGetString = twoArgTarget;
                 }
             }
             if (localeGetString == null && bestLocaleGetString != null) {
                 localeGetString = bestLocaleGetString.name;
+                localeGetStringByKey = bestTwoArgGetString;
             }
             ctx.addMethod("LocaleController", "getString", localeGetString);
+            if (localeGetStringByKey != null) {
+                ctx.addMethod("LocaleController", "getStringByKey", localeGetStringByKey);
+            }
             String isRtlField = scanner.findSingleField(localeCtrlDesc, true, "Z");
             if (isRtlField == null && chatActDesc != null) {
                 Map<String, Integer> rtlReads = new HashMap<>();
