@@ -645,7 +645,7 @@ public final class ProxyScraper {
     }
 
     private static void hookCreateView(Class<?> proxyListCls) {
-        Method createView = ReflectHelper.findMethodExactIfExists(proxyListCls, "createView", Context.class);
+        Method createView = resolveCreateViewMethod(proxyListCls);
         if (createView == null) {
             Logger.w("ProxyScraper: ProxyListActivity.createView not found");
             return;
@@ -903,7 +903,19 @@ public final class ProxyScraper {
             CharSequence title = titleTv != null ? titleTv.getText() : null;
             if (title == null) return;
 
-            boolean checked = false;
+            Boolean checked = readCheckCellState(checkCell);
+            if (checked == null) return;
+
+            Method setTextAndCheck = findMethodByParamTypes(
+                    checkCell.getClass(), CharSequence.class, boolean.class, boolean.class);
+            if (setTextAndCheck != null) {
+                setTextAndCheck.invoke(checkCell, title, checked.booleanValue(), true);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static Boolean readCheckCellState(View checkCell) {
+        try {
             Method getCheckBox = ReflectHelper.findMethodExactIfExists(checkCell.getClass(), "getCheckBox");
             if (getCheckBox != null) {
                 Object sw = getCheckBox.invoke(checkCell);
@@ -911,33 +923,44 @@ public final class ProxyScraper {
                     Method isChecked = ReflectHelper.findMethodExactIfExists(sw.getClass(), "isChecked");
                     if (isChecked != null) {
                         Object res = isChecked.invoke(sw);
-                        if (res instanceof Boolean) checked = (Boolean) res;
+                        if (res instanceof Boolean) return (Boolean) res;
                     }
                 }
             }
-
-            Method setTextAndCheck = findMethodByParamTypes(
-                    checkCell.getClass(), CharSequence.class, boolean.class, boolean.class);
-            if (setTextAndCheck != null) {
-                setTextAndCheck.invoke(checkCell, title, checked, true);
-            }
         } catch (Throwable ignored) {}
+        return null;
     }
 
     private static void wrapItemClickListener(Object listView, Object activity, ActivityState state) {
         try {
+            Object origListener = null;
+            Class<?> listenerIface = null;
+            Method setter = null;
+            Field listenerField = null;
+
             Method getter = ReflectHelper.findMethodExactIfExists(listView.getClass(), "getOnItemClickListener");
-            if (getter == null) return;
-            Object origListener = getter.invoke(listView);
-            if (origListener == null) return;
+            if (getter != null) {
+                origListener = getter.invoke(listView);
+                Class<?> ret = getter.getReturnType();
+                if (origListener != null && ret.isInterface()) {
+                    listenerIface = ret;
+                    setter = ReflectHelper.findMethodExactIfExists(
+                            listView.getClass(), "setOnItemClickListener", listenerIface);
+                }
+            }
 
-            Class<?> listenerIface = getter.getReturnType();
-            if (!listenerIface.isInterface()) return;
+            // R8 fallback (e.g. Nekogram 13.4.1 where setOnItemClickListener is inlined to a direct field write
+            // and the interface method signature may be (View, int)->void or (int, View)->void)
+            if (origListener == null || listenerIface == null) {
+                listenerField = findListenerField(listView, void.class, true);
+                if (listenerField == null) return;
+                origListener = listenerField.get(listView);
+                listenerIface = listenerField.getType();
+                if (origListener == null || !listenerIface.isInterface()) return;
+                setter = findSingleArgVoidSetter(listView.getClass(), listenerIface);
+            }
 
-            Method setter = ReflectHelper.findMethodExactIfExists(
-                    listView.getClass(), "setOnItemClickListener", listenerIface);
-            if (setter == null) return;
-
+            final Object finalOrig = origListener;
             Object proxy = Proxy.newProxyInstance(
                     listenerIface.getClassLoader(),
                     new Class<?>[]{listenerIface},
@@ -955,9 +978,13 @@ public final class ProxyScraper {
                                 }
                             }
                         }
-                        return method.invoke(origListener, args);
+                        return method.invoke(finalOrig, args);
                     });
-            setter.invoke(listView, proxy);
+            if (setter != null) {
+                setter.invoke(listView, proxy);
+            } else if (listenerField != null) {
+                listenerField.set(listView, proxy);
+            }
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -969,6 +996,7 @@ public final class ProxyScraper {
             Method selectedSetter = null;
             Class<?> selectedIface = null;
             Object selectedOrig = null;
+            Field selectedField = null;
 
             Method fallbackSimpleSetter = null;
             Class<?> fallbackSimpleIface = null;
@@ -999,7 +1027,20 @@ public final class ProxyScraper {
                 selectedSetter = fallbackSimpleSetter;
                 selectedIface = fallbackSimpleIface;
             }
-            if (selectedSetter == null || selectedIface == null) return;
+
+            // R8 fallback (e.g. Nekogram 13.4.1 where setOnItemLongClickListener is renamed and
+            // its interface method is (int, View)->boolean or (View, int)->boolean)
+            if (selectedSetter == null || selectedIface == null) {
+                selectedField = findListenerField(listView, boolean.class, true);
+                if (selectedField == null) {
+                    selectedField = findListenerField(listView, boolean.class, false);
+                }
+                if (selectedField == null) return;
+                selectedIface = selectedField.getType();
+                selectedOrig = selectedField.get(listView);
+                selectedSetter = findSingleArgVoidSetter(lvCls, selectedIface);
+            }
+            if (selectedIface == null || (selectedSetter == null && selectedField == null)) return;
 
             final Object finalOrig = selectedOrig;
             Object proxy = Proxy.newProxyInstance(
@@ -1026,10 +1067,56 @@ public final class ProxyScraper {
                         }
                         return method.getReturnType() == boolean.class ? Boolean.FALSE : null;
                     });
-            selectedSetter.invoke(listView, proxy);
+            if (selectedSetter != null) {
+                selectedSetter.invoke(listView, proxy);
+            } else {
+                selectedField.set(listView, proxy);
+            }
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static Field findListenerField(Object listView, Class<?> expectedRet, boolean requireNonNull) {
+        for (Class<?> cur = listView.getClass(); cur != null && cur != ViewGroup.class && cur != Object.class; cur = cur.getSuperclass()) {
+            for (Field f : cur.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                Class<?> type = f.getType();
+                if (!type.isInterface() || !isViewIntListenerInterface(type, expectedRet)) continue;
+                try {
+                    f.setAccessible(true);
+                    if (!requireNonNull || f.get(listView) != null) {
+                        return f;
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+
+    static boolean isViewIntListenerInterface(Class<?> iface, Class<?> expectedRet) {
+        Method[] methods = iface.getDeclaredMethods();
+        if (methods.length != 1) return false;
+        Method m = methods[0];
+        if (m.getReturnType() != expectedRet) return false;
+        Class<?>[] p = m.getParameterTypes();
+        if (p.length != 2) return false;
+        return (p[0] == View.class && p[1] == int.class)
+                || (p[0] == int.class && p[1] == View.class);
+    }
+
+    private static Method findSingleArgVoidSetter(Class<?> cls, Class<?> paramType) {
+        for (Class<?> cur = cls; cur != null && cur != ViewGroup.class && cur != Object.class; cur = cur.getSuperclass()) {
+            for (Method m : cur.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+                Class<?>[] p = m.getParameterTypes();
+                if (p.length == 1 && p[0] == paramType) {
+                    m.setAccessible(true);
+                    return m;
+                }
+            }
+        }
+        return null;
     }
 
     private static Object findInstanceFieldByType(Object target, Class<?> fieldType) {
@@ -1902,7 +1989,11 @@ public final class ProxyScraper {
         try {
             if (cachedUpdateRowsMethod != null && activity != null) {
                 cachedUpdateRowsMethod.setAccessible(true);
-                cachedUpdateRowsMethod.invoke(activity, Boolean.TRUE);
+                if (cachedUpdateRowsMethod.getParameterTypes().length == 2) {
+                    cachedUpdateRowsMethod.invoke(activity, Boolean.TRUE, Boolean.FALSE);
+                } else {
+                    cachedUpdateRowsMethod.invoke(activity, Boolean.TRUE);
+                }
                 return;
             }
         } catch (Throwable t) {
@@ -2280,26 +2371,61 @@ public final class ProxyScraper {
         }
     }
 
-    private static Method resolveUpdateRowsMethod(Class<?> proxyListCls) {
-        String mapped = Obfuscate.getMethodName("ProxyListActivity", "updateRows");
-        Method m = ReflectHelper.findMethodExactIfExists(proxyListCls, mapped, boolean.class);
-        if (m != null) return m;
-        if (!"updateRows".equals(mapped)) {
-            m = ReflectHelper.findMethodExactIfExists(proxyListCls, "updateRows", boolean.class);
-            if (m != null) return m;
+    static Method resolveCreateViewMethod(Class<?> proxyListCls) {
+        String mapped = Obfuscate.getMethodName("BaseFragment", "createView");
+        if (mapped != null && !mapped.isEmpty()) {
+            Method m = ReflectHelper.findMethodExactIfExists(proxyListCls, mapped, Context.class);
+            if (m != null && View.class.isAssignableFrom(m.getReturnType())) return m;
         }
-        // Fallback: single instance void(boolean) method on ProxyListActivity
+        if (!"createView".equals(mapped)) {
+            Method m = ReflectHelper.findMethodExactIfExists(proxyListCls, "createView", Context.class);
+            if (m != null && View.class.isAssignableFrom(m.getReturnType())) return m;
+        }
+        // Fallback: single declared non-static (Context) -> View method on ProxyListActivity
         Method single = null;
         for (Method cand : proxyListCls.getDeclaredMethods()) {
             if (!Modifier.isStatic(cand.getModifiers())
-                    && cand.getReturnType() == void.class
+                    && View.class.isAssignableFrom(cand.getReturnType())
                     && cand.getParameterTypes().length == 1
-                    && cand.getParameterTypes()[0] == boolean.class) {
+                    && cand.getParameterTypes()[0] == Context.class) {
                 if (single != null) return null;
                 single = cand;
             }
         }
         return single;
+    }
+
+    static Method resolveUpdateRowsMethod(Class<?> proxyListCls) {
+        String mapped = Obfuscate.getMethodName("ProxyListActivity", "updateRows");
+        Method m = ReflectHelper.findMethodExactIfExists(proxyListCls, mapped, boolean.class);
+        if (m != null) return m;
+        m = ReflectHelper.findMethodExactIfExists(proxyListCls, mapped, boolean.class, boolean.class);
+        if (m != null) return m;
+        if (!"updateRows".equals(mapped)) {
+            m = ReflectHelper.findMethodExactIfExists(proxyListCls, "updateRows", boolean.class);
+            if (m != null) return m;
+            m = ReflectHelper.findMethodExactIfExists(proxyListCls, "updateRows", boolean.class, boolean.class);
+            if (m != null) return m;
+        }
+        // Fallback: single instance void(boolean) method, then single instance void(boolean, boolean) method
+        Method single1 = null;
+        boolean ambig1 = false;
+        Method single2 = null;
+        boolean ambig2 = false;
+        for (Method cand : proxyListCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(cand.getModifiers()) || cand.getReturnType() != void.class) continue;
+            Class<?>[] p = cand.getParameterTypes();
+            if (p.length == 1 && p[0] == boolean.class) {
+                if (single1 != null) ambig1 = true;
+                else single1 = cand;
+            } else if (p.length == 2 && p[0] == boolean.class && p[1] == boolean.class) {
+                if (single2 != null) ambig2 = true;
+                else single2 = cand;
+            }
+        }
+        if (single1 != null && !ambig1) return single1;
+        if (single2 != null && !ambig2) return single2;
+        return null;
     }
 
     private static List<Field> resolveRowFields(Class<?> proxyListCls) {

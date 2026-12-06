@@ -10,6 +10,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -71,12 +72,28 @@ public class NotificationCenter {
                 if (instance == null) return;
 
                 String postName = Obfuscate.getMethodName("NotificationCenter", "postNotificationName");
-                if (postName == null || ReflectHelper.findMethodExactIfExists(cls, postName, int.class, Object[].class) == null) {
-                    postName = "postNotificationName";
-                }
                 Object[] payload = new Object[]{msgIds, channelId, Boolean.FALSE, Boolean.FALSE, Boolean.FALSE, 0};
+                Method postMethod = postName != null
+                        ? ReflectHelper.findMethodExactIfExists(cls, postName, int.class, Object[].class)
+                        : null;
+                boolean reversed = false;
+                if (postMethod == null && postName != null) {
+                    postMethod = ReflectHelper.findMethodExactIfExists(cls, postName, Object[].class, int.class);
+                    if (postMethod != null) {
+                        reversed = true;
+                    }
+                }
+                if (postMethod == null && !"postNotificationName".equals(postName)) {
+                    postMethod = ReflectHelper.findMethodExactIfExists(cls, "postNotificationName", int.class, Object[].class);
+                }
+                if (postMethod == null) return;
                 ShowDeletedMessages.allowLocalDeleteIds(msgIds, 3000L);
-                ReflectHelper.callMethod(instance, postName, notifId, (Object) payload);
+                postMethod.setAccessible(true);
+                if (reversed) {
+                    postMethod.invoke(instance, (Object) payload, notifId);
+                } else {
+                    postMethod.invoke(instance, notifId, (Object) payload);
+                }
             } catch (Throwable t) {
                 Logger.e(t);
             }

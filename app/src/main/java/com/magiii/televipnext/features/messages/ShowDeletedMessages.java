@@ -31,6 +31,7 @@ import com.magiii.televipnext.virtuals.messenger.NotificationCenter;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
@@ -356,35 +357,74 @@ public class ShowDeletedMessages {
                 );
             }
 
-            HMethod.hookMethod(
-                    ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER),
-                    Obfuscate.getMethodName("NotificationCenter", "postNotificationName"),
-                    ArgsResolver.merge("postNotificationName", new Class[]{int.class, Object[].class},
-                            new BaseMethodHook() {
-                                @Override
-                                protected void beforeMethod(MethodHookParam param) {
-                                    if (!isAnyScopeEnabled()) return;
-                                    int id = (int) param.args[0];
-                                    if (id == NotificationCenter.getMessagesDeleted()) {
-                                        if (isDeleteAllowedNow()) return;
-                                        Object[] notifArgs = (param.args.length > 1 && param.args[1] instanceof Object[])
-                                                ? (Object[]) param.args[1] : null;
-                                        if (notifArgs != null && notifArgs.length >= 1
-                                                && notifArgs[0] instanceof ArrayList
-                                                && areAllIdsAllowed((ArrayList<?>) notifArgs[0])) {
-                                            return;
-                                        }
-                                        if (notifArgs != null && notifArgs.length >= 2 && notifArgs[1] instanceof Long) {
-                                            long channelId = (Long) notifArgs[1];
-                                            if (channelId != 0L && !shouldKeepChannelUpdate(
-                                                    MessagesController.getMessagesController(), Math.abs(channelId))) {
-                                                return;
-                                            }
-                                        }
-                                        param.setResult(null);
-                                    }
-                                }
-                            }));
+            Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER);
+            String postName = Obfuscate.getMethodName("NotificationCenter", "postNotificationName");
+            Class<?>[] overrideSig = ArgsResolver.resolveObject("postNotificationName", null);
+            Method postMethod = null;
+            if (ncCls != null && postName != null) {
+                if (overrideSig != null) {
+                    postMethod = ReflectHelper.findMethodExactIfExists(ncCls, postName, (Object[]) overrideSig);
+                } else {
+                    postMethod = ReflectHelper.findMethodExactIfExists(ncCls, postName, int.class, Object[].class);
+                    if (postMethod == null) {
+                        postMethod = ReflectHelper.findMethodExactIfExists(ncCls, postName, Object[].class, int.class);
+                    }
+                }
+            }
+            final boolean isReversedPostArgs;
+            if (postMethod != null) {
+                Class<?>[] pt = postMethod.getParameterTypes();
+                isReversedPostArgs = pt.length >= 2 && pt[0] == Object[].class && pt[1] == int.class;
+            } else if (overrideSig != null) {
+                isReversedPostArgs = overrideSig.length >= 2 && overrideSig[0] == Object[].class && overrideSig[1] == int.class;
+            } else {
+                isReversedPostArgs = false;
+            }
+            BaseMethodHook postHook = new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (!isAnyScopeEnabled() || param.args == null || param.args.length == 0) return;
+                    final int id;
+                    final Object rawArgs;
+                    if (isReversedPostArgs && param.args.length >= 2 && param.args[1] instanceof Integer) {
+                        id = (Integer) param.args[1];
+                        rawArgs = param.args[0];
+                    } else if (param.args[0] instanceof Integer) {
+                        id = (Integer) param.args[0];
+                        rawArgs = param.args.length > 1 ? param.args[1] : null;
+                    } else if (param.args.length >= 2 && param.args[1] instanceof Integer) {
+                        id = (Integer) param.args[1];
+                        rawArgs = param.args[0];
+                    } else {
+                        return;
+                    }
+                    if (id == NotificationCenter.getMessagesDeleted()) {
+                        if (isDeleteAllowedNow()) return;
+                        Object[] notifArgs = (rawArgs instanceof Object[]) ? (Object[]) rawArgs : null;
+                        if (notifArgs != null && notifArgs.length >= 1
+                                && notifArgs[0] instanceof ArrayList
+                                && areAllIdsAllowed((ArrayList<?>) notifArgs[0])) {
+                            return;
+                        }
+                        if (notifArgs != null && notifArgs.length >= 2 && notifArgs[1] instanceof Long) {
+                            long channelId = (Long) notifArgs[1];
+                            if (channelId != 0L && !shouldKeepChannelUpdate(
+                                    MessagesController.getMessagesController(), Math.abs(channelId))) {
+                                return;
+                            }
+                        }
+                        param.setResult(null);
+                    }
+                }
+            };
+            if (postMethod != null) {
+                HMethod.hookMethod(postMethod, postHook);
+            } else {
+                HMethod.hookMethod(
+                        ncCls,
+                        postName,
+                        ArgsResolver.merge("postNotificationName", new Class<?>[]{int.class, Object[].class}, postHook));
+            }
 
             ShowDeletedMessages.initProcessUpdateArray();
         } catch (Throwable e) {

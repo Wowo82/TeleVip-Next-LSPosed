@@ -52,19 +52,25 @@ public class ClientManagerTest {
 
     @Test
     public void verifiedMaxVersionsMatchDocumentedClients() {
-        assertEquals("13.4.0", ClientManager.Client.Telegram.getMaxTestedVersion());
-        assertEquals("13.4.0", ClientManager.Client.TelegramWeb.getMaxTestedVersion());
+        assertEquals("13.4.4", ClientManager.Client.Telegram.getMaxTestedVersion());
+        assertEquals("13.4.4", ClientManager.Client.TelegramWeb.getMaxTestedVersion());
+        assertEquals("13.4.5", ClientManager.Client.TelegramBeta.getMaxTestedVersion());
+        assertEquals("13.4.3.0", ClientManager.Client.TelegramPlus.getMaxTestedVersion());
         assertEquals("13.2.2", ClientManager.Client.Nagram.getMaxTestedVersion());
         assertEquals("13.2.2", ClientManager.Client.Cherrygram.getMaxTestedVersion());
-        assertEquals("13.2.2", ClientManager.Client.Nekogram.getMaxTestedVersion());
+        assertEquals("13.4.1", ClientManager.Client.Nekogram.getMaxTestedVersion());
         assertEquals("13.2.2.2", ClientManager.Client.Telegraph.getMaxTestedVersion());
-        assertEquals("13.2.3.0", ClientManager.Client.forkgram.getMaxTestedVersion());
-        assertEquals("13.2.2-1", ClientManager.Client.Momogram.getMaxTestedVersion());
+        assertEquals("13.4.5.0", ClientManager.Client.forkgram.getMaxTestedVersion());
+        assertEquals("13.2.2-2", ClientManager.Client.Momogram.getMaxTestedVersion());
+        assertEquals("13.2.2", ClientManager.Client.iMe.getMaxTestedVersion());
         assertEquals("13.2.2", ClientManager.Client.iMeWeb.getMaxTestedVersion());
-        assertEquals("12.10.1", ClientManager.Client.NagramXF.getMaxTestedVersion());
-        assertEquals("1.64.1", ClientManager.Client.Nicegram.getMaxTestedVersion());
-        assertEquals("", ClientManager.Client.Turrit.getMaxTestedVersion());
-        assertEquals("13.2.2", ClientManager.Client.EntinyGram.getMaxTestedVersion());
+        assertEquals("13.2.2", ClientManager.Client.NagramXF.getMaxTestedVersion());
+        assertEquals("1.65.0", ClientManager.Client.Nicegram.getMaxTestedVersion());
+        assertEquals("13.3.2", ClientManager.Client.XPlus.getMaxTestedVersion());
+        assertEquals("1.9.0.4.9", ClientManager.Client.Turrit.getMaxTestedVersion());
+        assertEquals("13.4.3.0.2", ClientManager.Client.Mercurygram.getMaxTestedVersion());
+        assertEquals("13.2.2", ClientManager.Client.ExteraGram.getMaxTestedVersion());
+        assertEquals("13.4.0", ClientManager.Client.EntinyGram.getMaxTestedVersion());
         assertEquals("ua.entaytion.entinygram", ClientManager.Client.EntinyGram.getPackageName());
     }
 }

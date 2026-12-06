@@ -45,6 +45,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -73,6 +74,9 @@ public class ShowProfileIdDc {
 
     private static final int TAG_ID_DC_BOUND = 0x54564950;
     private static final int TAG_ORIGINAL_BG = 0x54564951;
+    private static final String[] NATIVE_ID_ROW_CANDIDATES = {
+            "dialogIdRow", "idDcRow", "idRow", "inu_idRow", "tuIdRow"
+    };
 
     private static volatile boolean initialized = false;
 
@@ -190,6 +194,16 @@ public class ShowProfileIdDc {
                 if (f != null && f.getType() == int.class) {
                     f.setAccessible(true);
                     nativeIdRowField = f;
+                }
+            }
+            if (nativeIdRowField == null) {
+                for (String candName : NATIVE_ID_ROW_CANDIDATES) {
+                    Field f = ReflectHelper.findFieldIfExists(profileClass, candName);
+                    if (f != null && f.getType() == int.class && !Modifier.isStatic(f.getModifiers())) {
+                        f.setAccessible(true);
+                        nativeIdRowField = f;
+                        break;
+                    }
                 }
             }
 
@@ -1126,19 +1140,47 @@ public class ShowProfileIdDc {
         }
     }
 
-    private static Field[] resolveRowFields(Class<?> profileCls, String csv) {
-        if (csv == null || csv.isEmpty() || "rowFields".equals(csv)) return new Field[0];
+    public static Field[] resolveUnobfuscatedProfileRowFields(Class<?> profileCls) {
+        if (profileCls == null) return new Field[0];
         List<Field> list = new ArrayList<>();
-        for (String name : csv.split(",")) {
-            String trimmed = name.trim();
-            if (trimmed.isEmpty()) continue;
-            Field f = ReflectHelper.findFieldIfExists(profileCls, trimmed);
-            if (f != null && f.getType() == int.class) {
+        for (Field f : profileCls.getDeclaredFields()) {
+            if (Modifier.isStatic(f.getModifiers()) || f.getType() != int.class) continue;
+            if (isUnobfuscatedProfileRowFieldName(f.getName())) {
                 f.setAccessible(true);
                 list.add(f);
             }
         }
         return list.toArray(new Field[0]);
+    }
+
+    static boolean isUnobfuscatedProfileRowFieldName(String name) {
+        if (name == null || name.isEmpty() || "rowCount".equals(name)) return false;
+        if (name.endsWith("Row") || name.endsWith("Row2") || name.endsWith("RowEmpty")) return true;
+        if ("helpSectionCell".equals(name)
+                || "botPermissionsHeader".equals(name)
+                || "botPermissionsDivider".equals(name)) {
+            return true;
+        }
+        return name.startsWith("botPermission") && !name.endsWith("ReqId");
+    }
+
+    private static Field[] resolveRowFields(Class<?> profileCls, String csv) {
+        if (csv != null && !csv.isEmpty() && !"rowFields".equals(csv)) {
+            List<Field> list = new ArrayList<>();
+            for (String name : csv.split(",")) {
+                String trimmed = name.trim();
+                if (trimmed.isEmpty()) continue;
+                Field f = ReflectHelper.findFieldIfExists(profileCls, trimmed);
+                if (f != null && f.getType() == int.class) {
+                    f.setAccessible(true);
+                    list.add(f);
+                }
+            }
+            if (!list.isEmpty()) {
+                return list.toArray(new Field[0]);
+            }
+        }
+        return resolveUnobfuscatedProfileRowFields(profileCls);
     }
 
     private static Field[] resolveFieldsByCsv(Class<?> cls, String csv) {

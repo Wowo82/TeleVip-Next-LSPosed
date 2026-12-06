@@ -533,11 +533,12 @@ final class ProfileMappingResolver {
             }
         }
 
-        // 7. Resolve partial native ID/DC targets on other clients (iMe, Mercurygram, Momogram, Nagram, Telegraph)
-        if (MappingContext.hasFieldNamed(scanner, profileDesc, "dialogIdRow")) {
-            ctx.addField("ProfileActivity", "nativeIdRow", "dialogIdRow");
-        } else if (MappingContext.hasFieldNamed(scanner, profileDesc, "idRow")) {
-            ctx.addField("ProfileActivity", "nativeIdRow", "idRow");
+        // 7. Resolve partial native ID/DC targets on other clients (iMe, Mercurygram, Momogram, Cherrygram, Turrit, etc.)
+        for (String cand : new String[]{"dialogIdRow", "idDcRow", "idRow", "inu_idRow", "tuIdRow"}) {
+            if (MappingContext.hasFieldNamed(scanner, profileDesc, cand)) {
+                ctx.addField("ProfileActivity", "nativeIdRow", cand);
+                break;
+            }
         }
 
         resolveNagramOrTelegraphInlineId(ctx, scanner, profileDesc);
@@ -545,26 +546,86 @@ final class ProfileMappingResolver {
         resolveUserCell(ctx, scanner, resolvedSimpleTv != null ? DexScanner.javaToDesc(resolvedSimpleTv) : null);
     }
 
+    private static final class UserCellCandidate {
+        final String desc;
+        final int bestSigTier;
+        final boolean hasEncChatField;
+        final boolean hasTextViewField;
+        final int instanceFieldCount;
+
+        UserCellCandidate(String desc, int bestSigTier,
+                          boolean hasEncChatField, boolean hasTextViewField, int instanceFieldCount) {
+            this.desc = desc;
+            this.bestSigTier = bestSigTier;
+            this.hasEncChatField = hasEncChatField;
+            this.hasTextViewField = hasTextViewField;
+            this.instanceFieldCount = instanceFieldCount;
+        }
+    }
+
     private static void resolveUserCell(MappingContext ctx, DexScanner scanner, String simpleTextViewDesc) {
         String stdDesc = "Lorg/telegram/ui/Cells/UserCell;";
         String userCellDesc = MappingContext.hasClass(scanner, stdDesc) ? stdDesc : null;
         if (userCellDesc == null && simpleTextViewDesc != null) {
-            userCellDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            String encChatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_ENCRYPTED_CHAT);
+            List<UserCellCandidate> candidates = new ArrayList<>();
+            scanner.findClassByPredicate(null, (desc, fields, methods) -> {
                 if (!"Landroid/widget/FrameLayout;".equals(scanner.getSuperClass(desc))) return false;
                 int stvCount = 0;
+                int instanceFieldCount = 0;
+                boolean hasObjectField = false;
+                boolean hasEncChatField = false;
+                boolean hasTextViewField = false;
                 for (DexScanner.FieldInfo f : fields) {
-                    if (!f.isStatic && scanner.isSubclassOf(f.typeDesc, simpleTextViewDesc)) {
+                    if (f.isStatic) continue;
+                    instanceFieldCount++;
+                    if (scanner.isSubclassOf(f.typeDesc, simpleTextViewDesc)) {
                         stvCount++;
                     }
-                }
-                if (stvCount < 2) return false;
-                for (DexScanner.MethodInfo m : methods) {
-                    if (!m.isStatic && "V".equals(m.returnDesc) && isUserCellSetDataSig(m.paramDescs)) {
-                        return true;
+                    if ("Ljava/lang/Object;".equals(f.typeDesc)) {
+                        hasObjectField = true;
                     }
+                    if (encChatDesc != null && encChatDesc.equals(f.typeDesc)) {
+                        hasEncChatField = true;
+                    }
+                    if ("Landroid/widget/TextView;".equals(f.typeDesc)
+                            || scanner.isSubclassOf(f.typeDesc, "Landroid/widget/TextView;")) {
+                        hasTextViewField = true;
+                    }
+                }
+                if (stvCount < 2 || !hasObjectField) return false;
+                int bestTier = 0;
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!m.isStatic && "V".equals(m.returnDesc)) {
+                        int tier = classifyUserCellSetDataSig(m.paramDescs);
+                        if (tier > bestTier) {
+                            bestTier = tier;
+                        }
+                    }
+                }
+                if (bestTier > 0) {
+                    candidates.add(new UserCellCandidate(
+                            desc, bestTier, hasEncChatField, hasTextViewField, instanceFieldCount));
                 }
                 return false;
             });
+
+            if (!candidates.isEmpty()) {
+                // Prefer UserCell's unique EncryptedChat field first (handles Telegram 13.4+ 4-arg-Z directly
+                // without colliding with ManageChatUserCell), then setData signature specificity.
+                candidates.sort((a, b) -> {
+                    int cmp = Boolean.compare(b.hasEncChatField, a.hasEncChatField);
+                    if (cmp != 0) return cmp;
+                    cmp = Integer.compare(b.bestSigTier, a.bestSigTier);
+                    if (cmp != 0) return cmp;
+                    cmp = Boolean.compare(b.hasTextViewField, a.hasTextViewField);
+                    if (cmp != 0) return cmp;
+                    cmp = Integer.compare(b.instanceFieldCount, a.instanceFieldCount);
+                    if (cmp != 0) return cmp;
+                    return a.desc.compareTo(b.desc);
+                });
+                userCellDesc = candidates.get(0).desc;
+            }
         }
         if (userCellDesc == null) return;
 
@@ -573,19 +634,20 @@ final class ProfileMappingResolver {
                 ? "currentObject"
                 : null;
         if (currentObjField == null) {
-            DexScanner.MethodInfo setData6 = null;
-            DexScanner.MethodInfo setData4 = null;
+            List<DexScanner.MethodInfo> setDataMethods = new ArrayList<>();
             for (DexScanner.MethodInfo m : scanner.getMethods(userCellDesc)) {
-                if (m.isStatic || !"V".equals(m.returnDesc)) continue;
-                if (m.paramDescs.length == 6 && isUserCellSetDataSig(m.paramDescs)) {
-                    setData6 = m;
-                    break;
-                } else if (m.paramDescs.length == 4 && isUserCellSetDataSig(m.paramDescs)) {
-                    setData4 = m;
+                if (!m.isStatic && "V".equals(m.returnDesc) && classifyUserCellSetDataSig(m.paramDescs) > 0) {
+                    setDataMethods.add(m);
                 }
             }
-            DexScanner.MethodInfo target = setData6 != null ? setData6 : setData4;
-            if (target != null) {
+            setDataMethods.sort((a, b) -> {
+                int cmp = Integer.compare(classifyUserCellSetDataSig(b.paramDescs), classifyUserCellSetDataSig(a.paramDescs));
+                if (cmp != 0) return cmp;
+                cmp = Integer.compare(b.getInsnsSize(), a.getInsnsSize());
+                if (cmp != 0) return cmp;
+                return a.name.compareTo(b.name);
+            });
+            for (DexScanner.MethodInfo target : setDataMethods) {
                 for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
                         userCellDesc, target.name, target.paramDescs, userCellDesc)) {
                     if ("Ljava/lang/Object;".equals(wf.typeDesc)) {
@@ -593,6 +655,7 @@ final class ProfileMappingResolver {
                         break;
                     }
                 }
+                if (currentObjField != null) break;
             }
         }
         if (currentObjField != null) {
@@ -600,22 +663,57 @@ final class ProfileMappingResolver {
         }
     }
 
-    private static boolean isUserCellSetDataSig(String[] p) {
-        if (p.length == 4) {
-            return "Ljava/lang/Object;".equals(p[0])
-                    && "Ljava/lang/CharSequence;".equals(p[1])
-                    && "Ljava/lang/CharSequence;".equals(p[2])
-                    && "I".equals(p[3]);
-        }
+    private static boolean isUserCellSecondaryObjType(String desc) {
+        return "Ljava/lang/Object;".equals(desc)
+                || (desc != null && desc.startsWith("L")
+                && !desc.startsWith("Ljava/")
+                && !desc.startsWith("Landroid/")
+                && !desc.startsWith("Landroidx/"));
+    }
+
+    /**
+     * Classifies a UserCell#setData parameter list by specificity:
+     * 4 = 6-arg (Object, Object|EncChat, CharSequence, CharSequence, I, Z)
+     * 3 = 5-arg (Object, Object|EncChat, CharSequence, CharSequence, I|Z) or (Object, CharSequence, CharSequence, I, Z)
+     * 2 = 4-arg-I (Object, CharSequence, CharSequence, I)
+     * 1 = 4-arg-Z (Object, CharSequence, CharSequence, Z) — Telegram 13.4+ R8 shape (disambiguated from ManageChatUserCell via EncryptedChat field)
+     * 0 = no match
+     */
+    private static int classifyUserCellSetDataSig(String[] p) {
         if (p.length == 6) {
-            return "Ljava/lang/Object;".equals(p[0])
-                    && "Ljava/lang/Object;".equals(p[1])
+            if ("Ljava/lang/Object;".equals(p[0])
+                    && isUserCellSecondaryObjType(p[1])
                     && "Ljava/lang/CharSequence;".equals(p[2])
                     && "Ljava/lang/CharSequence;".equals(p[3])
                     && "I".equals(p[4])
-                    && "Z".equals(p[5]);
+                    && "Z".equals(p[5])) {
+                return 4;
+            }
+            return 0;
         }
-        return false;
+        if (p.length == 5) {
+            boolean twoObj = "Ljava/lang/Object;".equals(p[0])
+                    && isUserCellSecondaryObjType(p[1])
+                    && "Ljava/lang/CharSequence;".equals(p[2])
+                    && "Ljava/lang/CharSequence;".equals(p[3])
+                    && ("I".equals(p[4]) || "Z".equals(p[4]));
+            boolean oneObjIntBool = "Ljava/lang/Object;".equals(p[0])
+                    && "Ljava/lang/CharSequence;".equals(p[1])
+                    && "Ljava/lang/CharSequence;".equals(p[2])
+                    && "I".equals(p[3])
+                    && "Z".equals(p[4]);
+            return (twoObj || oneObjIntBool) ? 3 : 0;
+        }
+        if (p.length == 4) {
+            if ("Ljava/lang/Object;".equals(p[0])
+                    && "Ljava/lang/CharSequence;".equals(p[1])
+                    && "Ljava/lang/CharSequence;".equals(p[2])) {
+                if ("I".equals(p[3])) return 2;
+                if ("Z".equals(p[3])) return 1;
+            }
+            return 0;
+        }
+        return 0;
     }
 
     static void resolveNagramOrTelegraphInlineId(MappingContext ctx, DexScanner scanner, String profileDesc) {

@@ -103,10 +103,12 @@ final class ClientNativeSettingsResolver {
         resolveNekogramNativeConfigs(ctx, scanner);
 
         // 4. Forkgram / Forkgram Classic
-        String forkSettingsDesc = scanner.findClassByStrings("Lorg/telegram/ui/", baseFragmentDesc,
+        String forkSettingsDesc = MappingContext.findClassByStringsWithFallback(
+                scanner, "Lorg/telegram/ui/", baseFragmentDesc,
                 "hideSensitivePhone", "formatWithSeconds", "updateForkCheckInterval");
         if (forkSettingsDesc == null) {
-            forkSettingsDesc = scanner.findClassByStrings("Lorg/telegram/ui/", baseFragmentDesc,
+            forkSettingsDesc = MappingContext.findClassByStringsWithFallback(
+                    scanner, "Lorg/telegram/ui/", baseFragmentDesc,
                     "hideSensitivePhone", "formatWithSeconds", "forkgram_settings.json");
         }
         ctx.addClass("org.forkgram.messenger.ForkSettingsActivity", forkSettingsDesc);
@@ -348,11 +350,12 @@ final class ClientNativeSettingsResolver {
         String universalFragDesc = scanner.getSuperClass(mercuryMainDesc);
         String mercuryDebugDesc = null;
         if (universalFragDesc != null && !"Ljava/lang/Object;".equals(universalFragDesc)) {
-            mercuryDebugDesc = scanner.findClassByStrings("Lorg/telegram/ui/", universalFragDesc,
+            mercuryDebugDesc = MappingContext.findClassByStringsWithFallback(
+                    scanner, "Lorg/telegram/ui/", universalFragDesc,
                     "Remove Ads & Proxy Sponsor", "Disable Secure Flags", "Make Memory Dump");
         }
         if (mercuryDebugDesc == null) {
-            mercuryDebugDesc = scanner.findClassByPredicate("Lorg/telegram/ui/", (desc, fs, ms) -> {
+            mercuryDebugDesc = scanner.findClassByPredicate(null, (desc, fs, ms) -> {
                 if (!scanner.isSubclassOf(desc, baseFragmentDesc)) return false;
                 boolean s1 = false, s2 = false, s3 = false;
                 for (DexScanner.MethodInfo m : ms) {
@@ -365,8 +368,8 @@ final class ClientNativeSettingsResolver {
         }
         ctx.addClass("it.belloworld.mercurygram.DebugSettingsActivity", mercuryDebugDesc);
 
-        String mgCfgDesc = scanner.findClassByStrings(
-                "Lorg/telegram/messenger/", null, "mg_disableAutoUpdate", "mg_removeAdsAndProxySponsor");
+        String mgCfgDesc = MappingContext.findClassByStringsWithFallback(
+                scanner, "Lorg/telegram/messenger/", null, "mg_disableAutoUpdate", "mg_removeAdsAndProxySponsor");
         if (mgCfgDesc != null) {
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.MG_DISABLE_AUTO_UPDATE,
                     mgCfgDesc, "mg_disableAutoUpdate");

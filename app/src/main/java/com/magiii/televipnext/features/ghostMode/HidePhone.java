@@ -318,7 +318,7 @@ public class HidePhone {
             Field listAdapterFld = findFieldWithFallback(profileCls, "ProfileActivity", "listAdapter", "listAdapter");
 
             List<Field> resolvedRows = new ArrayList<>();
-            if (!TextUtils.isEmpty(rowFieldsStr)) {
+            if (!TextUtils.isEmpty(rowFieldsStr) && !"rowFields".equals(rowFieldsStr)) {
                 for (String name : rowFieldsStr.split(",")) {
                     String trimmed = name.trim();
                     if (trimmed.isEmpty()) continue;
@@ -327,6 +327,9 @@ public class HidePhone {
                         resolvedRows.add(rf);
                     }
                 }
+            }
+            if (resolvedRows.isEmpty()) {
+                Collections.addAll(resolvedRows, ShowProfileIdDc.resolveUnobfuscatedProfileRowFields(profileCls));
             }
 
             if (updRowsMethod == null || phoneField == null || rowCountFld == null || resolvedRows.isEmpty()) {

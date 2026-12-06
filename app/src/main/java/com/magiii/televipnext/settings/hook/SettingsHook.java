@@ -43,7 +43,6 @@ public class SettingsHook {
 
     static final int MAX_BUILTIN_VIEW_TYPE = 1000;
     private static final int TELEVIP_ITEM_ID = 8353847;
-    private static final String EXTRA_TELEVIP_ICON = "isTeleVipIcon";
     private static final String TAG_CHRISTMAS_TRAIL = "televip_xmas_trail";
 
     private Constructor<?> itemConstructor;
@@ -53,49 +52,34 @@ public class SettingsHook {
 
             GhostDrawable ghostDrawable = new GhostDrawable();
 
-            Class<?> settingCellClass = ClassLoad.getClass(ClassNames.SETTINGS_ACTIVITY_SETTING_CELL, Utils.classLoader, false);
-            if (settingCellClass != null) {
-                XposedCompat.hookAllMethods(settingCellClass, Obfuscate.getMethodName("SettingsActivity$SettingCell", "set"), new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (param.args != null && param.args.length >= 3
-                                && param.args[2] instanceof Integer && ((Integer) param.args[2]) == TELEVIP_ITEM_ID) {
-                            param.setObjectExtra(EXTRA_TELEVIP_ICON, Boolean.TRUE);
-                            param.args[2] = android.R.color.transparent;
-                        }
-                    }
-
+            // Hook Factory#bindView directly and pass transparent icon resource so R8-inlined SettingCell#set
+            // can never crash with Resources.NotFoundException (works across Telegram 13.4+ & all clients with SettingCell$Factory).
+            String bindName = Obfuscate.getMethodName("SettingsActivity$SettingCell$Factory", "bindView");
+            List<Method> factoryBindMethods = findFactoryBindViewMethods(SettingsActivity$SettingCell$FactoryClass, bindName);
+            if (!factoryBindMethods.isEmpty() && XposedCompat.getBackend() != null) {
+                BaseMethodHook bindHook = new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
-                        boolean isTeleVip = Boolean.TRUE.equals(param.getObjectExtra(EXTRA_TELEVIP_ICON));
-                        if (isTeleVip) {
-                            ImageView iconView = findSettingCellIconView(param.thisObject);
-                            if (iconView != null) {
-                                iconView.setImageDrawable(ghostDrawable);
-                            }
-                        }
-                        syncFestiveEntryDecor(param.thisObject, isTeleVip);
-                    }
-                });
-            } else {
-                String bindName = Obfuscate.getMethodName("SettingsActivity$SettingCell$Factory", "bindView");
-                if (bindName != null) {
-                    XposedCompat.hookAllMethods(SettingsActivity$SettingCell$FactoryClass, bindName, new BaseMethodHook() {
-                        @Override
-                        protected void afterMethod(MethodHookParam param) {
-                            if (param.args.length >= 2 && param.args[0] instanceof View && param.args[1] != null) {
-                                UItem uItem = new UItem(param.args[1]);
-                                boolean isTeleVip = uItem.getID() == 8353847;
-                                if (isTeleVip) {
-                                    ImageView iconView = findSettingCellIconView(param.args[0]);
-                                    if (iconView != null) {
-                                        iconView.setImageDrawable(ghostDrawable);
-                                    }
+                        if (param.args != null && param.args.length >= 2
+                                && param.args[0] instanceof View && param.args[1] != null) {
+                            UItem uItem = new UItem(param.args[1]);
+                            boolean isTeleVip = uItem.getID() == TELEVIP_ITEM_ID;
+                            if (isTeleVip) {
+                                ImageView iconView = findSettingCellIconView(param.args[0]);
+                                if (iconView != null) {
+                                    iconView.setImageDrawable(ghostDrawable);
                                 }
-                                syncFestiveEntryDecor(param.args[0], isTeleVip);
                             }
+                            syncFestiveEntryDecor(param.args[0], isTeleVip);
                         }
-                    });
+                    }
+                };
+                try {
+                    for (Method bindMethod : factoryBindMethods) {
+                        XposedCompat.hookMethod(bindMethod, bindHook);
+                    }
+                } catch (Throwable t) {
+                    Logger.e(t);
                 }
             }
 
@@ -129,7 +113,7 @@ public class SettingsHook {
                                 Object uItem = null;
                                 try {
                                     String entryTitle = formatEntryTitle("TeleVip Next", LocaleController.isRTL());
-                                    int iconArg = settingCellClass != null ? TELEVIP_ITEM_ID : android.R.color.transparent;
+                                    int iconArg = android.R.color.transparent;
                                     Method m6 = ReflectHelper.findMethodExactIfExists(SettingsActivity$SettingCell$FactoryClass, ofName,
                                             int.class, int.class, int.class, int.class, CharSequence.class, CharSequence.class);
                                     if (m6 != null) {
@@ -225,6 +209,29 @@ public class SettingsHook {
         } catch (Throwable t){
             Logger.e(t);
         }
+    }
+
+    private static List<Method> findFactoryBindViewMethods(Class<?> factoryClass, String bindMethodName) {
+        List<Method> matches = new ArrayList<>();
+        if (factoryClass == null || bindMethodName == null || bindMethodName.isEmpty()) {
+            return matches;
+        }
+        try {
+            for (Method m : factoryClass.getDeclaredMethods()) {
+                int mods = m.getModifiers();
+                if (Modifier.isStatic(mods) || Modifier.isAbstract(mods)) continue;
+                if (!bindMethodName.equals(m.getName())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (m.getReturnType() == void.class && pt.length >= 2
+                        && View.class.isAssignableFrom(pt[0])) {
+                    matches.add(m);
+                }
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+            matches.clear();
+        }
+        return matches;
     }
 
     private static String formatEntryTitle(String title, boolean telegramRtl) {

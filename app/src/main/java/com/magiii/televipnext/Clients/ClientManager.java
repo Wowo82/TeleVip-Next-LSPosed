@@ -15,25 +15,25 @@ import java.util.Locale;
 public class ClientManager {
 
     public enum Client {
-        Telegram("org.telegram.messenger", "Telegram", false, null, true, "", "13.4.0"),
-        TelegramWeb("org.telegram.messenger.web", "Telegram", false, null, true, "Web", "13.4.0"),
-        TelegramBeta("org.telegram.messenger.beta", "Telegram", false, null, true, "Beta", ""),
-        TelegramPlus("org.telegram.plus", "Plus Messenger", false, null, false, "", "13.2.2.2"),
+        Telegram("org.telegram.messenger", "Telegram", false, null, true, "", "13.4.4"),
+        TelegramWeb("org.telegram.messenger.web", "Telegram", false, null, true, "Web", "13.4.4"),
+        TelegramBeta("org.telegram.messenger.beta", "Telegram", false, null, true, "Beta", "13.4.5"),
+        TelegramPlus("org.telegram.plus", "Plus Messenger", false, null, false, "", "13.4.3.0"),
         Nagram("xyz.nextalone.nagram", "Nagram", false, com.magiii.televipnext.Clients.Nagram.class, false, "", "13.2.2"),
-        Nicegram("app.nicegram", "Nicegram", false, com.magiii.televipnext.Clients.Nicegram.class, false, "", "1.64.1"),
-        XPlus("com.xplus.messenger", "XPlus", false, null, false, "", ""),
+        Nicegram("app.nicegram", "Nicegram", false, com.magiii.televipnext.Clients.Nicegram.class, false, "", "1.65.0"),
+        XPlus("com.xplus.messenger", "XPlus", false, null, false, "", "13.3.2"),
         iMe("com.iMe.android", "iMe", false, null, false, "", "13.2.2"),
         iMeWeb("com.iMe.android.web", "iMe", false, null, false, "Web", "13.2.2"),
-        forkgram("org.forkgram.messenger", "Forkgram", false, null, false, "", "13.2.3.0"),
+        forkgram("org.forkgram.messenger", "Forkgram", false, null, false, "", "13.4.5.0"),
         Telegraph("ir.ilmili.telegraph", "Telegraph", false, com.magiii.televipnext.Clients.Telegraph.class, false, "", "13.2.2.2"),
-        Momogram("momo.gram", "Momogram", false, com.magiii.televipnext.Clients.Momogram.class, false, "", "13.2.2-1"),
-        Nekogram("tw.nekomimi.nekogram", "Nekogram", true, null, false, "", "13.2.2"),
+        Momogram("momo.gram", "Momogram", false, com.magiii.televipnext.Clients.Momogram.class, false, "", "13.2.2-2"),
+        Nekogram("tw.nekomimi.nekogram", "Nekogram", true, null, false, "", "13.4.1"),
         Cherrygram("uz.unnarsx.cherrygram", "Cherrygram", true, null, false, "", "13.2.2"),
-        Turrit("org.telegram.group", "Turrit", false, com.magiii.televipnext.Clients.Turrit.class, false, "", ""),
-        NagramXF("fork.risin42.nagramx", "Nagram X Fork", false, null, false, "", "12.10.1"),
-        Mercurygram("it.belloworld.mercurygram", "Mercurygram", false, null, false, "", "13.2.2.1"),
+        Turrit("org.telegram.group", "Turrit", false, com.magiii.televipnext.Clients.Turrit.class, false, "", "1.9.0.4.9"),
+        NagramXF("fork.risin42.nagramx", "Nagram X Fork", false, null, false, "", "13.2.2"),
+        Mercurygram("it.belloworld.mercurygram", "Mercurygram", false, null, false, "", "13.4.3.0.2"),
         ExteraGram("com.exteragram.messenger", "exteraGram", false, null, false, "", "13.2.2"),
-        EntinyGram("ua.entaytion.entinygram", "entinyGram", false, null, false, "", "13.2.2");
+        EntinyGram("ua.entaytion.entinygram", "entinyGram", false, null, false, "", "13.4.0");
 
         private final boolean tgnetObfuscated;
         private final String pkg;

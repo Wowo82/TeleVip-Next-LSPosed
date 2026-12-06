@@ -861,6 +861,10 @@ final class CoreMappingResolver {
         if (tlObjectDescEarly != null && DexScanner.javaToDesc(ClassNames.TL_OBJECT).equals(tlObjectDesc)) {
             tlObjectDesc = tlObjectDescEarly;
         }
+        String sponsoredReqDescHint = null;
+        if (tgnetObfuscated) {
+            sponsoredReqDescHint = TgnetMappingResolver.resolveObfuscatedTgnetConstructors(ctx, scanner, tlObjectDesc);
+        }
         String tlEncChatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_ENCRYPTED_CHAT);
         String tlMessageDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
 
@@ -1310,12 +1314,14 @@ final class CoreMappingResolver {
                 if (procDiff != null) {
                     ctx.addMethod("MessagesController", "processNewDifferenceParams", procDiff);
                 }
-                String inputChanChat = scanner.findSingleMethod(msgCtrlDesc, true, "Lorg/telegram/tgnet/TLRPC$InputChannel;", DexScanner.javaToDesc(ClassNames.TLRPC_CHAT));
+                String inputChanDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputChannel");
+                String chatDescResolved = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
+                String inputChanChat = scanner.findSingleMethod(msgCtrlDesc, true, inputChanDesc, chatDescResolved);
                 if (inputChanChat != null) {
                     ctx.addMethod("MessagesController", "getInputChannel", inputChanChat);
                 } else {
                     ctx.addMethod("MessagesController", "getInputChannel",
-                            scanner.findSingleMethod(msgCtrlDesc, true, "Lorg/telegram/tgnet/TLRPC$InputChannel;", "J"));
+                            scanner.findSingleMethod(msgCtrlDesc, true, inputChanDesc, "J"));
                 }
                 String dialogMsgsByIds = MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "dialogMessagesByIds")
                         ? "dialogMessagesByIds"
@@ -1461,8 +1467,6 @@ final class CoreMappingResolver {
 
             resolveTranslateController(ctx, scanner, baseControllerDesc, msgObjDesc, userConfigDesc);
         }
-
-        resolveDialogCell(ctx, scanner, msgObjDesc);
 
         // 4. Other core messenger & UI classes
         String localeCtrlDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", null, "LanguageName");
@@ -1611,6 +1615,7 @@ final class CoreMappingResolver {
         ProfileMappingResolver.resolveProfileActivity(ctx, scanner, msgCtrlDesc);
         ProfileMappingResolver.resolveProfileIdDc(ctx, scanner);
         UiMappingResolver.resolveDialogsActivityProxy(ctx, scanner, baseFragmentDesc, actionBarDesc, chatActDesc);
+        resolveDialogCell(ctx, scanner, msgObjDesc);
         UiMappingResolver.resolveMainTabs(ctx, scanner, userConfigDesc);
         StoriesMappingResolver.resolveStoriesController(ctx, scanner);
 
@@ -1784,8 +1789,14 @@ final class CoreMappingResolver {
             String bestPost = null;
             int bestPostSize = -1;
             for (DexScanner.MethodInfo m : scanner.getMethods(notifCenterDesc)) {
-                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
-                        && "I".equals(m.paramDescs[0]) && "[Ljava/lang/Object;".equals(m.paramDescs[1])) {
+                boolean isPostSig = !m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                        && (("I".equals(m.paramDescs[0]) && "[Ljava/lang/Object;".equals(m.paramDescs[1]))
+                            || ("[Ljava/lang/Object;".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])));
+                if (isPostSig) {
+                    if ("postNotificationName".equals(m.name)) {
+                        bestPost = m.name;
+                        break;
+                    }
                     int sz = m.getInsnsSize();
                     if (sz > bestPostSize) {
                         bestPostSize = sz;
@@ -2113,10 +2124,9 @@ final class CoreMappingResolver {
         // 8. SQLite classes
         TgnetMappingResolver.resolveSQLite(ctx, scanner);
 
-        // 9. Obfuscated tgnet TL constructors & fields (e.g. Nekogram)
-        String sponsoredReqDescHint = null;
+        // 9. Obfuscated tgnet chat flags & sponsored messages hook
         if (tgnetObfuscated) {
-            sponsoredReqDescHint = TgnetMappingResolver.resolveObfuscatedTgnetConstructors(ctx, scanner, tlObjectDesc);
+            TgnetMappingResolver.resolveObfuscatedChatFlags(ctx, scanner);
         }
         TgnetMappingResolver.resolveSponsoredMessagesMethod(ctx, scanner, msgCtrlDesc, sponsoredReqDescHint);
 
@@ -2388,7 +2398,8 @@ final class CoreMappingResolver {
             String listField = null;
             for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
                     sharedConfigDesc, m.name, m.paramDescs, sharedConfigDesc)) {
-                if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) {
+                if ("Ljava/util/ArrayList;".equals(rf.typeDesc)
+                        || "Ljava/util/concurrent/CopyOnWriteArrayList;".equals(rf.typeDesc)) {
                     listField = rf.name;
                     break;
                 }
@@ -3358,7 +3369,8 @@ final class CoreMappingResolver {
             if (staticInts < 100) return false;
             for (DexScanner.MethodInfo m : methods) {
                 if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
-                        && "I".equals(m.paramDescs[0]) && "[Ljava/lang/Object;".equals(m.paramDescs[1])) {
+                        && (("I".equals(m.paramDescs[0]) && "[Ljava/lang/Object;".equals(m.paramDescs[1]))
+                            || ("[Ljava/lang/Object;".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])))) {
                     return true;
                 }
             }
@@ -3662,14 +3674,49 @@ final class CoreMappingResolver {
     private static void resolveDialogCell(MappingContext ctx, DexScanner scanner, String msgObjDesc) {
         String dialogCellDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Cells/DialogCell;")
                 ? "Lorg/telegram/ui/Cells/DialogCell;"
-                : scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-                    for (DexScanner.MethodInfo m : methods) {
-                        if (!m.isStatic && "setDialogCellDelegate".equals(m.name) && m.paramDescs.length == 1) {
-                            return true;
-                        }
+                : null;
+        // Primary (Telegram 13.4+ R8 & obfuscated forks): structural DialogCell match
+        if (dialogCellDesc == null && msgObjDesc != null) {
+            final String dialogsActDesc = ctx.resolvedDescOrRaw(ClassNames.DIALOGS_ACTIVITY);
+            dialogCellDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                if (fields.size() < 100) return false;
+                boolean hasMsgField = false;
+                for (DexScanner.FieldInfo f : fields) {
+                    if (!f.isStatic && msgObjDesc.equals(f.typeDesc)) {
+                        hasMsgField = true;
+                        break;
                     }
-                    return false;
-                });
+                }
+                if (!hasMsgField) return false;
+                boolean hasDialogsCtor = false;
+                boolean hasBigLayout = false;
+                for (DexScanner.MethodInfo m : methods) {
+                    if ("<init>".equals(m.name) && m.paramDescs.length >= 2) {
+                        boolean hasDa = false, hasCtx = false;
+                        for (String p : m.paramDescs) {
+                            if (dialogsActDesc.equals(p)) hasDa = true;
+                            else if ("Landroid/content/Context;".equals(p)) hasCtx = true;
+                        }
+                        if (hasDa && hasCtx) hasDialogsCtor = true;
+                    } else if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
+                            && m.getInsnsSize() >= 2000) {
+                        hasBigLayout = true;
+                    }
+                }
+                return hasDialogsCtor && hasBigLayout;
+            });
+        }
+        // Fallback for forks with custom DialogCell constructors (e.g. iMe)
+        if (dialogCellDesc == null) {
+            dialogCellDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!m.isStatic && "setDialogCellDelegate".equals(m.name) && m.paramDescs.length == 1) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
         if (dialogCellDesc == null) return;
         ctx.addClass(ClassNames.DIALOG_CELL, dialogCellDesc);
 
@@ -4377,15 +4424,43 @@ final class CoreMappingResolver {
                 ? "Lorg/telegram/messenger/BuildVars;"
                 : scanner.findClassByStrings("", null,
                         "https://play.google.com/store/apps/details?id=org.telegram.messenger");
+        String logsEnabledField = null;
         if (buildVarsDesc != null) {
-            ctx.addClass(ClassNames.BUILD_VARS, buildVarsDesc);
-
-            String logsEnabledField = MappingContext.hasFieldNamed(scanner, buildVarsDesc, "LOGS_ENABLED")
+            logsEnabledField = MappingContext.hasFieldNamed(scanner, buildVarsDesc, "LOGS_ENABLED")
                     ? "LOGS_ENABLED"
                     : resolveReadStaticBoolField(scanner, fileLogDesc, getInstanceMethod, buildVarsDesc);
-            if (logsEnabledField == null && initMethod != null) {
-                logsEnabledField = resolveReadStaticBoolField(scanner, fileLogDesc, initMethod, buildVarsDesc);
+        }
+        // Fallback when Play Store URL differs (Nicegram, Mercurygram, Momogram, Nagram) or BuildVars.LOGS_ENABLED was moved/repackaged:
+        // FileLog.getInstance() reads a single external static boolean field (BuildVars.LOGS_ENABLED).
+        if ((buildVarsDesc == null || logsEnabledField == null) && fileLogDesc != null && getInstanceMethod != null) {
+            DexScanner.FieldInfo extBool = null;
+            boolean ambiguous = false;
+            for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                    fileLogDesc, getInstanceMethod, new String[0], null)) {
+                if (!"Z".equals(rf.typeDesc) || rf.ownerDesc == null || fileLogDesc.equals(rf.ownerDesc)
+                        || rf.ownerDesc.startsWith("Ljava/")
+                        || rf.ownerDesc.startsWith("Landroid/")
+                        || rf.ownerDesc.startsWith("Landroidx/")) {
+                    continue;
+                }
+                if (extBool == null) {
+                    extBool = rf;
+                } else if (!extBool.ownerDesc.equals(rf.ownerDesc) || !extBool.name.equals(rf.name)) {
+                    ambiguous = true;
+                    break;
+                }
             }
+            if (!ambiguous && extBool != null) {
+                if (buildVarsDesc == null
+                        || !hasStaticBoolField(scanner, buildVarsDesc)
+                        || hasNoInstanceFields(scanner, extBool.ownerDesc)) {
+                    buildVarsDesc = extBool.ownerDesc;
+                    logsEnabledField = extBool.name;
+                }
+            }
+        }
+        if (buildVarsDesc != null) {
+            ctx.addClass(ClassNames.BUILD_VARS, buildVarsDesc);
             if (logsEnabledField != null) {
                 ctx.addField("BuildVars", "LOGS_ENABLED", logsEnabledField);
             }
@@ -4422,6 +4497,28 @@ final class CoreMappingResolver {
             }
         }
         return match;
+    }
+
+    private static boolean hasStaticBoolField(DexScanner scanner, String classDesc) {
+        if (classDesc == null) return false;
+        for (DexScanner.FieldInfo f : scanner.getFields(classDesc)) {
+            if (f.isStatic && "Z".equals(f.typeDesc)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasNoInstanceFields(DexScanner scanner, String classDesc) {
+        if (classDesc == null) return false;
+        List<DexScanner.FieldInfo> fields = scanner.getFields(classDesc);
+        if (fields.isEmpty()) return false;
+        for (DexScanner.FieldInfo f : fields) {
+            if (!f.isStatic) {
+                return false;
+            }
+        }
+        return true;
     }
 
 }

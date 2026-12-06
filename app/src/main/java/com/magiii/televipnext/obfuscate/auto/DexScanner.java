@@ -20,11 +20,17 @@ public class DexScanner {
         public final boolean isStatic;
         public final String name;
         public final String typeDesc;
+        public final String ownerDesc;
 
         public FieldInfo(boolean isStatic, String name, String typeDesc) {
+            this(isStatic, name, typeDesc, null);
+        }
+
+        public FieldInfo(boolean isStatic, String name, String typeDesc, String ownerDesc) {
             this.isStatic = isStatic;
             this.name = name;
             this.typeDesc = typeDesc;
+            this.ownerDesc = ownerDesc;
         }
     }
 
@@ -484,6 +490,7 @@ public class DexScanner {
             List<FieldInfo> out = new ArrayList<>();
             int classDataOff = buf.getInt(clsOff + clsDefIdx * 32 + 24);
             if (classDataOff == 0) return out;
+            String ownerDesc = getType(buf.getInt(clsOff + clsDefIdx * 32));
             int[] pos = new int[]{classDataOff};
             int sf = readUleb128(data, pos);
             int inf = readUleb128(data, pos);
@@ -496,7 +503,7 @@ public class DexScanner {
                 readUleb128(data, pos);
                 int tIdx = buf.getShort(fieldOff + idx * 8 + 2) & 0xFFFF;
                 int nIdx = buf.getInt(fieldOff + idx * 8 + 4);
-                out.add(new FieldInfo(true, getString(nIdx), getType(tIdx)));
+                out.add(new FieldInfo(true, getString(nIdx), getType(tIdx), ownerDesc));
             }
             idx = 0;
             for (int i = 0; i < inf; i++) {
@@ -504,7 +511,7 @@ public class DexScanner {
                 readUleb128(data, pos);
                 int tIdx = buf.getShort(fieldOff + idx * 8 + 2) & 0xFFFF;
                 int nIdx = buf.getInt(fieldOff + idx * 8 + 4);
-                out.add(new FieldInfo(false, getString(nIdx), getType(tIdx)));
+                out.add(new FieldInfo(false, getString(nIdx), getType(tIdx), ownerDesc));
             }
             return out;
         }
@@ -715,7 +722,7 @@ public class DexScanner {
                         int nIdx = part.buf.getInt(part.fieldOff + fIdx * 8 + 4);
                         String fc = part.getType(cIdx);
                         if (targetClassDesc == null || targetClassDesc.equals(fc)) {
-                            out.add(new FieldInfo(false, part.getString(nIdx), part.getType(tIdx)));
+                            out.add(new FieldInfo(false, part.getString(nIdx), part.getType(tIdx), fc));
                         }
                     }
                 }
@@ -744,7 +751,7 @@ public class DexScanner {
                     int nIdx = part.buf.getInt(part.fieldOff + fIdx * 8 + 4);
                     String fc = part.getType(cIdx);
                     if (targetClassDesc == null || targetClassDesc.equals(fc)) {
-                        out.add(new FieldInfo(true, part.getString(nIdx), part.getType(tIdx)));
+                        out.add(new FieldInfo(true, part.getString(nIdx), part.getType(tIdx), fc));
                     }
                 }
             }
@@ -775,7 +782,7 @@ public class DexScanner {
                         list = new ArrayList<>();
                         out.put(fc, list);
                     }
-                    list.add(new FieldInfo(false, part.getString(nIdx), part.getType(tIdx)));
+                    list.add(new FieldInfo(false, part.getString(nIdx), part.getType(tIdx), fc));
                 }
             }
             k += insnWidth(part.buf, insnsOff, k, insnsSize);
@@ -802,7 +809,7 @@ public class DexScanner {
                         int nIdx = part.buf.getInt(part.fieldOff + fIdx * 8 + 4);
                         String fc = part.getType(cIdx);
                         if (targetClassDesc == null || targetClassDesc.equals(fc)) {
-                            out.add(new FieldInfo(false, part.getString(nIdx), part.getType(tIdx)));
+                            out.add(new FieldInfo(false, part.getString(nIdx), part.getType(tIdx), fc));
                         }
                     }
                 }
@@ -832,7 +839,7 @@ public class DexScanner {
                         int nIdx = part.buf.getInt(part.fieldOff + fIdx * 8 + 4);
                         String fc = part.getType(cIdx);
                         if (targetClassDesc == null || targetClassDesc.equals(fc)) {
-                            out.add(new FieldInfo(true, part.getString(nIdx), part.getType(tIdx)));
+                            out.add(new FieldInfo(true, part.getString(nIdx), part.getType(tIdx), fc));
                         }
                     }
                 }
@@ -1109,7 +1116,7 @@ public class DexScanner {
                         String type = part.getType(tIdx);
                         if ((targetOwnerDesc == null || targetOwnerDesc.equals(owner))
                                 && (fieldTypeDesc == null || fieldTypeDesc.equals(type))) {
-                            return new FieldInfo(isStatic, part.getString(nIdx), type);
+                            return new FieldInfo(isStatic, part.getString(nIdx), type, owner);
                         }
                     }
                 }

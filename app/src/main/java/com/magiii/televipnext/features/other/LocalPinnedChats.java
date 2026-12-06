@@ -1222,8 +1222,26 @@ public final class LocalPinnedChats {
             Object instance = ReflectHelper.callStaticMethod(ncCls, getInst, account);
             if (instance == null) return;
             String postName = Obfuscate.getMethodName("NotificationCenter", "postNotificationName");
-            if (ReflectHelper.findMethodExactIfExists(ncCls, postName, int.class, Object[].class) == null) return;
-            ReflectHelper.callMethod(instance, postName, notifId, (Object) new Object[0]);
+            Method postMethod = postName != null
+                    ? ReflectHelper.findMethodExactIfExists(ncCls, postName, int.class, Object[].class)
+                    : null;
+            boolean reversed = false;
+            if (postMethod == null && postName != null) {
+                postMethod = ReflectHelper.findMethodExactIfExists(ncCls, postName, Object[].class, int.class);
+                if (postMethod != null) {
+                    reversed = true;
+                }
+            }
+            if (postMethod == null && !"postNotificationName".equals(postName)) {
+                postMethod = ReflectHelper.findMethodExactIfExists(ncCls, "postNotificationName", int.class, Object[].class);
+            }
+            if (postMethod == null) return;
+            postMethod.setAccessible(true);
+            if (reversed) {
+                postMethod.invoke(instance, (Object) new Object[0], notifId);
+            } else {
+                postMethod.invoke(instance, notifId, (Object) new Object[0]);
+            }
         } catch (Throwable ignored) {}
     }
 

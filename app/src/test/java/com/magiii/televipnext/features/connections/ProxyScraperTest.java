@@ -1,7 +1,11 @@
 package com.magiii.televipnext.features.connections;
 
+import android.content.Context;
+import android.view.View;
+
 import org.junit.Test;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -12,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -328,5 +333,66 @@ public class ProxyScraperTest {
         assertEquals("c1b.example.com", seq.get(1).server);
         assertEquals("c2a.example.com", seq.get(2).server);
         assertEquals("c2b.example.com", seq.get(3).server);
+    }
+
+    @SuppressWarnings("unused")
+    private interface ClickViewInt {
+        void onItemClick(View view, int position);
+    }
+
+    @SuppressWarnings("unused")
+    private interface ClickIntViewObf {
+        void k(int position, View view);
+    }
+
+    @SuppressWarnings("unused")
+    private interface LongClickIntViewObf {
+        boolean k(int position, View view);
+    }
+
+    @SuppressWarnings("unused")
+    private interface UnrelatedTwoMethodIface {
+        void a(View view, int pos);
+        void b(View view, int pos);
+    }
+
+    @SuppressWarnings("unused")
+    private static final class MockNekogramProxyListActivity {
+        public View s0(Context ctx) {
+            return null;
+        }
+        public void F2(boolean notify) {}
+    }
+
+    @SuppressWarnings("unused")
+    private static final class MockTelegraphProxyListActivity {
+        public View createView(Context ctx) {
+            return null;
+        }
+        public void J(boolean notify, boolean checkProxies) {}
+    }
+
+    @Test
+    public void obfuscatedCreateViewUpdateRowsAndListenerInterfacesResolveCleanly() {
+        Method nekoCv = ProxyScraper.resolveCreateViewMethod(MockNekogramProxyListActivity.class);
+        assertNotNull(nekoCv);
+        assertEquals("s0", nekoCv.getName());
+
+        Method nekoUpd = ProxyScraper.resolveUpdateRowsMethod(MockNekogramProxyListActivity.class);
+        assertNotNull(nekoUpd);
+        assertEquals("F2", nekoUpd.getName());
+        assertEquals(1, nekoUpd.getParameterTypes().length);
+
+        Method tgUpd = ProxyScraper.resolveUpdateRowsMethod(MockTelegraphProxyListActivity.class);
+        assertNotNull(tgUpd);
+        assertEquals("J", tgUpd.getName());
+        assertEquals(2, tgUpd.getParameterTypes().length);
+
+        assertTrue(ProxyScraper.isViewIntListenerInterface(ClickViewInt.class, void.class));
+        assertTrue(ProxyScraper.isViewIntListenerInterface(ClickIntViewObf.class, void.class));
+        assertFalse(ProxyScraper.isViewIntListenerInterface(ClickIntViewObf.class, boolean.class));
+        assertTrue(ProxyScraper.isViewIntListenerInterface(LongClickIntViewObf.class, boolean.class));
+        assertFalse(ProxyScraper.isViewIntListenerInterface(LongClickIntViewObf.class, void.class));
+        assertFalse(ProxyScraper.isViewIntListenerInterface(UnrelatedTwoMethodIface.class, void.class));
     }
 }

@@ -406,6 +406,9 @@ final class StoriesMappingResolver {
                                 maxScroll = mr.name;
                             }
                         }
+                        if (getSc == null) {
+                            getSc = scanner.findSingleMethod(daDesc, false, storiesCtrlDesc);
+                        }
                         if (getSc != null) {
                             ctx.addMethod("DialogsActivity", "getStoriesController", getSc);
                         }
