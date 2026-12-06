@@ -126,6 +126,7 @@ public class ConfigManager {
     public static ConfigItem hideSponsoredAds;
     public static ConfigItem showUserID;
     public static ConfigItem showMutualContactBadge;
+    public static ConfigItem mutualContactCheckInterval;
     public static ConfigItem customCalendar;
     public static ConfigItem showTimeSeconds;
     public static ConfigItem alwaysShowProxy;
@@ -379,6 +380,20 @@ public class ConfigManager {
 
         showMutualContactBadge = new ConfigItem(ConfigItem.SWITCH, Keys.ShowMutualContactBadge, ConfigPreferences.getBoolean(Keys.ShowMutualContactBadge), MutualContactBadge::init);
         items.add(showMutualContactBadge);
+
+        int mutualContactInterval = ConfigPreferences.getInt(Keys.MutualContactCheckInterval + "Int");
+        if (!ConfigPreferences.contains(Keys.MutualContactCheckInterval + "Int")
+                || mutualContactInterval < MutualContactBadge.CHECK_INTERVAL_IMMEDIATE_INDEX
+                || mutualContactInterval > MutualContactBadge.CHECK_INTERVAL_ON_LAUNCH_INDEX) {
+            ConfigPreferences.putInt(Keys.MutualContactCheckInterval + "Int",
+                    MutualContactBadge.DEFAULT_CHECK_INTERVAL_INDEX);
+        }
+        mutualContactCheckInterval = bindNative(new ConfigItem(
+                ConfigItem.TEXT,
+                Keys.MutualContactCheckInterval,
+                false,
+                MutualContactBadge::onCheckIntervalChanged));
+        items.add(mutualContactCheckInterval);
 
         showTimeSeconds = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowTimeSeconds, ConfigPreferences.getBoolean(Keys.ShowTimeSeconds), MessageTimeModifier::init));
         items.add(showTimeSeconds);

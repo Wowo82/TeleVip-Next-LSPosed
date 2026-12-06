@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.os.Bundle;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -31,6 +32,7 @@ import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.ActionBar.SimpleTextView;
 import com.magiii.televipnext.virtuals.ActionBar.Theme;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.virtuals.ui.ProfileActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -40,6 +42,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -67,6 +70,12 @@ public class MutualContactBadge {
     private static final float BADGE_COMPACT_THRESHOLD_DP = 44f;
     private static final float BADGE_RING_STROKE_DP = 1.5f;
 
+    private static final long SESSION_MS = Long.MAX_VALUE;
+    private static final long[] CHECK_INTERVALS_MS = {0L, SESSION_MS};
+    public static final int CHECK_INTERVAL_IMMEDIATE_INDEX = 0;
+    public static final int CHECK_INTERVAL_ON_LAUNCH_INDEX = 1;
+    public static final int DEFAULT_CHECK_INTERVAL_INDEX = CHECK_INTERVAL_IMMEDIATE_INDEX;
+
     private static volatile boolean initialized = false;
     private static final ThreadLocal<Boolean> IN_AVATAR_CONTAINER_DRAW = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> IN_PROFILE_APPLY = new ThreadLocal<>();
@@ -83,6 +92,10 @@ public class MutualContactBadge {
 
     private static final ConcurrentHashMap<Class<?>, UserFieldSet> USER_FIELDS_CACHE =
             new ConcurrentHashMap<>();
+    private static final Map<Object, CachedMutualState> MUTUAL_STATE_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<UserCacheKey, CachedMutualState> MUTUAL_STATE_BY_USER =
+            new HashMap<>();
 
     private static volatile boolean imageReceiverScanned = false;
     private static volatile Field imgXField;
@@ -94,13 +107,18 @@ public class MutualContactBadge {
     private static volatile Method imgGetWMethod;
     private static volatile Method imgGetHMethod;
 
+    private static volatile boolean avatarRectScanned = false;
+    private static volatile Class<?> avatarRectClass;
+    private static volatile Field avatarRectField;
+
     private static volatile boolean getUserScanned = false;
     private static volatile Method getUserBoxedMethod;
     private static volatile Method getUserPrimitiveMethod;
 
     private static volatile Class<?> cachedUserClass;
-    private static volatile Field cachedUserCellObjField;
-    private static volatile boolean userCellFieldScanned = false;
+    private static volatile Class<?> userIdClass;
+    private static volatile boolean userIdScanned = false;
+    private static volatile Field userIdField;
 
     private static final class BadgePaints {
         static final Paint FILL = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -137,12 +155,49 @@ public class MutualContactBadge {
         }
     }
 
+    private static final class CachedMutualState {
+        final boolean mutual;
+        final long checkedAtMs;
+
+        CachedMutualState(boolean mutual, long checkedAtMs) {
+            this.mutual = mutual;
+            this.checkedAtMs = checkedAtMs;
+        }
+    }
+
+    private static final class UserCacheKey {
+        final int account;
+        final long userId;
+
+        UserCacheKey(int account, long userId) {
+            this.account = account;
+            this.userId = userId;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (this == obj) return true;
+            if (!(obj instanceof UserCacheKey)) return false;
+            UserCacheKey other = (UserCacheKey) obj;
+            return account == other.account && userId == other.userId;
+        }
+
+        @Override
+        public int hashCode() {
+            int result = account;
+            result = 31 * result + (int) (userId ^ (userId >>> 32));
+            return result;
+        }
+    }
+
     public static void init() {
-        if (initialized) return;
+        if (initialized) {
+            if (!isEnabled()) clearCache();
+            return;
+        }
         initialized = true;
         try {
             hookAvatarStoryDraw();
-            hookUserCell();
             hookChatActivity();
             hookProfileActivity();
         } catch (Throwable t) {
@@ -190,15 +245,28 @@ public class MutualContactBadge {
                         if (canvas == null || imageReceiver == null) return;
 
                         Object user = getUserById(dialogId);
-                        if (!isMutualContact(user)) return;
+                        if (!isMutualContactCached(user)) return;
 
+                        float density = resolveDensity(null);
                         ensureImageReceiverReflection(imageReceiver);
                         float x = readFloat(imageReceiver, imgXField, imgGetXMethod);
                         float y = readFloat(imageReceiver, imgYField, imgGetYMethod);
                         float w = readFloat(imageReceiver, imgWField, imgGetWMethod);
                         float h = readFloat(imageReceiver, imgHField, imgGetHMethod);
-                        float density = resolveDensity(null);
-                        if (!isEligibleAvatarSize(w, h, density)) return;
+                        RectF originalAvatarRect = readOriginalAvatarRect(param.args[4]);
+                        if (w <= 0f || h <= 0f) {
+                            if (originalAvatarRect == null) return;
+                            x = originalAvatarRect.left;
+                            y = originalAvatarRect.top;
+                            w = originalAvatarRect.width();
+                            h = originalAvatarRect.height();
+                        }
+                        if (!isEligibleAvatarSize(w, h, density)
+                                && (originalAvatarRect == null
+                                || !isEligibleAvatarSize(originalAvatarRect.width(),
+                                originalAvatarRect.height(), density))) {
+                            return;
+                        }
 
                         boolean avatarOnRight = (x + w * 0.5f) > (canvas.getWidth() * 0.5f);
                         drawCornerBadge(canvas, x, y, w, density, avatarOnRight);
@@ -206,38 +274,6 @@ public class MutualContactBadge {
                 });
             }
         }
-    }
-
-    private static void hookUserCell() {
-        Class<?> userCellCls = ClassLoad.getClass(ClassNames.USER_CELL, Utils.classLoader, false);
-        if (userCellCls == null) return;
-
-        Method dispatchDraw = ReflectHelper.findMethodInHierarchy(userCellCls, "dispatchDraw", Canvas.class);
-        if (dispatchDraw == null) return;
-
-        HMethod.hookMethod(dispatchDraw, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (isEnabled()) {
-                    IN_AVATAR_CONTAINER_DRAW.set(Boolean.TRUE);
-                }
-            }
-
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                IN_AVATAR_CONTAINER_DRAW.remove();
-                if (!isEnabled()) return;
-                if (!(param.thisObject instanceof ViewGroup) || param.args == null
-                        || !(param.args[0] instanceof Canvas)) {
-                    return;
-                }
-                ViewGroup cell = (ViewGroup) param.thisObject;
-                Object obj = readUserCellCurrentObject(cell);
-                if (!isUserInstance(obj) || !isMutualContact(obj)) return;
-
-                drawBadgeOnChildAvatar((Canvas) param.args[0], cell);
-            }
-        });
     }
 
     private static void hookChatActivity() {
@@ -300,7 +336,7 @@ public class MutualContactBadge {
                 if (chatActivity == null) return;
 
                 Object user = resolveChatActivityUser(chatActivity);
-                if (!isMutualContact(user)) return;
+                if (!isMutualContactCached(user)) return;
 
                 drawBadgeOnChildAvatar((Canvas) param.args[0], container);
             }
@@ -488,7 +524,7 @@ public class MutualContactBadge {
             boolean show = false;
             if (isEnabled() && userId > 0L) {
                 Object user = getUserById(userId);
-                show = isMutualContact(user);
+                show = isMutualContactCached(user);
             }
 
             String label = null;
@@ -617,6 +653,73 @@ public class MutualContactBadge {
         }
     }
 
+    static long resolveIntervalMs(int index) {
+        if (index != CHECK_INTERVAL_IMMEDIATE_INDEX && index != CHECK_INTERVAL_ON_LAUNCH_INDEX) {
+            index = DEFAULT_CHECK_INTERVAL_INDEX;
+        }
+        return CHECK_INTERVALS_MS[index];
+    }
+
+    static boolean isCacheFresh(long checkedAtMs, long nowMs, long intervalMs) {
+        if (intervalMs <= 0L) return false;
+        long ageMs = nowMs - checkedAtMs;
+        return ageMs >= 0L && ageMs < intervalMs;
+    }
+
+    private static boolean isMutualContactCached(Object user) {
+        int index = ConfigManager.mutualContactCheckInterval != null
+                ? ConfigManager.mutualContactCheckInterval.getIntValue()
+                : DEFAULT_CHECK_INTERVAL_INDEX;
+        return isMutualContactCached(user, resolveIntervalMs(index),
+                System.nanoTime() / 1_000_000L);
+    }
+
+    static boolean isMutualContactCached(Object user, long intervalMs, long nowMs) {
+        return isMutualContactCached(user, intervalMs, nowMs, getSelectedAccountSafe());
+    }
+
+    static boolean isMutualContactCached(Object user, long intervalMs, long nowMs, int account) {
+        if (user == null) return false;
+        if (intervalMs <= 0L) return isMutualContact(user);
+
+        long userId = getUserId(user);
+        if (userId != 0L) {
+            UserCacheKey key = new UserCacheKey(account, userId);
+            synchronized (MUTUAL_STATE_BY_USER) {
+                CachedMutualState cached = MUTUAL_STATE_BY_USER.get(key);
+                if (cached != null && isCacheFresh(cached.checkedAtMs, nowMs, intervalMs)) {
+                    return cached.mutual;
+                }
+                boolean mutual = isMutualContact(user);
+                MUTUAL_STATE_BY_USER.put(key, new CachedMutualState(mutual, nowMs));
+                return mutual;
+            }
+        }
+
+        synchronized (MUTUAL_STATE_CACHE) {
+            CachedMutualState cached = MUTUAL_STATE_CACHE.get(user);
+            if (cached != null && isCacheFresh(cached.checkedAtMs, nowMs, intervalMs)) {
+                return cached.mutual;
+            }
+            boolean mutual = isMutualContact(user);
+            MUTUAL_STATE_CACHE.put(user, new CachedMutualState(mutual, nowMs));
+            return mutual;
+        }
+    }
+
+    static void clearCache() {
+        synchronized (MUTUAL_STATE_CACHE) {
+            MUTUAL_STATE_CACHE.clear();
+        }
+        synchronized (MUTUAL_STATE_BY_USER) {
+            MUTUAL_STATE_BY_USER.clear();
+        }
+    }
+
+    public static void onCheckIntervalChanged() {
+        clearCache();
+    }
+
     private static UserFieldSet getUserFields(Class<?> cls) {
         UserFieldSet cached = USER_FIELDS_CACHE.get(cls);
         if (cached != null) return cached;
@@ -655,15 +758,15 @@ public class MutualContactBadge {
     static float computeBadgeCenterX(float avatarX, float avatarW, float badgeRadius,
                                      float canvasW, boolean avatarOnRight) {
         float cx = avatarOnRight
-                ? (avatarX + badgeRadius * 0.85f)
-                : (avatarX + avatarW - badgeRadius * 0.85f);
+                ? (avatarX + badgeRadius)
+                : (avatarX + avatarW - badgeRadius);
         float minX = badgeRadius + 1f;
         float maxX = Math.max(minX, canvasW - badgeRadius - 1f);
         return Math.max(minX, Math.min(cx, maxX));
     }
 
     static float computeBadgeCenterY(float avatarY, float badgeRadius, float canvasH) {
-        float cy = avatarY + badgeRadius * 0.85f;
+        float cy = avatarY + badgeRadius;
         float minY = badgeRadius + 1f;
         float maxY = Math.max(minY, canvasH - badgeRadius - 1f);
         return Math.max(minY, Math.min(cy, maxY));
@@ -686,29 +789,6 @@ public class MutualContactBadge {
         return best;
     }
 
-    private static Object readUserCellCurrentObject(ViewGroup cell) {
-        if (!userCellFieldScanned) {
-            synchronized (MutualContactBadge.class) {
-                if (!userCellFieldScanned) {
-                    String mapped = Obfuscate.getFieldName("UserCell", "currentObject");
-                    Field f = ReflectHelper.findFieldIfExists(cell.getClass(), mapped);
-                    if (f == null && !"currentObject".equals(mapped)) {
-                        f = ReflectHelper.findFieldIfExists(cell.getClass(), "currentObject");
-                    }
-                    if (f != null) f.setAccessible(true);
-                    cachedUserCellObjField = f;
-                    userCellFieldScanned = true;
-                }
-            }
-        }
-        if (cachedUserCellObjField == null) return null;
-        try {
-            return cachedUserCellObjField.get(cell);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
     private static boolean isUserInstance(Object obj) {
         if (obj == null) return false;
         Class<?> uc = cachedUserClass;
@@ -717,6 +797,45 @@ public class MutualContactBadge {
             cachedUserClass = uc;
         }
         return uc != null && uc.isInstance(obj);
+    }
+
+    private static long getUserId(Object user) {
+        if (user == null) return 0L;
+        Class<?> cls = user.getClass();
+        if (!userIdScanned || userIdClass != cls) {
+            synchronized (MutualContactBadge.class) {
+                if (!userIdScanned || userIdClass != cls) {
+                    String mapped = Obfuscate.getFieldName("TLRPC$User", "id");
+                    Field found = ReflectHelper.findFieldIfExists(cls, mapped);
+                    if (found == null && !"id".equals(mapped)) {
+                        found = ReflectHelper.findFieldIfExists(cls, "id");
+                    }
+                    if (found != null && found.getType() == long.class) {
+                        found.setAccessible(true);
+                        userIdField = found;
+                    } else {
+                        userIdField = null;
+                    }
+                    userIdClass = cls;
+                    userIdScanned = true;
+                }
+            }
+        }
+        Field f = userIdField;
+        if (f == null) return 0L;
+        try {
+            return f.getLong(user);
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
+    private static int getSelectedAccountSafe() {
+        try {
+            return UserConfig.getSelectedAccount();
+        } catch (Throwable ignored) {
+            return 0;
+        }
     }
 
     private static Object getUserById(long userId) {
@@ -776,6 +895,47 @@ public class MutualContactBadge {
             imgGetWMethod = ReflectHelper.findMethodInHierarchy(irCls, "getImageWidth");
             imgGetHMethod = ReflectHelper.findMethodInHierarchy(irCls, "getImageHeight");
             imageReceiverScanned = true;
+        }
+    }
+
+    private static RectF readOriginalAvatarRect(Object params) {
+        if (params == null) return null;
+        ensureAvatarRectReflection(params.getClass());
+        Field f = avatarRectField;
+        if (f == null) return null;
+        try {
+            Object value = f.get(params);
+            if (!(value instanceof RectF)) return null;
+            RectF rect = (RectF) value;
+            if (rect.width() <= 0f || rect.height() <= 0f) return null;
+            return rect;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void ensureAvatarRectReflection(Class<?> cls) {
+        if (avatarRectScanned && avatarRectClass == cls) return;
+        synchronized (MutualContactBadge.class) {
+            if (avatarRectScanned && avatarRectClass == cls) return;
+            Field found = ReflectHelper.findFieldIfExists(cls, "originalAvatarRect");
+            if (found == null || found.getType() != RectF.class
+                    || Modifier.isStatic(found.getModifiers())) {
+                found = null;
+                for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+                    for (Field f : c.getDeclaredFields()) {
+                        if (!Modifier.isStatic(f.getModifiers()) && f.getType() == RectF.class) {
+                            found = f;
+                            break;
+                        }
+                    }
+                    if (found != null) break;
+                }
+            }
+            if (found != null) found.setAccessible(true);
+            avatarRectField = found;
+            avatarRectClass = cls;
+            avatarRectScanned = true;
         }
     }
 

@@ -1585,6 +1585,7 @@ public class SettingsActivity {
         boolean isProxyScraper = Keys.ProxyScraper.equals(key);
         boolean isMessageFilters = Keys.MessageFilters.equals(key);
         boolean isTranslatorProvider = Keys.TranslatorProvider.equals(key);
+        boolean isMutualContactCheckInterval = Keys.MutualContactCheckInterval.equals(key);
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
@@ -1636,7 +1637,8 @@ public class SettingsActivity {
             nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
         }
 
-        boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
+        boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone
+                || isMutualContactCheckInterval;
         boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
@@ -1659,6 +1661,11 @@ public class SettingsActivity {
                         Translator.get(Keys.HidePhoneOff),
                         Translator.get(Keys.HidePhoneHide),
                         Translator.get(Keys.HidePhoneSpoiler)
+                };
+            } else if (isMutualContactCheckInterval) {
+                options = new String[]{
+                        Translator.get(Keys.MutualContactCheckImmediate),
+                        Translator.get(Keys.MutualContactCheckOnLaunch)
                 };
             } else {
                 options = new String[]{
