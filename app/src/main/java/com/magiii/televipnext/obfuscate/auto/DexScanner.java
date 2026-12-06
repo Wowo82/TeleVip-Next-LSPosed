@@ -690,11 +690,16 @@ public class DexScanner {
     }
 
     public String findClassByPredicate(String pkgPrefix, ClassPredicate pred) {
+        return findClassByPredicate(pkgPrefix, null, pred);
+    }
+
+    public String findClassByPredicate(String pkgPrefix, String superDesc, ClassPredicate pred) {
         for (DexPart part : parts) {
             for (Map.Entry<String, Integer> entry : part.classDefMap.entrySet()) {
                 String desc = entry.getKey();
                 if (pkgPrefix != null && !desc.startsWith(pkgPrefix)) continue;
                 int cidx = entry.getValue();
+                if (superDesc != null && !superDesc.equals(part.getSuper(cidx))) continue;
                 if (pred.test(desc, part.getFields(cidx), part.getMethods(cidx))) {
                     return desc;
                 }

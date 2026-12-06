@@ -19,7 +19,6 @@ final class ProfileMappingResolver {
 
     static void resolveProfileActivity(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
         DexScanner.ClassPredicate simpleTvPred = (desc, fields, methods) -> {
-            if (!"Landroid/view/View;".equals(scanner.getSuperClass(desc))) return false;
             boolean hasTextPaintField = false;
             for (DexScanner.FieldInfo f : fields) {
                 if (!f.isStatic && "Landroid/text/TextPaint;".equals(f.typeDesc)) {
@@ -38,9 +37,9 @@ final class ProfileMappingResolver {
             }
             return hasGetText && hasSetText1 && hasSetText2 && hasVoidInt;
         };
-        String simpleTextViewDesc = scanner.findClassByPredicate("Lorg/telegram/ui/ActionBar/", simpleTvPred);
+        String simpleTextViewDesc = scanner.findClassByPredicate("Lorg/telegram/ui/ActionBar/", "Landroid/view/View;", simpleTvPred);
         if (simpleTextViewDesc == null) {
-            simpleTextViewDesc = scanner.findClassByPredicate(null, simpleTvPred);
+            simpleTextViewDesc = scanner.findClassByPredicate(null, "Landroid/view/View;", simpleTvPred);
         }
 
         if (simpleTextViewDesc != null) {
@@ -98,20 +97,14 @@ final class ProfileMappingResolver {
         String profileDesc = DexScanner.javaToDesc(ClassNames.PROFILE_ACTIVITY);
         List<DexScanner.MethodInfo> profileMethods = scanner.getMethods(profileDesc);
         DexScanner.MethodInfo bestUpdateData = null;
-        DexScanner.MethodInfo fallbackOnlineCount = null;
         for (DexScanner.MethodInfo m : profileMethods) {
             if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1 || !"Z".equals(m.paramDescs[0])) continue;
             if (m.readsFieldNamed("participants_count")) {
                 if (bestUpdateData == null || m.getInsnsSize() > bestUpdateData.getInsnsSize()) {
                     bestUpdateData = m;
                 }
-            } else if (m.readsFieldNamed("online_count")) {
-                if (fallbackOnlineCount == null || m.getInsnsSize() > fallbackOnlineCount.getInsnsSize()) {
-                    fallbackOnlineCount = m;
-                }
             }
         }
-        if (bestUpdateData == null) bestUpdateData = fallbackOnlineCount;
         if (bestUpdateData == null && msgCtrlDesc != null) {
             String getUserM = ctx.methodMap.get("MessagesController#getUser");
             String getChatM = ctx.methodMap.get("MessagesController#getChat");
@@ -369,27 +362,6 @@ final class ProfileMappingResolver {
                 laDesc = f.typeDesc;
                 laFieldOnProfile = f.name;
                 break;
-            }
-        }
-        if (laDesc == null) {
-            final String fRc = rowCountField;
-            laDesc = scanner.findClassByPredicate("L", (desc, fields, methods) -> {
-                boolean hasPa = false;
-                for (DexScanner.FieldInfo lf : fields) {
-                    if (!lf.isStatic && profileDesc.equals(lf.typeDesc)) {
-                        hasPa = true;
-                        break;
-                    }
-                }
-                return hasPa && hasProfileListAdapterShape(scanner, desc, profileDesc, fRc);
-            });
-            if (laDesc != null) {
-                for (DexScanner.FieldInfo f : scanner.getFields(profileDesc)) {
-                    if (!f.isStatic && laDesc.equals(f.typeDesc)) {
-                        laFieldOnProfile = f.name;
-                        break;
-                    }
-                }
             }
         }
         if (laDesc == null) return;
@@ -707,9 +679,9 @@ final class ProfileMappingResolver {
         if (p.length == 4) {
             if ("Ljava/lang/Object;".equals(p[0])
                     && "Ljava/lang/CharSequence;".equals(p[1])
-                    && "Ljava/lang/CharSequence;".equals(p[2])) {
-                if ("I".equals(p[3])) return 2;
-                if ("Z".equals(p[3])) return 1;
+                    && "Ljava/lang/CharSequence;".equals(p[2])
+                    && "Z".equals(p[3])) {
+                return 1;
             }
             return 0;
         }
@@ -806,9 +778,6 @@ final class ProfileMappingResolver {
                 }
             }
         }
-        if (resolvedPhotoDesc == null && MappingContext.hasClass(scanner, stdPhotoDesc)) {
-            resolvedPhotoDesc = stdPhotoDesc;
-        }
         if (photoField != null) {
             ctx.addField(entityKey, "photo", photoField);
         }
@@ -834,8 +803,7 @@ final class ProfileMappingResolver {
             }
         }
         final String[] subDc = {null};
-        scanner.findClassByPredicate("L", (desc, fields, methods) -> {
-            if (!fPhotoDesc.equals(scanner.getSuperClass(desc))) return false;
+        scanner.findClassByPredicate(null, fPhotoDesc, (desc, fields, methods) -> {
             for (DexScanner.MethodInfo m : methods) {
                 if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length < 2) continue;
                 List<DexScanner.FieldInfo> writes = scanner.getWrittenFieldsInMethod(desc, m.name, m.paramDescs, fPhotoDesc);
@@ -869,8 +837,7 @@ final class ProfileMappingResolver {
             final String[] bestCreator = {null};
             final String[] bestLeft = {null};
 
-            scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-                if (!chatDesc.equals(scanner.getSuperClass(desc))) return false;
+            scanner.findClassByPredicate(null, chatDesc, (desc, fields, methods) -> {
                 for (DexScanner.MethodInfo m : methods) {
                     if (m.isStatic || !"V".equals(m.returnDesc)
                             || m.paramDescs.length != 2 || !"Z".equals(m.paramDescs[1])) {

@@ -86,9 +86,6 @@ final class StoriesMappingResolver {
 
     static void resolveStoriesController(MappingContext ctx, DexScanner scanner) {
         String storiesCtrlDesc = scanner.findClassByStrings(null, null, "StoriesController loadAllStoriesForDialog ");
-        if (storiesCtrlDesc == null) {
-            storiesCtrlDesc = scanner.findClassByStrings(null, null, "StoriesController cache=");
-        }
         if (storiesCtrlDesc == null) return;
 
         ctx.addClass(ClassNames.STORIES_CONTROLLER, storiesCtrlDesc);
@@ -245,8 +242,8 @@ final class StoriesMappingResolver {
             }
 
             final String finalSlDesc = storiesListDesc;
-            smlDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-                if (!"Landroid/widget/FrameLayout;".equals(scanner.getSuperClass(desc)) || methods.size() < 40) return false;
+            smlDesc = scanner.findClassByPredicate(null, "Landroid/widget/FrameLayout;", (desc, fields, methods) -> {
+                if (methods.size() < 40) return false;
                 for (DexScanner.FieldInfo f : fields) {
                     if (finalSlDesc.equals(f.typeDesc)) return true;
                 }
@@ -321,8 +318,8 @@ final class StoriesMappingResolver {
         }
 
         final String finalStoriesCtrlDesc = storiesCtrlDesc;
-        String dscDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-            if (!"Landroid/widget/FrameLayout;".equals(scanner.getSuperClass(desc)) || methods.size() < 20) return false;
+        String dscDesc = scanner.findClassByPredicate(null, "Landroid/widget/FrameLayout;", (desc, fields, methods) -> {
+            if (methods.size() < 20) return false;
             boolean hasSc = false, hasUpd = false;
             for (DexScanner.FieldInfo f : fields) {
                 if (finalStoriesCtrlDesc.equals(f.typeDesc)) {
@@ -705,8 +702,7 @@ final class StoriesMappingResolver {
                 }
             }
             if (subSml == null) {
-                subSml = scanner.findClassByPredicate("Lorg/telegram/ui/", (desc, fields, methods) -> {
-                    if (!fsml.equals(scanner.getSuperClass(desc))) return false;
+                subSml = scanner.findClassByPredicate("Lorg/telegram/ui/", fsml, (desc, fields, methods) -> {
                     for (DexScanner.FieldInfo f : fields) {
                         if (profileDesc.equals(f.typeDesc)) return true;
                     }

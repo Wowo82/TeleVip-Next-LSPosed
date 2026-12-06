@@ -1,5 +1,6 @@
 package com.magiii.televipnext.obfuscate.auto;
 
+import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.NativeMappingKeys;
 
 import java.util.List;
@@ -12,108 +13,134 @@ final class ClientNativeSettingsResolver {
 
     private ClientNativeSettingsResolver() {}
 
+    private static boolean hasNativeSettingsMappings(ClientManager.Client client) {
+        switch (client) {
+            case Nagram:
+            case NagramXF:
+            case Nekogram:
+            case Momogram:
+            case Cherrygram:
+            case Telegraph:
+            case forkgram:
+            case Mercurygram:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     static void resolveClientNativeSettings(MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {
         if (baseFragmentDesc == null) return;
+        ClientManager.Client current = ClientManager.getCurrent();
+        if (current != null && !hasNativeSettingsMappings(current)) {
+            return;
+        }
 
-        // 1. Nagram / NagramXF & Nekogram (tw.nekomimi.nekogram.settings.*)
-        String nekoPkg = "Ltw/nekomimi/nekogram/settings/";
-        String baseNekoXDesc = "Ltw/nekomimi/nekogram/settings/BaseNekoXSettingsActivity;";
-        if (!MappingContext.hasClass(scanner, baseNekoXDesc)) {
-            baseNekoXDesc = scanner.findClassByPredicate(nekoPkg, (desc, fields, methods) -> {
-                if (!baseFragmentDesc.equals(scanner.getSuperClass(desc))) return false;
-                boolean hasHashMap = false;
-                for (DexScanner.FieldInfo f : fields) {
-                    if (!f.isStatic && "Ljava/util/HashMap;".equals(f.typeDesc)) {
-                        hasHashMap = true;
+        // 1. Nagram / NagramXF (tw.nekomimi.nekogram.settings.*)
+        if (current == null
+                || current == ClientManager.Client.Nagram
+                || current == ClientManager.Client.NagramXF) {
+            String nekoPkg = "Ltw/nekomimi/nekogram/settings/";
+            String baseNekoXDesc = "Ltw/nekomimi/nekogram/settings/BaseNekoXSettingsActivity;";
+            if (!MappingContext.hasClass(scanner, baseNekoXDesc)) {
+                baseNekoXDesc = scanner.findClassByPredicate(nekoPkg, baseFragmentDesc, (desc, fields, methods) -> {
+                    boolean hasHashMap = false;
+                    for (DexScanner.FieldInfo f : fields) {
+                        if (!f.isStatic && "Ljava/util/HashMap;".equals(f.typeDesc)) {
+                            hasHashMap = true;
+                            break;
+                        }
+                    }
+                    return hasHashMap && findNekoScrollToRowMethod(scanner, desc, methods) != null;
+                });
+            }
+            if (baseNekoXDesc != null) {
+                ctx.addClass("tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity", baseNekoXDesc);
+                List<DexScanner.MethodInfo> baseMethods = scanner.getMethods(baseNekoXDesc);
+                String scrollToRow = null;
+                for (DexScanner.MethodInfo m : baseMethods) {
+                    if (!m.isStatic && "scrollToRow".equals(m.name) && "V".equals(m.returnDesc)
+                            && isStringRunnablePair(m.paramDescs)) {
+                        scrollToRow = m.name;
                         break;
                     }
                 }
-                return hasHashMap && findNekoScrollToRowMethod(scanner, desc, methods) != null;
-            });
-        }
-        if (baseNekoXDesc != null) {
-            ctx.addClass("tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity", baseNekoXDesc);
-            List<DexScanner.MethodInfo> baseMethods = scanner.getMethods(baseNekoXDesc);
-            String scrollToRow = null;
-            for (DexScanner.MethodInfo m : baseMethods) {
-                if (!m.isStatic && "scrollToRow".equals(m.name) && "V".equals(m.returnDesc)
-                        && isStringRunnablePair(m.paramDescs)) {
-                    scrollToRow = m.name;
-                    break;
+                if (scrollToRow == null) {
+                    scrollToRow = scanner.findSingleMethod(baseNekoXDesc, false, "V",
+                            "Ljava/lang/String;", "Ljava/lang/Runnable;");
                 }
-            }
-            if (scrollToRow == null) {
-                scrollToRow = scanner.findSingleMethod(baseNekoXDesc, false, "V",
-                        "Ljava/lang/String;", "Ljava/lang/Runnable;");
-            }
-            if (scrollToRow == null) {
-                scrollToRow = scanner.findSingleMethod(baseNekoXDesc, false, "V",
-                        "Ljava/lang/Runnable;", "Ljava/lang/String;");
-            }
-            if (scrollToRow == null) {
-                scrollToRow = findNekoScrollToRowMethod(scanner, baseNekoXDesc, baseMethods);
-            }
-            ctx.addMethod("BaseNekoXSettingsActivity", "scrollToRow", scrollToRow);
-
-            String nekoGeneral = "Ltw/nekomimi/nekogram/settings/NekoGeneralSettingsActivity;";
-            if (!MappingContext.hasClass(scanner, nekoGeneral)) {
-                nekoGeneral = scanner.findClassByStrings(nekoPkg, baseNekoXDesc, "4.8K -> 4777", "DialogsSettings");
-                if (nekoGeneral == null) {
-                    nekoGeneral = scanner.findClassByStrings(nekoPkg, baseNekoXDesc, "4.8K -> 4777", "PrivacyTitle");
+                if (scrollToRow == null) {
+                    scrollToRow = scanner.findSingleMethod(baseNekoXDesc, false, "V",
+                            "Ljava/lang/Runnable;", "Ljava/lang/String;");
                 }
-            }
-            ctx.addClass("tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity", nekoGeneral);
+                ctx.addMethod("BaseNekoXSettingsActivity", "scrollToRow", scrollToRow);
 
-            String nekoChat = "Ltw/nekomimi/nekogram/settings/NekoChatSettingsActivity;";
-            if (!MappingContext.hasClass(scanner, nekoChat)) {
-                nekoChat = scanner.findClassByStrings(nekoPkg, baseNekoXDesc, "StickerSize", "DoubleTapAction", "MessageMenu");
-            }
-            ctx.addClass("tw.nekomimi.nekogram.settings.NekoChatSettingsActivity", nekoChat);
-
-            String nekoExp = "Ltw/nekomimi/nekogram/settings/NekoExperimentalSettingsActivity;";
-            if (!MappingContext.hasClass(scanner, nekoExp)) {
-                nekoExp = scanner.findClassByStrings(nekoPkg, baseNekoXDesc, "Experiment", "GhostMode", "SensitiveDisableFiltering");
-            }
-            ctx.addClass("tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity", nekoExp);
-
-            String ghostAct = "Ltw/nekomimi/nekogram/settings/GhostModeActivity;";
-            if (!MappingContext.hasClass(scanner, ghostAct)) {
-                String cand = scanner.findClassByStrings(nekoPkg, null,
-                        "sendReadMessagePackets", "sendOnlinePackets", "sendUploadProgress");
-                if (cand != null && scanner.isSubclassOf(cand, baseFragmentDesc)) {
-                    ghostAct = cand;
-                } else {
-                    ghostAct = null;
+                String nekoGeneral = "Ltw/nekomimi/nekogram/settings/NekoGeneralSettingsActivity;";
+                if (!MappingContext.hasClass(scanner, nekoGeneral)) {
+                    nekoGeneral = scanner.findClassByStrings(nekoPkg, baseNekoXDesc, "4.8K -> 4777", "DialogsSettings");
                 }
-            }
-            ctx.addClass("tw.nekomimi.nekogram.settings.GhostModeActivity", ghostAct);
+                ctx.addClass("tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity", nekoGeneral);
 
-            String naConfigDesc = "Lxyz/nextalone/nagram/NaConfig;";
-            if (!MappingContext.hasClass(scanner, naConfigDesc)) {
-                naConfigDesc = scanner.findClassByStrings(null, null, "ShowHiddenFeature", "DisableStories");
-            }
-            ctx.addClass("xyz.nextalone.nagram.NaConfig", naConfigDesc);
+                String nekoChat = "Ltw/nekomimi/nekogram/settings/NekoChatSettingsActivity;";
+                if (!MappingContext.hasClass(scanner, nekoChat)) {
+                    nekoChat = scanner.findClassByStrings(nekoPkg, baseNekoXDesc, "StickerSize", "DoubleTapAction", "MessageMenu");
+                }
+                ctx.addClass("tw.nekomimi.nekogram.settings.NekoChatSettingsActivity", nekoChat);
 
-            resolveNekoConfigItem(ctx, scanner);
+                String nekoExp = "Ltw/nekomimi/nekogram/settings/NekoExperimentalSettingsActivity;";
+                if (!MappingContext.hasClass(scanner, nekoExp)) {
+                    nekoExp = scanner.findClassByStrings(nekoPkg, baseNekoXDesc, "Experiment", "GhostMode", "SensitiveDisableFiltering");
+                }
+                ctx.addClass("tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity", nekoExp);
+
+                String ghostAct = "Ltw/nekomimi/nekogram/settings/GhostModeActivity;";
+                if (!MappingContext.hasClass(scanner, ghostAct)) {
+                    String cand = scanner.findClassByStrings(nekoPkg, null,
+                            "sendReadMessagePackets", "sendOnlinePackets", "sendUploadProgress");
+                    if (cand != null && scanner.isSubclassOf(cand, baseFragmentDesc)) {
+                        ghostAct = cand;
+                    } else {
+                        ghostAct = null;
+                    }
+                }
+                ctx.addClass("tw.nekomimi.nekogram.settings.GhostModeActivity", ghostAct);
+
+                String naConfigDesc = "Lxyz/nextalone/nagram/NaConfig;";
+                if (!MappingContext.hasClass(scanner, naConfigDesc)) {
+                    naConfigDesc = scanner.findClassByStrings(null, null, "ShowHiddenFeature", "DisableStories");
+                }
+                ctx.addClass("xyz.nextalone.nagram.NaConfig", naConfigDesc);
+
+                resolveNekoConfigItem(ctx, scanner);
+            }
         }
 
-        resolveMomogramNativeConfigs(ctx, scanner);
-        resolveCherrygramNativeConfigs(ctx, scanner);
-        resolveTelegraphNativeConfigs(ctx, scanner);
-        resolveNekogramNativeConfigs(ctx, scanner);
+        if (current == null || current == ClientManager.Client.Momogram) {
+            resolveMomogramNativeConfigs(ctx, scanner);
+        }
+        if (current == null || current == ClientManager.Client.Cherrygram) {
+            resolveCherrygramNativeConfigs(ctx, scanner);
+        }
+        if (current == null || current == ClientManager.Client.Telegraph) {
+            resolveTelegraphNativeConfigs(ctx, scanner);
+        }
+        if (current == null
+                || current == ClientManager.Client.Nekogram
+                || current == ClientManager.Client.NagramXF) {
+            resolveNekogramNativeConfigs(ctx, scanner);
+        }
 
         // 4. Forkgram / Forkgram Classic
-        String forkSettingsDesc = MappingContext.findClassByStringsWithFallback(
-                scanner, "Lorg/telegram/ui/", baseFragmentDesc,
-                "hideSensitivePhone", "formatWithSeconds", "updateForkCheckInterval");
-        if (forkSettingsDesc == null) {
-            forkSettingsDesc = MappingContext.findClassByStringsWithFallback(
+        if (current == null || current == ClientManager.Client.forkgram) {
+            String forkSettingsDesc = MappingContext.findClassByStringsWithFallback(
                     scanner, "Lorg/telegram/ui/", baseFragmentDesc,
-                    "hideSensitivePhone", "formatWithSeconds", "forkgram_settings.json");
+                    "hideSensitivePhone", "formatWithSeconds", "updateForkCheckInterval");
+            ctx.addClass("org.forkgram.messenger.ForkSettingsActivity", forkSettingsDesc);
         }
-        ctx.addClass("org.forkgram.messenger.ForkSettingsActivity", forkSettingsDesc);
 
-        resolveMercurygramNativeConfigs(ctx, scanner, baseFragmentDesc);
+        if (current == null || current == ClientManager.Client.Mercurygram) {
+            resolveMercurygramNativeConfigs(ctx, scanner);
+        }
     }
 
     private static boolean isStringRunnablePair(String[] paramDescs) {
@@ -151,9 +178,6 @@ final class ClientNativeSettingsResolver {
         String nekoConfigDesc = "Ltw/nekomimi/nekogram/NekoConfig;";
         if (!MappingContext.hasClass(scanner, nekoConfigDesc)) {
             nekoConfigDesc = scanner.findClassByStrings(null, null, "HidePhone", "NekoConfigMigrate");
-            if (nekoConfigDesc == null) {
-                nekoConfigDesc = scanner.findClassByStrings(null, null, "HidePhone", "nekoconfig");
-            }
         }
         if (nekoConfigDesc == null) return;
         ctx.addClass("tw.nekomimi.nekogram.NekoConfig", nekoConfigDesc);
@@ -342,7 +366,7 @@ final class ClientNativeSettingsResolver {
     }
 
     private static void resolveMercurygramNativeConfigs(
-            MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {
+            MappingContext ctx, DexScanner scanner) {
         String mercuryMainDesc = "Lit/belloworld/mercurygram/ui/MercurygramSettingsActivity;";
         if (!MappingContext.hasClass(scanner, mercuryMainDesc)) {
             return;
@@ -353,18 +377,6 @@ final class ClientNativeSettingsResolver {
             mercuryDebugDesc = MappingContext.findClassByStringsWithFallback(
                     scanner, "Lorg/telegram/ui/", universalFragDesc,
                     "Remove Ads & Proxy Sponsor", "Disable Secure Flags", "Make Memory Dump");
-        }
-        if (mercuryDebugDesc == null) {
-            mercuryDebugDesc = scanner.findClassByPredicate(null, (desc, fs, ms) -> {
-                if (!scanner.isSubclassOf(desc, baseFragmentDesc)) return false;
-                boolean s1 = false, s2 = false, s3 = false;
-                for (DexScanner.MethodInfo m : ms) {
-                    if (!s1 && m.usesString("Remove Ads & Proxy Sponsor")) s1 = true;
-                    if (!s2 && m.usesString("Disable Secure Flags")) s2 = true;
-                    if (!s3 && m.usesString("Make Memory Dump")) s3 = true;
-                }
-                return s1 && s2 && s3;
-            });
         }
         ctx.addClass("it.belloworld.mercurygram.DebugSettingsActivity", mercuryDebugDesc);
 
@@ -385,17 +397,6 @@ final class ClientNativeSettingsResolver {
             String prefKey,
             String getterHint) {
         String cfgDesc = scanner.findClassByStrings(null, null, prefKey, getterHint);
-        if (cfgDesc == null) {
-            cfgDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-                if (desc.contains("$") || desc.contains("PreferencesEntry")) {
-                    return false;
-                }
-                for (DexScanner.MethodInfo m : methods) {
-                    if (m.usesString(prefKey)) return true;
-                }
-                return false;
-            });
-        }
         if (cfgDesc == null) return;
 
         DexScanner.FieldInfo delegateField = scanner.findStaticFieldWrittenAfterString(

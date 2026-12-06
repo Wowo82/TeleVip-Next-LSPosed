@@ -1,6 +1,7 @@
 package com.magiii.televipnext.obfuscate.auto;
 
 import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.Clients.ClientManager;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -110,18 +111,8 @@ final class CoreMappingResolver {
         if (baseFragmentDesc != null) {
             ctx.addClass("org.telegram.ui.ActionBar.BaseFragment", baseFragmentDesc);
 
-            // LaunchActivity#presentFragment3: (BaseFragment, Z, Z) -> Z (17/17 unique)
+            // LaunchActivity#presentFragment3: (BaseFragment, Z, Z) -> Z
             String presentFrag3 = scanner.findSingleMethod(launchActDesc, false, "Z", baseFragmentDesc, "Z", "Z");
-            if (presentFrag3 == null) {
-                for (DexScanner.MethodInfo m : scanner.getMethods(launchActDesc)) {
-                    if (!m.isStatic && "presentFragment".equals(m.name) && "Z".equals(m.returnDesc)
-                            && m.paramDescs.length == 3 && baseFragmentDesc.equals(m.paramDescs[0])
-                            && "Z".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2])) {
-                        presentFrag3 = m.name;
-                        break;
-                    }
-                }
-            }
             ctx.addMethod("LaunchActivity", "presentFragment3", presentFrag3);
 
             // BaseFragment#getFragmentView: () -> View
@@ -549,16 +540,6 @@ final class CoreMappingResolver {
                 }
             }
         }
-        if (bestClosePhoto == null) {
-            for (DexScanner.MethodInfo m : scanner.getMethods(secretViewerDesc)) {
-                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
-                        && "Z".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])) {
-                    if (bestClosePhoto == null || m.getInsnsSize() > bestClosePhoto.getInsnsSize()) {
-                        bestClosePhoto = m;
-                    }
-                }
-            }
-        }
         if (bestClosePhoto != null) {
             ctx.addMethod("SecretMediaViewer", "closePhoto", bestClosePhoto.name);
         }
@@ -728,39 +709,6 @@ final class CoreMappingResolver {
                 }
                 ctx.addMethod("ChatActivity", "fillMessageMenu", fillMenuName);
                 String getMsgTypeName = scanner.findMethodByString(chatActDesc, "attheme", false, "I", msgObjDesc);
-                if (getMsgTypeName == null) {
-                    getMsgTypeName = scanner.findMethodByString(chatActDesc, "/xml", false, "I", msgObjDesc);
-                }
-                if (getMsgTypeName == null && fillMenuName != null && fillMenuParams != null) {
-                    String resolvedIsVoice = ctx.methodMap.get("MessageObject#isVoice");
-                    String firstIntCandidate = null;
-                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
-                            chatActDesc, fillMenuName, fillMenuParams, chatActDesc)) {
-                        if ("I".equals(mr.returnDesc) && mr.paramDescs.length == 1
-                                && msgObjDesc.equals(mr.paramDescs[0])) {
-                            if (firstIntCandidate == null) {
-                                firstIntCandidate = mr.name;
-                            }
-                            if (resolvedIsVoice != null) {
-                                boolean callsIsVoice = false;
-                                for (DexScanner.MethodRef inner : scanner.getCalledMethodsInMethod(
-                                        chatActDesc, mr.name, new String[]{msgObjDesc}, msgObjDesc)) {
-                                    if (resolvedIsVoice.equals(inner.name)) {
-                                        callsIsVoice = true;
-                                        break;
-                                    }
-                                }
-                                if (callsIsVoice) {
-                                    getMsgTypeName = mr.name;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    if (getMsgTypeName == null) {
-                        getMsgTypeName = firstIntCandidate;
-                    }
-                }
                 if (getMsgTypeName != null) {
                     ctx.addMethod("ChatActivity", "getMessageType", getMsgTypeName);
                 }
@@ -873,15 +821,6 @@ final class CoreMappingResolver {
             if (userConfigDesc == null) {
                 userConfigDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", baseControllerDesc, "userconfig");
             }
-            if (userConfigDesc == null && baseFragmentDesc != null) {
-                for (DexScanner.MethodInfo m : scanner.getMethods(baseFragmentDesc)) {
-                    if (!m.isStatic && "getUserConfig".equals(m.name) && m.paramDescs.length == 0
-                            && scanner.isSubclassOf(m.returnDesc, baseControllerDesc)) {
-                        userConfigDesc = m.returnDesc;
-                        break;
-                    }
-                }
-            }
             if (userConfigDesc != null) {
                 ctx.addClass(ClassNames.USER_CONFIG, userConfigDesc);
                 if (baseFragmentDesc != null) {
@@ -943,29 +882,6 @@ final class CoreMappingResolver {
             }
 
             String msgStorageDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", baseControllerDesc, "DELETE FROM media_counts_v2");
-            if (msgStorageDesc == null) {
-                String cand = scanner.findClassByStrings(null, null, "DELETE FROM media_counts_v2");
-                if (cand != null && scanner.getMethods(cand).size() >= 250) {
-                    msgStorageDesc = cand;
-                }
-            }
-            if (msgStorageDesc == null) {
-                msgStorageDesc = scanner.findClassByPredicate(null, (d, fs, ms) -> {
-                    if (ms.size() < 300) return false;
-                    boolean hasDb = false;
-                    for (DexScanner.FieldInfo fi : fs) {
-                        if (!fi.isStatic && "Lorg/telegram/SQLite/SQLiteDatabase;".equals(fi.typeDesc)) {
-                            hasDb = true;
-                            break;
-                        }
-                    }
-                    if (!hasDb) return false;
-                    for (DexScanner.MethodInfo m : ms) {
-                        if (m.usesString("messages_v2")) return true;
-                    }
-                    return false;
-                });
-            }
             if (msgStorageDesc != null) {
                 ctx.addClass(ClassNames.MESSAGES_STORAGE, msgStorageDesc);
                 ctx.addMethod("MessagesStorage", "getInstance",
@@ -1018,19 +934,6 @@ final class CoreMappingResolver {
                                     bestPutMsgs = m;
                                 }
                                 break;
-                            }
-                        }
-                    }
-                }
-                if (bestPutMsgs == null) {
-                    for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
-                        if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 5
-                                && m.paramDescs[0].startsWith("L") && !m.paramDescs[0].startsWith("Ljava/") && !m.paramDescs[0].startsWith("Landroid/")
-                                && "Z".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2])
-                                && "Z".equals(m.paramDescs[3]) && "I".equals(m.paramDescs[4])
-                                && m.getInsnsSize() > 1500) {
-                            if (bestPutMsgs == null || m.getInsnsSize() > bestPutMsgs.getInsnsSize()) {
-                                bestPutMsgs = m;
                             }
                         }
                     }
@@ -1627,32 +1530,8 @@ final class CoreMappingResolver {
         }
         resolveLiquidGlass(ctx, scanner, sharedConfigDesc);
 
-        String browserDesc = scanner.findClassByStrings("Lorg/telegram/messenger/", null,
+        String browserDesc = scanner.findClassByStrings(null, null,
                 "com.android.browser.application_id", "android.intent.category.BROWSABLE");
-        if (browserDesc == null) {
-            browserDesc = scanner.findClassByStrings(null, null,
-                    "com.android.browser.application_id", "android.intent.category.BROWSABLE");
-        }
-        if (browserDesc == null) {
-            browserDesc = scanner.findClassByStrings("Lorg/telegram/messenger/", null,
-                    "com.android.browser.application_id", "android.support.customtabs.extra.SESSION");
-        }
-        if (browserDesc == null) {
-            browserDesc = scanner.findClassByStrings(null, null,
-                    "com.android.browser.application_id", "android.support.customtabs.extra.SESSION");
-        }
-        if (browserDesc == null) {
-            browserDesc = scanner.findClassByStrings("Lorg/telegram/messenger/", null,
-                    "com.android.browser.application_id");
-        }
-        if (browserDesc == null) {
-            browserDesc = scanner.findClassByStrings(null, null,
-                    "com.android.browser.application_id");
-        }
-        if (browserDesc == null) {
-            browserDesc = scanner.findClassByStrings(null, null,
-                    "android.intent.action.VIEW", "https://t.me/");
-        }
         if (browserDesc != null) {
             ctx.addClass(ClassNames.BROWSER, browserDesc);
             String openUrlMeth = null;
@@ -1763,9 +1642,6 @@ final class CoreMappingResolver {
                             if (infoIsDark != null) break;
                         }
                     }
-                }
-                if (infoIsDark == null) {
-                    infoIsDark = scanner.findMethodByString(themeInfoDesc, "Dark Blue", false, "Z");
                 }
                 if (infoIsDark != null) {
                     ctx.addMethod("ThemeInfo", "isDark", infoIsDark);
@@ -2166,26 +2042,6 @@ final class CoreMappingResolver {
                 }
             }
         }
-        // Pass 2: fallback to "audio/ogg" with size >= 40 to skip small WebFile helpers
-        if (musicDoc == null) {
-            for (DexScanner.MethodInfo m : methods) {
-                if (!m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 1) {
-                    continue;
-                }
-                String param = m.paramDescs[0];
-                if (!docDesc.equals(param)
-                        && (param.length() <= 2 || !param.startsWith("L")
-                        || param.startsWith("Ljava/") || param.startsWith("Landroid/")
-                        || msgDesc.equals(param) || scanner.getFields(param).size() < 8)) {
-                    continue;
-                }
-                if (m.getInsnsSize() >= 40 && m.usesString("audio/ogg")) {
-                    if (musicDoc == null || m.getInsnsSize() < musicDoc.getInsnsSize()) {
-                        musicDoc = m;
-                    }
-                }
-            }
-        }
         if (musicDoc != null) {
             docDesc = musicDoc.paramDescs[0];
         }
@@ -2546,9 +2402,6 @@ final class CoreMappingResolver {
                     if (downloadUpdate != null) break;
                 }
             }
-            if (downloadUpdate == null) {
-                downloadUpdate = scanner.findSingleMethod(betaUpdaterDesc, false, "V", "Z");
-            }
             if (downloadUpdate != null) {
                 ctx.addMethod("BetaUpdater", "downloadUpdate", downloadUpdate);
             }
@@ -2607,10 +2460,6 @@ final class CoreMappingResolver {
                     scanner, "Lorg/telegram/messenger/", null, "lite_mode6", "lite_mode5");
         }
         if (liteModeDesc == null) {
-            liteModeDesc = MappingContext.findClassByStringsWithFallback(
-                    scanner, "Lorg/telegram/messenger/", null, "lite_mode5", "lite_mode4");
-        }
-        if (liteModeDesc == null) {
             return;
         }
         ctx.addClass(ClassNames.LITE_MODE, liteModeDesc);
@@ -2661,9 +2510,6 @@ final class CoreMappingResolver {
             }
         }
 
-        if (glassEngineDesc == null && MappingContext.hasClass(scanner, "Lorg/telegram/utils/glass/GlassEngine;")) {
-            glassEngineDesc = "Lorg/telegram/utils/glass/GlassEngine;";
-        }
         if (glassEngineDesc == null) {
             final String lmDesc = liteModeDesc;
             glassEngineDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
@@ -2714,49 +2560,24 @@ final class CoreMappingResolver {
                 }
             }
         }
-        if (liteIsEnabled == null) {
-            for (DexScanner.MethodInfo m : scanner.getMethods(liteModeDesc)) {
-                if (m.isStatic && "Z".equals(m.returnDesc)
-                        && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])
-                        && m.containsConstInt(64)) {
-                    liteIsEnabled = m.name;
-                    break;
-                }
-            }
-        }
         if (liteIsEnabled != null) {
             ctx.addMethod("LiteMode", "isEnabled", liteIsEnabled);
         }
 
         if (glassEngineDesc != null) {
-            java.util.List<DexScanner.MethodInfo> candidates = new java.util.ArrayList<>();
-            for (DexScanner.MethodInfo m : scanner.getMethods(glassEngineDesc)) {
-                if (!m.isStatic || m.name.startsWith("<") || m.paramDescs.length != 0) continue;
-                if (m.returnDesc != null && m.returnDesc.startsWith("L")) {
-                    candidates.add(m);
-                    if (getCurrentGlassSettings == null && "getCurrentGlassSettings".equals(m.name)) {
+            if (getCurrentGlassSettings == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(glassEngineDesc)) {
+                    if (m.isStatic && m.paramDescs.length == 0
+                            && m.returnDesc != null && m.returnDesc.startsWith("L")
+                            && "getCurrentGlassSettings".equals(m.name)) {
                         getCurrentGlassSettings = m.name;
+                        break;
                     }
                 }
             }
             if (getCurrentGlassSettings == null && glassCheckMeth != null
                     && glassCheckMeth.returnDesc != null && glassCheckMeth.returnDesc.startsWith("L")) {
                 getCurrentGlassSettings = glassCheckMeth.name;
-            }
-            if (getCurrentGlassSettings == null && glassCheckMeth != null) {
-                for (DexScanner.MethodInfo m : candidates) {
-                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                            glassEngineDesc, m.name, m.paramDescs, glassEngineDesc)) {
-                        if (glassCheckMeth.name.equals(ref.name) && ref.paramDescs.length == 0) {
-                            getCurrentGlassSettings = m.name;
-                            break;
-                        }
-                    }
-                    if (getCurrentGlassSettings != null) break;
-                }
-            }
-            if (getCurrentGlassSettings == null && candidates.size() == 1) {
-                getCurrentGlassSettings = candidates.get(0).name;
             }
             if (getCurrentGlassSettings != null) {
                 ctx.addMethod("GlassEngine", "getCurrentGlassSettings", getCurrentGlassSettings);
@@ -3085,10 +2906,7 @@ final class CoreMappingResolver {
             }
             return false;
         };
-        String smhDesc = scanner.findClassByPredicate("Lorg/telegram/messenger/", smhPred);
-        if (smhDesc == null) {
-            smhDesc = scanner.findClassByPredicate(null, smhPred);
-        }
+        String smhDesc = scanner.findClassByPredicate(null, smhPred);
         if (smhDesc == null) return;
 
         ctx.addClass(ClassNames.SEND_MESSAGES_HELPER, smhDesc);
@@ -3246,23 +3064,6 @@ final class CoreMappingResolver {
                 }
             }
         }
-        if (smiDesc == null) {
-            DexScanner.ClassPredicate smiPred = (d, fs, ms) -> {
-                int strs = 0, bools = 0, lists = 0;
-                for (DexScanner.FieldInfo f : fs) {
-                    if (!f.isStatic) {
-                        if ("Ljava/lang/String;".equals(f.typeDesc)) strs++;
-                        else if ("Z".equals(f.typeDesc)) bools++;
-                        else if ("Ljava/util/ArrayList;".equals(f.typeDesc)) lists++;
-                    }
-                }
-                return strs >= 3 && bools >= 3 && lists >= 1 && fs.size() >= 10 && fs.size() <= 35 && ms.size() <= 10;
-            };
-            smiDesc = scanner.findClassByPredicate("Lorg/telegram/messenger/", smiPred);
-            if (smiDesc == null) {
-                smiDesc = scanner.findClassByPredicate(null, smiPred);
-            }
-        }
         if (smiDesc != null) {
             ctx.addClass(ClassNames.SENDING_MEDIA_INFO, smiDesc);
             if (prepPhoto != null) {
@@ -3303,14 +3104,6 @@ final class CoreMappingResolver {
                     }
                 }
             }
-            if (isVideoField == null) {
-                for (DexScanner.FieldInfo f : scanner.getFields(smiDesc)) {
-                    if (!f.isStatic && "Z".equals(f.typeDesc)) {
-                        isVideoField = f.name;
-                        break;
-                    }
-                }
-            }
             if (isVideoField != null) {
                 ctx.addField("SendingMediaInfo", "isVideo", isVideoField);
             }
@@ -3326,11 +3119,12 @@ final class CoreMappingResolver {
      */
     private static void resolvePlusForwardHelper(
             MappingContext ctx, DexScanner scanner, String baseControllerDesc) {
+        ClientManager.Client current = ClientManager.getCurrent();
+        if (current != null && current != ClientManager.Client.TelegramPlus) {
+            return;
+        }
         final String[] plusHelperMethod = new String[1];
-        String plusHelperDesc = scanner.findClassByPredicate(null, (cls, flds, mths) -> {
-            if (baseControllerDesc != null && !baseControllerDesc.equals(scanner.getSuperClass(cls))) {
-                return false;
-            }
+        String plusHelperDesc = scanner.findClassByPredicate(null, baseControllerDesc, (cls, flds, mths) -> {
             DexScanner.MethodInfo best = null;
             for (DexScanner.MethodInfo m : mths) {
                 if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 5
@@ -3482,9 +3276,6 @@ final class CoreMappingResolver {
                     uniqInts.add(wf.name);
                 }
             }
-            if (uploadChunkField == null && !uniqInts.isEmpty()) {
-                uploadChunkField = uniqInts.get(0);
-            }
             for (String f : uniqInts) {
                 if (f.equals(uploadChunkField)) continue;
                 if (maxReqField == null) {
@@ -3498,19 +3289,11 @@ final class CoreMappingResolver {
 
         String reqPerConnField = null;
         if (initParams != null) {
-            List<String> initInts = new ArrayList<>();
             for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(fuoDesc, "<init>", initParams, fuoDesc)) {
-                if ("[I".equals(wf.typeDesc) && reqPerConnField == null) {
+                if ("[I".equals(wf.typeDesc)) {
                     reqPerConnField = wf.name;
-                } else if ("I".equals(wf.typeDesc) && !initInts.contains(wf.name)) {
-                    initInts.add(wf.name);
+                    break;
                 }
-            }
-            if (uploadConnField == null && !initInts.isEmpty()) {
-                uploadConnField = initInts.get(0);
-            }
-            if (uploadChunkField == null && initInts.size() >= 2) {
-                uploadChunkField = initInts.get(1);
             }
         }
 
@@ -3533,8 +3316,7 @@ final class CoreMappingResolver {
             }
             return ints >= 15 && files >= 4;
         };
-        String found = scanner.findClassByPredicate("Lorg/telegram/messenger/", pred);
-        return found != null ? found : scanner.findClassByPredicate(null, pred);
+        return scanner.findClassByPredicate(null, pred);
     }
 
     private static void resolveBlockedPeersField(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
@@ -3544,7 +3326,6 @@ final class CoreMappingResolver {
             return;
         }
         final String LSIA = "Lorg/telegram/messenger/support/LongSparseIntArray;";
-        String fallback = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
             if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])) {
                 continue;
@@ -3568,12 +3349,6 @@ final class CoreMappingResolver {
                 ctx.addField("MessagesController", "blockePeers", lsiaField);
                 return;
             }
-            if (fallback == null) {
-                fallback = lsiaField;
-            }
-        }
-        if (fallback != null) {
-            ctx.addField("MessagesController", "blockePeers", fallback);
         }
     }
 
@@ -3769,14 +3544,7 @@ final class CoreMappingResolver {
         }
         if (groupDesc == null) return;
 
-        // 2. Single-field fast path
-        String singleField = scanner.findSingleField(chatMsgCellDesc, false, groupDesc);
-        if (singleField != null) {
-            ctx.addField("ChatMessageCell", "currentMessagesGroup", singleField);
-            return;
-        }
-
-        // 3. Disambiguate via zero-arg getter returning GroupedMessages (e.g. getCurrentMessagesGroup())
+        // 2. Disambiguate via zero-arg getter returning GroupedMessages (e.g. getCurrentMessagesGroup())
         for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
             if (!m.isStatic && m.paramDescs.length == 0 && groupDesc.equals(m.returnDesc)) {
                 List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
@@ -3788,25 +3556,6 @@ final class CoreMappingResolver {
                     }
                 }
             }
-        }
-
-        // 4. Fallback: choose the GroupedMessages field read by the most methods in ChatMessageCell
-        String bestField = null;
-        int bestReads = -1;
-        List<DexScanner.MethodInfo> allMethods = scanner.getMethods(chatMsgCellDesc);
-        for (DexScanner.FieldInfo f : scanner.getFields(chatMsgCellDesc)) {
-            if (f.isStatic || !groupDesc.equals(f.typeDesc)) continue;
-            int count = 0;
-            for (DexScanner.MethodInfo m : allMethods) {
-                if (m.readsFieldNamed(f.name)) count++;
-            }
-            if (count > bestReads) {
-                bestReads = count;
-                bestField = f.name;
-            }
-        }
-        if (bestField != null) {
-            ctx.addField("ChatMessageCell", "currentMessagesGroup", bestField);
         }
     }
 
@@ -3829,48 +3578,10 @@ final class CoreMappingResolver {
 
         String imageReceiverDesc = MappingContext.hasClass(scanner, "Lorg/telegram/messenger/ImageReceiver;")
                 ? "Lorg/telegram/messenger/ImageReceiver;" : null;
-        String photoImageField = null;
-        List<String> imageCoordsFields = null;
-
-        if (imageReceiverDesc == null && drawOverlaysMeth != null) {
-            Map<String, Integer> irFieldCounts = new HashMap<>();
-            Map<String, String> irFieldTypes = new HashMap<>();
-            Map<String, List<String>> typeCoordsCache = new HashMap<>();
-            Set<String> checkedTypes = new HashSet<>();
-
-            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
-                    chatMsgCellDesc, drawOverlaysMeth.name, drawOverlaysMeth.paramDescs, chatMsgCellDesc)) {
-                if (rf.typeDesc == null || !rf.typeDesc.startsWith("L")
-                        || rf.typeDesc.startsWith("Ljava/") || rf.typeDesc.startsWith("Landroid/")) {
-                    continue;
-                }
-                if (checkedTypes.add(rf.typeDesc)) {
-                    List<String> coords = resolveImageCoordsFields(scanner, rf.typeDesc);
-                    if (coords != null) {
-                        typeCoordsCache.put(rf.typeDesc, coords);
-                    }
-                }
-                if (typeCoordsCache.containsKey(rf.typeDesc)) {
-                    Integer prev = irFieldCounts.get(rf.name);
-                    irFieldCounts.put(rf.name, prev == null ? 1 : prev + 1);
-                    irFieldTypes.put(rf.name, rf.typeDesc);
-                }
-            }
-
-            int bestIrReads = 0;
-            for (Map.Entry<String, Integer> e : irFieldCounts.entrySet()) {
-                if (e.getValue() > bestIrReads) {
-                    bestIrReads = e.getValue();
-                    photoImageField = e.getKey();
-                    imageReceiverDesc = irFieldTypes.get(e.getKey());
-                    imageCoordsFields = typeCoordsCache.get(imageReceiverDesc);
-                }
-            }
-        }
-
         if (imageReceiverDesc != null) {
             ctx.addClass(ClassNames.IMAGE_RECEIVER, imageReceiverDesc);
 
+            String photoImageField = null;
             for (DexScanner.FieldInfo f : scanner.getFields(chatMsgCellDesc)) {
                 if (!f.isStatic && isImageReceiverOrSubclass(scanner, f.typeDesc, imageReceiverDesc)
                         && "photoImage".equals(f.name)) {
@@ -3881,30 +3592,11 @@ final class CoreMappingResolver {
             if (photoImageField == null) {
                 photoImageField = findPhotoImageFieldFromGetter(scanner, chatMsgCellDesc, imageReceiverDesc);
             }
-            if (photoImageField == null && drawOverlaysMeth != null) {
-                Map<String, Integer> irReads = new HashMap<>();
-                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
-                        chatMsgCellDesc, drawOverlaysMeth.name, drawOverlaysMeth.paramDescs, chatMsgCellDesc)) {
-                    if (isImageReceiverOrSubclass(scanner, rf.typeDesc, imageReceiverDesc)) {
-                        Integer c = irReads.get(rf.name);
-                        irReads.put(rf.name, c == null ? 1 : c + 1);
-                    }
-                }
-                int bestCount = 0;
-                for (Map.Entry<String, Integer> e : irReads.entrySet()) {
-                    if (e.getValue() > bestCount) {
-                        bestCount = e.getValue();
-                        photoImageField = e.getKey();
-                    }
-                }
-            }
             if (photoImageField != null) {
                 ctx.addField("ChatMessageCell", "photoImage", photoImageField);
             }
 
-            if (imageCoordsFields == null) {
-                imageCoordsFields = resolveImageCoordsFields(scanner, imageReceiverDesc);
-            }
+            List<String> imageCoordsFields = resolveImageCoordsFields(scanner, imageReceiverDesc);
             if (imageCoordsFields != null) {
                 ctx.addField("ImageReceiver", "imageX", imageCoordsFields.get(0));
                 ctx.addField("ImageReceiver", "imageY", imageCoordsFields.get(1));
@@ -4014,17 +3706,11 @@ final class CoreMappingResolver {
         }
 
         String durationLayout = pickTopField(slWrites, 2, "durationLayout");
-        if (durationLayout == null) {
-            durationLayout = findNamedInstanceField(scanner, chatMsgCellDesc, "Landroid/text/StaticLayout;", "durationLayout");
-        }
         if (durationLayout != null) {
             ctx.addField("ChatMessageCell", "durationLayout", durationLayout);
         }
 
         String timeWidthAudio = pickTopField(intWrites, 2, "timeWidthAudio");
-        if (timeWidthAudio == null) {
-            timeWidthAudio = findNamedInstanceField(scanner, chatMsgCellDesc, "I", "timeWidthAudio");
-        }
         if (timeWidthAudio != null) {
             ctx.addField("ChatMessageCell", "timeWidthAudio", timeWidthAudio);
         }
@@ -4062,19 +3748,6 @@ final class CoreMappingResolver {
             }
         }
         return bestName;
-    }
-
-    private static String findNamedInstanceField(
-            DexScanner scanner,
-            String classDesc,
-            String typeDesc,
-            String fieldName) {
-        for (DexScanner.FieldInfo f : scanner.getFields(classDesc)) {
-            if (!f.isStatic && typeDesc.equals(f.typeDesc) && fieldName.equals(f.name)) {
-                return f.name;
-            }
-        }
-        return null;
     }
 
     private static DexScanner.MethodInfo findDrawOverlaysMethod(DexScanner scanner, String chatMsgCellDesc) {
@@ -4324,41 +3997,7 @@ final class CoreMappingResolver {
         if (sixArg != null) return sixArg;
 
         String reorderedSixArg = scanner.findSingleMethod(chatActDesc, false, "V", "I", "I", "I", "I", "Z", "Z");
-        if (reorderedSixArg != null) return reorderedSixArg;
-
-        DexScanner.MethodInfo coreNineArg = null;
-        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
-            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 9
-                    && "I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
-                    && "Z".equals(m.paramDescs[2]) && "I".equals(m.paramDescs[3])
-                    && "Z".equals(m.paramDescs[4]) && "I".equals(m.paramDescs[5])
-                    && "Ljava/lang/Integer;".equals(m.paramDescs[6])
-                    && "[B".equals(m.paramDescs[7])
-                    && "Ljava/lang/Runnable;".equals(m.paramDescs[8])) {
-                if (coreNineArg == null || m.getInsnsSize() > coreNineArg.getInsnsSize()) {
-                    coreNineArg = m;
-                }
-            }
-        }
-        if (coreNineArg == null) return null;
-
-        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
-            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 6) continue;
-            boolean sixShape = ("I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
-                    && "Z".equals(m.paramDescs[2]) && "I".equals(m.paramDescs[3])
-                    && "Z".equals(m.paramDescs[4]) && "I".equals(m.paramDescs[5]))
-                    || ("I".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
-                    && "I".equals(m.paramDescs[2]) && "I".equals(m.paramDescs[3])
-                    && "Z".equals(m.paramDescs[4]) && "Z".equals(m.paramDescs[5]));
-            if (!sixShape) continue;
-            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                    chatActDesc, m.name, m.paramDescs, chatActDesc)) {
-                if (coreNineArg.name.equals(ref.name) && ref.paramDescs.length == 9) {
-                    return m.name;
-                }
-            }
-        }
-        return coreNineArg.name;
+        return reorderedSixArg;
     }
 
     private static String resolveJumpToDateMethod(DexScanner scanner, String chatActDesc, String msgCtrlDesc) {

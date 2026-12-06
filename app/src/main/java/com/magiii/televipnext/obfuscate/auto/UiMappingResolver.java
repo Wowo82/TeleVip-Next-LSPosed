@@ -995,20 +995,7 @@ final class UiMappingResolver {
         ctx.addClass(ClassNames.DRAWER_LAYOUT_ADAPTER, dlaDesc);
 
         String itemDesc = "Lorg/telegram/ui/Adapters/DrawerLayoutAdapter$Item;";
-        if (!MappingContext.hasClass(scanner, itemDesc)) {
-            itemDesc = scanner.findClassByPredicate("Lorg/telegram/ui/Adapters/", (d, fs, ms) -> {
-                for (DexScanner.MethodInfo m : ms) {
-                    if ("<init>".equals(m.name) && m.paramDescs.length == 3
-                            && "I".equals(m.paramDescs[0])
-                            && "Ljava/lang/CharSequence;".equals(m.paramDescs[1])
-                            && "I".equals(m.paramDescs[2])) {
-                        return true;
-                    }
-                }
-                return false;
-            });
-        }
-        if (itemDesc != null) {
+        if (MappingContext.hasClass(scanner, itemDesc)) {
             ctx.addClass("org.telegram.ui.Adapters.DrawerLayoutAdapter$Item", itemDesc);
         }
 
@@ -1028,86 +1015,17 @@ final class UiMappingResolver {
             }
         }
 
-        // DrawerLayoutAdapter#resetItems: raw or largest instance () -> V
-        String resetItems = MappingContext.hasMethodNamed(scanner, dlaDesc, "resetItems") ? "resetItems" : null;
-        if (resetItems == null) {
-            DexScanner.MethodInfo bestReset = null;
-            for (DexScanner.MethodInfo m : scanner.getMethods(dlaDesc)) {
-                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
-                        && !m.name.startsWith("<")) {
-                    if (bestReset == null || m.getInsnsSize() > bestReset.getInsnsSize()) {
-                        bestReset = m;
-                    }
-                }
-            }
-            if (bestReset != null && bestReset.getInsnsSize() > 50) {
-                resetItems = bestReset.name;
-            }
+        if (MappingContext.hasMethodNamed(scanner, dlaDesc, "resetItems")) {
+            ctx.addMethod("DrawerLayoutAdapter", "resetItems", "resetItems");
         }
-        if (resetItems != null) {
-            ctx.addMethod("DrawerLayoutAdapter", "resetItems", resetItems);
+        if (MappingContext.hasMethodNamed(scanner, dlaDesc, "getId")) {
+            ctx.addMethod("DrawerLayoutAdapter", "getId", "getId");
         }
-
-        // Resolve DrawerLayoutAdapter#getId and DrawerLayoutContainer#closeDrawer from LaunchActivity (View, I, F, F) click handler
-        String getIdMeth = MappingContext.hasMethodNamed(scanner, dlaDesc, "getId") ? "getId" : null;
-        String closeDrawerMeth = MappingContext.hasMethodNamed(scanner, dlcDesc, "closeDrawer") ? "closeDrawer" : null;
-        if (launchActDesc != null && (getIdMeth == null || closeDrawerMeth == null)) {
-            for (DexScanner.MethodInfo m : scanner.getMethods(launchActDesc)) {
-                if (m.paramDescs.length == 4
-                        && "Landroid/view/View;".equals(m.paramDescs[0])
-                        && "I".equals(m.paramDescs[1])
-                        && "F".equals(m.paramDescs[2])
-                        && "F".equals(m.paramDescs[3])) {
-                    if (getIdMeth == null) {
-                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(launchActDesc, m.name, m.paramDescs, dlaDesc)) {
-                            if ("I".equals(mr.returnDesc) && mr.paramDescs.length == 1 && "I".equals(mr.paramDescs[0])) {
-                                getIdMeth = mr.name;
-                                break;
-                            }
-                        }
-                    }
-                    if (closeDrawerMeth == null && MappingContext.hasClass(scanner, dlcDesc)) {
-                        Map<String, Integer> closeCounts = new HashMap<>();
-                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(launchActDesc, m.name, m.paramDescs, dlcDesc)) {
-                            if ("V".equals(mr.returnDesc) && (mr.paramDescs.length == 0
-                                    || (mr.paramDescs.length == 1 && "Z".equals(mr.paramDescs[0])))) {
-                                closeCounts.put(mr.name, closeCounts.getOrDefault(mr.name, 0) + 1);
-                            }
-                        }
-                        int bestCnt = 0;
-                        for (Map.Entry<String, Integer> e : closeCounts.entrySet()) {
-                            if (e.getValue() > bestCnt) {
-                                bestCnt = e.getValue();
-                                closeDrawerMeth = e.getKey();
-                            }
-                        }
-                    }
-                    break;
-                }
-            }
+        if (MappingContext.hasMethodNamed(scanner, dlcDesc, "closeDrawer")) {
+            ctx.addMethod("DrawerLayoutContainer", "closeDrawer", "closeDrawer");
         }
-        if (getIdMeth != null) {
-            ctx.addMethod("DrawerLayoutAdapter", "getId", getIdMeth);
-        }
-        if (closeDrawerMeth != null) {
-            ctx.addMethod("DrawerLayoutContainer", "closeDrawer", closeDrawerMeth);
-        }
-
-        // DrawerLayoutAdapter#items: raw or ArrayList field read in getId(I)
-        String itemsField = MappingContext.hasFieldNamed(scanner, dlaDesc, "items") ? "items" : null;
-        if (itemsField == null && getIdMeth != null) {
-            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(dlaDesc, getIdMeth, new String[]{"I"}, dlaDesc)) {
-                if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) {
-                    itemsField = rf.name;
-                    break;
-                }
-            }
-        }
-        if (itemsField == null) {
-            itemsField = scanner.findSingleField(dlaDesc, false, "Ljava/util/ArrayList;");
-        }
-        if (itemsField != null) {
-            ctx.addField("DrawerLayoutAdapter", "items", itemsField);
+        if (MappingContext.hasFieldNamed(scanner, dlaDesc, "items")) {
+            ctx.addField("DrawerLayoutAdapter", "items", "items");
         }
     }
 
@@ -1530,11 +1448,7 @@ final class UiMappingResolver {
 
     static void resolveDialogsActivityProxy(MappingContext ctx, DexScanner scanner, String baseFragmentDesc, String actionBarDesc, String chatActDesc) {
         String proxyListDesc = "Lorg/telegram/ui/ProxyListActivity;";
-        if (!MappingContext.hasClass(scanner, proxyListDesc)) {
-            proxyListDesc = MappingContext.findClassByStringsWithFallback(
-                    scanner, "Lorg/telegram/ui/", baseFragmentDesc, "UseProxySettings");
-        }
-        if (proxyListDesc != null && MappingContext.hasClass(scanner, proxyListDesc)) {
+        if (MappingContext.hasClass(scanner, proxyListDesc)) {
             ctx.addClass(ClassNames.PROXY_LIST_ACTIVITY, proxyListDesc);
             resolveProxyListActivity(ctx, scanner, proxyListDesc);
         }
@@ -1558,10 +1472,7 @@ final class UiMappingResolver {
                 }
                 return hasSetEditing && hasTabId;
             };
-            filterTabsDesc = scanner.findClassByPredicate("Lorg/telegram/ui/Components/", ftPred);
-            if (filterTabsDesc == null) {
-                filterTabsDesc = scanner.findClassByPredicate(null, ftPred);
-            }
+            filterTabsDesc = scanner.findClassByPredicate(null, ftPred);
         }
         if (filterTabsDesc != null && MappingContext.hasClass(scanner, filterTabsDesc)) {
             ctx.addClass(ClassNames.FILTER_TABS_VIEW, filterTabsDesc);
@@ -2038,34 +1949,6 @@ final class UiMappingResolver {
                 }
             }
         }
-        if (itemOptionsDesc == null) {
-            itemOptionsDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-                if (methods.size() < 40 || methods.size() > 160) return false;
-                boolean hasAddIcon = false, hasLargeShow = false, hasAddGap = false;
-                for (DexScanner.MethodInfo m : methods) {
-                    if (!m.isStatic && desc.equals(m.returnDesc)) {
-                        if (isItemOptionsIconAddParams(m.paramDescs) && m.paramDescs.length == 3) hasAddIcon = true;
-                        if (m.paramDescs.length == 0 && m.getInsnsSize() > 100) hasLargeShow = true;
-                        if (m.paramDescs.length == 0 && m.getInsnsSize() > 5 && m.getInsnsSize() <= 45) hasAddGap = true;
-                    }
-                }
-                return hasAddIcon && hasLargeShow && hasAddGap;
-            });
-            if (itemOptionsDesc != null) {
-                ctx.addClass(ClassNames.ITEM_OPTIONS, itemOptionsDesc);
-                String addIconName = resolveItemOptionsAddIconMethod(scanner, itemOptionsDesc);
-                if (addIconName != null) ctx.addMethod("ItemOptions", "addIconItem", addIconName);
-                String showMethod = null;
-                for (DexScanner.MethodInfo m : scanner.getMethods(itemOptionsDesc)) {
-                    if (!m.isStatic && itemOptionsDesc.equals(m.returnDesc) && m.paramDescs.length == 0 && m.getInsnsSize() > 100) {
-                        if (showMethod == null || m.getInsnsSize() > 150) {
-                            showMethod = m.name;
-                        }
-                    }
-                }
-                if (showMethod != null) ctx.addMethod("ItemOptions", "show", showMethod);
-            }
-        }
     }
 
     static boolean isItemOptionsIconAddParams(String[] p) {
@@ -2370,30 +2253,6 @@ final class UiMappingResolver {
                     }
                 }
             }
-            if (showCallsTabField == null) {
-                String mainCreateView = ctx.methodMap.getOrDefault("MainTabsActivity#createView",
-                        ctx.methodMap.getOrDefault("BaseFragment#createView", "createView"));
-                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
-                        mainTabsDesc, mainCreateView, new String[]{"Landroid/content/Context;"}, userConfigDesc)) {
-                    if ("Z".equals(rf.typeDesc)) {
-                        showCallsTabField = rf.name;
-                        break;
-                    }
-                }
-            }
-            if (showCallsTabField == null) {
-                String dialogsJava = ctx.classMap.get(ClassNames.DIALOGS_ACTIVITY);
-                String showMenuName = ctx.methodMap.get("DialogsActivity#showOverflowMenu");
-                if (dialogsJava != null && showMenuName != null) {
-                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
-                            DexScanner.javaToDesc(dialogsJava), showMenuName, new String[0], userConfigDesc)) {
-                        if ("Z".equals(rf.typeDesc)) {
-                            showCallsTabField = rf.name;
-                            break;
-                        }
-                    }
-                }
-            }
             if (showCallsTabField != null) {
                 ctx.addField("UserConfig", "showCallsTab", showCallsTabField);
             }
@@ -2413,29 +2272,11 @@ final class UiMappingResolver {
         String scrollToPos = scanner.findMethodByString(rvDesc,
                 "Cannot scroll to position a LayoutManager set. Call setLayoutManager with a non-null argument.",
                 false, "V", "I");
-        if (scrollToPos == null) {
-            for (DexScanner.MethodInfo m : scanner.getMethods(rvDesc)) {
-                if (!m.isStatic && "scrollToPosition".equals(m.name)
-                        && "V".equals(m.returnDesc) && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
-                    scrollToPos = m.name;
-                    break;
-                }
-            }
-        }
         ctx.addMethod("RecyclerView", "scrollToPosition", scrollToPos);
 
         String smoothScrollToPos = scanner.findMethodByString(rvDesc,
                 "Cannot smooth scroll without a LayoutManager set. Call setLayoutManager with a non-null argument.",
                 false, "V", "I");
-        if (smoothScrollToPos == null) {
-            for (DexScanner.MethodInfo m : scanner.getMethods(rvDesc)) {
-                if (!m.isStatic && "smoothScrollToPosition".equals(m.name)
-                        && "V".equals(m.returnDesc) && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
-                    smoothScrollToPos = m.name;
-                    break;
-                }
-            }
-        }
         ctx.addMethod("RecyclerView", "smoothScrollToPosition", smoothScrollToPos);
 
         // mLayout & LayoutManager descriptor
@@ -2459,18 +2300,6 @@ final class UiMappingResolver {
                     rvDesc, setLmMethod.name, setLmMethod.paramDescs, rvDesc)) {
                 if (lmDesc.equals(wf.typeDesc)) {
                     mLayoutField = wf.name;
-                    break;
-                }
-            }
-            if (mLayoutField == null) {
-                mLayoutField = scanner.findSingleField(rvDesc, false, lmDesc);
-            }
-        }
-        if (mLayoutField == null) {
-            for (DexScanner.FieldInfo f : scanner.getFields(rvDesc)) {
-                if (!f.isStatic && "mLayout".equals(f.name)) {
-                    mLayoutField = f.name;
-                    lmDesc = f.typeDesc;
                     break;
                 }
             }
@@ -2643,8 +2472,6 @@ final class UiMappingResolver {
                 }
                 String uniqueObs = null;
                 boolean multiObs = false;
-                String uniqueAny = null;
-                boolean multiAny = false;
                 for (DexScanner.MethodInfo m : scanner.getMethods(adapterDesc)) {
                     if (m.isStatic || m.codeOff == 0
                             || m.name.startsWith("<") || m.name.startsWith("lambda$")) {
@@ -2653,8 +2480,6 @@ final class UiMappingResolver {
                     if (!"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
                     int sz = m.getInsnsSize();
                     if (sz <= 0 || sz > 10) continue;
-                    if (uniqueAny == null) uniqueAny = m.name;
-                    else if (!uniqueAny.equals(m.name)) multiAny = true;
                     if (observableField != null && m.readsFieldNamed(observableField)) {
                         if (uniqueObs == null) uniqueObs = m.name;
                         else if (!uniqueObs.equals(m.name)) multiObs = true;
@@ -2662,8 +2487,6 @@ final class UiMappingResolver {
                 }
                 if (!multiObs && uniqueObs != null) {
                     notifyMethod = uniqueObs;
-                } else if (!multiObs && !multiAny) {
-                    notifyMethod = uniqueAny;
                 }
             }
             ctx.addMethod("RecyclerView$Adapter", "notifyDataSetChanged", notifyMethod);
@@ -2763,30 +2586,13 @@ final class UiMappingResolver {
                 ? DexScanner.javaToDesc(ctx.classMap.get(ClassNames.TEXT_DETAIL_CELL))
                 : null;
         if (spoilersDesc == null && tdcDesc != null) {
-            String fallbackSpoiler = null;
             for (DexScanner.FieldInfo f : scanner.getFields(tdcDesc)) {
                 if (f.isStatic || !isSpoilersTextViewClass(scanner, f.typeDesc)) {
                     continue;
                 }
-                if (fallbackSpoiler == null) {
-                    fallbackSpoiler = f.typeDesc;
-                }
                 if (hasContextOneArgConstructor(scanner, f.typeDesc)) {
                     spoilersDesc = f.typeDesc;
                     break;
-                }
-            }
-            if (spoilersDesc == null) {
-                spoilersDesc = fallbackSpoiler;
-            }
-            if (spoilersDesc == null) {
-                for (DexScanner.FieldInfo f : scanner.getFields(tdcDesc)) {
-                    if (!f.isStatic && "textView".equals(f.name)
-                            && !"Landroid/widget/TextView;".equals(f.typeDesc)
-                            && scanner.isSubclassOf(f.typeDesc, "Landroid/widget/TextView;")) {
-                        spoilersDesc = f.typeDesc;
-                        break;
-                    }
                 }
             }
         }
@@ -2813,14 +2619,6 @@ final class UiMappingResolver {
                     textViewField = firstMatch;
                 }
             }
-            if (textViewField == null) {
-                for (DexScanner.FieldInfo f : scanner.getFields(tdcDesc)) {
-                    if (!f.isStatic && "textView".equals(f.name)) {
-                        textViewField = f.name;
-                        break;
-                    }
-                }
-            }
             if (textViewField != null) {
                 ctx.addField("TextDetailCell", "textView", textViewField);
             }
@@ -2835,10 +2633,7 @@ final class UiMappingResolver {
         String msgEntityDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$MessageEntity");
         if (tssDesc == null || runDesc == null) {
             final String[] found = new String[2];
-            scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-                if (!"Landroid/text/style/MetricAffectingSpan;".equals(scanner.getSuperClass(desc))) {
-                    return false;
-                }
+            scanner.findClassByPredicate(null, "Landroid/text/style/MetricAffectingSpan;", (desc, fields, methods) -> {
                 for (DexScanner.MethodInfo m : methods) {
                     if (!"<init>".equals(m.name) || m.paramDescs.length < 1 || m.paramDescs.length > 3) continue;
                     String candRun = m.paramDescs[0];
@@ -2909,14 +2704,6 @@ final class UiMappingResolver {
                                 break;
                             }
                         }
-                        break;
-                    }
-                }
-            }
-            if (flagsField == null) {
-                for (DexScanner.FieldInfo f : scanner.getFields(runDesc)) {
-                    if (!f.isStatic && "I".equals(f.typeDesc)) {
-                        flagsField = f.name;
                         break;
                     }
                 }

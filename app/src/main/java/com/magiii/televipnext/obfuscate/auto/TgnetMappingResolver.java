@@ -170,8 +170,7 @@ final class TgnetMappingResolver {
                     ctx.addClass("org.telegram.tgnet.TLRPC$Peer", peerDescHolder[0]);
                 }
 
-                scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-                    if (!msgDescFinal.equals(scanner.getSuperClass(desc))) return false;
+                scanner.findClassByPredicate(null, msgDescFinal, (desc, fields, methods) -> {
                     for (DexScanner.MethodInfo m : methods) {
                         if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
                                 && "Z".equals(m.paramDescs[1]) && m.getInsnsSize() >= 100 && m.getInsnsSize() <= 250) {
@@ -283,8 +282,7 @@ final class TgnetMappingResolver {
 
         final String fwdDescFinal = resolvedFwdDesc;
         final String[] dateFieldHolder = new String[1];
-        scanner.findClassByPredicate(null, (sd, sfs, sms) -> {
-            if (!fwdDescFinal.equals(scanner.getSuperClass(sd))) return false;
+        scanner.findClassByPredicate(null, fwdDescFinal, (sd, sfs, sms) -> {
             for (DexScanner.MethodInfo sm : sms) {
                 if (!sm.isStatic && "V".equals(sm.returnDesc) && sm.paramDescs.length == 2
                         && "Z".equals(sm.paramDescs[1]) && sm.getInsnsSize() > 30) {
@@ -745,20 +743,12 @@ final class TgnetMappingResolver {
             MappingContext ctx, DexScanner scanner, String readDiscDesc) {
         if (readDiscDesc == null) return;
         String resolvedInputPeerDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
-        String fallbackField = null;
         for (DexScanner.FieldInfo f : scanner.getFields(readDiscDesc)) {
             if (f.isStatic) continue;
             if (resolvedInputPeerDesc.equals(f.typeDesc)) {
                 ctx.addField("TLRPC$TL_messages_readDiscussion", "peer", f.name);
                 return;
             }
-            if (fallbackField == null && f.typeDesc.startsWith("L")
-                    && !f.typeDesc.startsWith("Ljava/") && !f.typeDesc.startsWith("Landroid/")) {
-                fallbackField = f.name;
-            }
-        }
-        if (fallbackField != null) {
-            ctx.addField("TLRPC$TL_messages_readDiscussion", "peer", fallbackField);
         }
     }
 
@@ -768,8 +758,7 @@ final class TgnetMappingResolver {
             return;
         }
         final AtomicReference<List<String>> bestHolder = new AtomicReference<>();
-        scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-            if (!chatDesc.equals(scanner.getSuperClass(desc))) return false;
+        scanner.findClassByPredicate(null, chatDesc, (desc, fields, methods) -> {
             for (DexScanner.MethodInfo m : methods) {
                 if (!m.isStatic && "V".equals(m.returnDesc)
                         && m.paramDescs.length == 2 && "Z".equals(m.paramDescs[1])
@@ -827,9 +816,6 @@ final class TgnetMappingResolver {
                         }
                         if (intValMeth != null) break;
                     }
-                }
-                if (intValMeth == null) {
-                    intValMeth = scanner.findSingleMethod(cursorDesc, false, "I", "I");
                 }
             }
             ctx.addMethod("SQLiteCursor", "intValue", intValMeth);
@@ -912,7 +898,6 @@ final class TgnetMappingResolver {
         // 2. Map all candidate LongSparseArray fields on MessagesController
         Map<String, String> lsaFieldTypes = new HashMap<>();
         Map<String, String> lsaTypeGetMethod = new HashMap<>();
-        String firstLsaField = null;
         for (DexScanner.FieldInfo f : scanner.getFields(msgCtrlDesc)) {
             if (!f.isStatic && !f.typeDesc.startsWith("Lorg/telegram/")
                     && !f.typeDesc.startsWith("Landroid/") && !f.typeDesc.startsWith("Ljava/")) {
@@ -923,7 +908,6 @@ final class TgnetMappingResolver {
                 }
                 if (getLong != null) {
                     lsaFieldTypes.put(f.name, f.typeDesc);
-                    if (firstLsaField == null) firstLsaField = f.name;
                 }
             }
         }
@@ -941,9 +925,8 @@ final class TgnetMappingResolver {
             }
         }
 
-        String helperMatchedField = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
-            if (m.isStatic || m.paramDescs.length != 2) continue;
+            if (m.isStatic || m.paramDescs.length != 2 || !delCalledNames.contains(m.name)) continue;
             boolean isTwoArg = ("J".equals(m.paramDescs[0]) && "Ljava/util/ArrayList;".equals(m.paramDescs[1]))
                     || ("Ljava/util/ArrayList;".equals(m.paramDescs[0]) && "J".equals(m.paramDescs[1]));
             if (!isTwoArg) continue;
@@ -952,31 +935,6 @@ final class TgnetMappingResolver {
 
             for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, m.paramDescs, msgCtrlDesc)) {
                 if (lsaFieldTypes.containsKey(rf.name)) {
-                    if (delCalledNames.contains(m.name)) {
-                        String lsaType = lsaFieldTypes.get(rf.name);
-                        ctx.addClass(ClassNames.LONG_SPARES_ARRAY, lsaType);
-                        ctx.addMethod("LongSparseArray", "get", lsaTypeGetMethod.get(lsaType));
-                        ctx.addField("MessagesController", "dialogMessage", rf.name);
-                        return;
-                    }
-                    if (helperMatchedField == null && insns >= 40 && insns <= 160) {
-                        helperMatchedField = rf.name;
-                    }
-                }
-            }
-        }
-        if (helperMatchedField != null) {
-            String lsaType = lsaFieldTypes.get(helperMatchedField);
-            ctx.addClass(ClassNames.LONG_SPARES_ARRAY, lsaType);
-            ctx.addMethod("LongSparseArray", "get", lsaTypeGetMethod.get(lsaType));
-            ctx.addField("MessagesController", "dialogMessage", helperMatchedField);
-            return;
-        }
-
-        // 4. Fallback: field read directly in deleteMessages, or first LongSparseArray field
-        if (deleteMeth != null) {
-            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, deleteMeth, null, msgCtrlDesc)) {
-                if (lsaFieldTypes.containsKey(rf.name)) {
                     String lsaType = lsaFieldTypes.get(rf.name);
                     ctx.addClass(ClassNames.LONG_SPARES_ARRAY, lsaType);
                     ctx.addMethod("LongSparseArray", "get", lsaTypeGetMethod.get(lsaType));
@@ -984,12 +942,6 @@ final class TgnetMappingResolver {
                     return;
                 }
             }
-        }
-        if (firstLsaField != null) {
-            String lsaType = lsaFieldTypes.get(firstLsaField);
-            ctx.addClass(ClassNames.LONG_SPARES_ARRAY, lsaType);
-            ctx.addMethod("LongSparseArray", "get", lsaTypeGetMethod.get(lsaType));
-            ctx.addField("MessagesController", "dialogMessage", firstLsaField);
         }
     }
 
@@ -1018,7 +970,6 @@ final class TgnetMappingResolver {
             }
         }
 
-        boolean foundRemovePromo = false;
         String promoDlgField = scanner.findSingleField(msgCtrlDesc, false,
                 ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Dialog"));
         if (promoDlgField != null) {
@@ -1028,51 +979,8 @@ final class TgnetMappingResolver {
                 for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(msgCtrlDesc, m.name, new String[0], msgCtrlDesc)) {
                     if (promoDlgField.equals(wf.name)) {
                         ctx.addMethod("MessagesController", "removePromoDialog", m.name);
-                        foundRemovePromo = true;
                         break;
                     }
-                }
-            }
-        }
-        if (!foundRemovePromo) {
-            Map<String, Integer> typeCounts = new HashMap<>();
-            for (DexScanner.FieldInfo f : scanner.getFields(msgCtrlDesc)) {
-                if (!f.isStatic) typeCounts.merge(f.typeDesc, 1, Integer::sum);
-            }
-            for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
-                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0
-                        || m.name.startsWith("lambda$")) continue;
-                int sz = m.getInsnsSize();
-                if (sz < 25 || sz > 120) continue;
-                List<DexScanner.FieldInfo> written = scanner.getWrittenFieldsInMethod(
-                        msgCtrlDesc, m.name, new String[0], msgCtrlDesc);
-                if (written.size() != 1) continue;
-                DexScanner.FieldInfo wf = written.get(0);
-                if (!Integer.valueOf(1).equals(typeCounts.get(wf.typeDesc))
-                        || wf.typeDesc.length() <= 1
-                        || wf.typeDesc.startsWith("Ljava/")
-                        || wf.typeDesc.startsWith("Landroid/")) {
-                    continue;
-                }
-                boolean callsLongValOf = false;
-                boolean callsNotifPost = false;
-                boolean callsSelfWithFieldType = false;
-                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
-                        msgCtrlDesc, m.name, new String[0], null)) {
-                    if ("Ljava/lang/Long;".equals(mr.ownerDesc) && "valueOf".equals(mr.name)) {
-                        callsLongValOf = true;
-                    } else if ("V".equals(mr.returnDesc) && mr.paramDescs.length == 2
-                            && (("I".equals(mr.paramDescs[0]) && "[Ljava/lang/Object;".equals(mr.paramDescs[1]))
-                                || ("[Ljava/lang/Object;".equals(mr.paramDescs[0]) && "I".equals(mr.paramDescs[1])))) {
-                        callsNotifPost = true;
-                    } else if (msgCtrlDesc.equals(mr.ownerDesc) && "V".equals(mr.returnDesc)
-                            && mr.paramDescs.length == 1 && wf.typeDesc.equals(mr.paramDescs[0])) {
-                        callsSelfWithFieldType = true;
-                    }
-                }
-                if (callsLongValOf && callsNotifPost && callsSelfWithFieldType) {
-                    ctx.addMethod("MessagesController", "removePromoDialog", m.name);
-                    break;
                 }
             }
         }
@@ -1353,10 +1261,6 @@ final class TgnetMappingResolver {
 
             if (searchUnpinRunner && unpinRunnerHolder[0] != null) {
                 ctx.addClass(ClassNames.UNPIN_DIALOGS_RUNNABLE, unpinRunnerHolder[0]);
-                String mName = findUnpinAllExceptNewMethod(scanner, msgStorageDesc, unpinRunnerHolder[0]);
-                if (mName != null) {
-                    ctx.addMethod("MessagesStorage", "unpinAllDialogsExceptNew", mName);
-                }
             }
 
             if (appConfigIntHolder[0] != null) {
