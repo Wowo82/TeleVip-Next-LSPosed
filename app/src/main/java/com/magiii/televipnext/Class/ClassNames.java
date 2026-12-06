@@ -150,6 +150,7 @@ public class ClassNames {
     public static final String TL_MESSAGES_TRANSLATE_RESULT = "org.telegram.tgnet.TLRPC$TL_messages_translateResult";
     public static final String TL_MESSAGES_TRANSLATE_RICH_MESSAGE = "org.telegram.tgnet.TLRPC$TL_messages_translateRichMessage";
     public static final String TL_MESSAGES_TRANSLATED_RICH_MESSAGE = "org.telegram.tgnet.TLRPC$TL_messages_translatedRichMessage";
+    public static final String TL_IV_RICH_MESSAGE = "org.telegram.tgnet.tl.TL_iv$RichMessage";
     public static final String TL_TEXT_WITH_ENTITIES = "org.telegram.tgnet.TLRPC$TL_textWithEntities";
     public static final String TL_ERROR = "org.telegram.tgnet.TLRPC$TL_error";
     public static final String CHAT_PULLING_DOWN_DRAWABLE = "org.telegram.ui.ChatPullingDownDrawable";

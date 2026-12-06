@@ -39,6 +39,7 @@ import java.util.concurrent.Executors;
 public final class TranslatorHooks {
 
     private static final int MAX_MSG_CACHE = 3000;
+    private static final int MAX_RICH_CACHE = 500;
     private static volatile boolean initialized = false;
 
     private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(4, r -> {
@@ -53,6 +54,15 @@ public final class TranslatorHooks {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
                     return size() > MAX_MSG_CACHE;
+                }
+            });
+
+    /** Bounded LRU cache of (dialogId:msgId) -> original TL_iv$RichMessage for peer+id rich translate batches. */
+    private static final Map<String, Object> MESSAGE_RICH_CACHE = Collections.synchronizedMap(
+            new LinkedHashMap<String, Object>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Object> eldest) {
+                    return size() > MAX_RICH_CACHE;
                 }
             });
 
@@ -115,6 +125,11 @@ public final class TranslatorHooks {
                             boolean isRichTranslate = !isPlainTranslate && isTranslateRichRequest(req);
                             if (!isPlainTranslate && !isRichTranslate) return;
 
+                            if (isRichTranslate) {
+                                handleRichTranslateRequest(param, req, delegate);
+                                return;
+                            }
+
                             List<String> sourceTexts = extractRequestTexts(req);
                             if (sourceTexts == null || sourceTexts.isEmpty()) {
                                 // Some message IDs were not locally cached; let Telegram server handle seamlessly
@@ -131,7 +146,7 @@ public final class TranslatorHooks {
                                 try {
                                     TranslationResponse res = TranslatorEngine.translateBatch(
                                             snapshotState, sourceTexts, reqToLang);
-                                    Object tlResponse = buildTranslateResponse(isRichTranslate, res.texts);
+                                    Object tlResponse = buildPlainTranslateResponse(res.texts);
                                     if (tlResponse != null) {
                                         new RequestDelegate(delegate).run(tlResponse, null);
                                     } else {
@@ -283,9 +298,17 @@ public final class TranslatorHooks {
             int msgId = readMappedInt(tlMsg, "TLRPC$Message", "id");
             if (dialogId == 0L || msgId == 0) return;
 
+            String key = msgCacheKey(dialogId, msgId);
             String text = readMappedString(tlMsg, "TLRPC$Message", "message");
             if (text == null) text = readStringField(tlMsg, "message");
-            MESSAGE_TEXT_CACHE.put(msgCacheKey(dialogId, msgId), text != null ? text : "");
+            MESSAGE_TEXT_CACHE.put(key, text != null ? text : "");
+
+            Object richMsg = readObjectField(tlMsg, "rich_message");
+            if (richMsg != null) {
+                MESSAGE_RICH_CACHE.put(key, richMsg);
+            } else {
+                MESSAGE_RICH_CACHE.remove(key);
+            }
         } catch (Throwable ignored) {}
     }
 
@@ -366,13 +389,95 @@ public final class TranslatorHooks {
         return 0L;
     }
 
-    @SuppressWarnings("unchecked")
-    private static Object buildTranslateResponse(boolean isRich, List<String> translatedTexts) {
+    private static void handleRichTranslateRequest(
+            BaseMethodHook.MethodHookParam param, Object req, Object delegate) {
+        Class<?> translatedRichCls = ClassLoad.getClass(
+                ClassNames.TL_MESSAGES_TRANSLATED_RICH_MESSAGE, Utils.classLoader, false);
+        Class<?> richMessageCls = ClassLoad.getClass(
+                ClassNames.TL_IV_RICH_MESSAGE, Utils.classLoader, false);
+        if (translatedRichCls == null || richMessageCls == null) {
+            return;
+        }
+
+        List<Object> sourceRichMessages = extractRequestRichMessages(req);
+        if (sourceRichMessages == null || sourceRichMessages.isEmpty()) {
+            // Some rich messages were not locally cached; let Telegram server handle seamlessly
+            return;
+        }
+
+        // Clone on the calling thread before intercepting so Telegram's live objects are never mutated or raced
+        RichMessageTranslator.PreparedBatch batch =
+                RichMessageTranslator.prepare(sourceRichMessages, richMessageCls);
+        if (batch == null) {
+            return;
+        }
+
+        String reqToLang = readStringField(req, "to_lang");
+        State snapshotState = TranslatorConfig.getMutableCopy();
+
+        param.setResult(null);
+
+        EXECUTOR.execute(() -> {
+            try {
+                if (batch.hasTranslatableTexts()) {
+                    TranslationResponse res = TranslatorEngine.translateBatch(
+                            snapshotState, batch.coreTexts, reqToLang);
+                    batch.applyTranslations(res.texts);
+                }
+                Object tlResponse = batch.buildResponse(translatedRichCls);
+                if (tlResponse != null) {
+                    new RequestDelegate(delegate).run(tlResponse, null);
+                } else {
+                    new RequestDelegate(delegate).run(null, buildTlError(500, "TRANSLATE_BUILD_FAILED"));
+                }
+            } catch (Throwable err) {
+                Logger.e(err);
+                String msg = err.getMessage() != null ? err.getMessage() : "TRANSLATE_FAILED";
+                new RequestDelegate(delegate).run(null, buildTlError(500, msg));
+            }
+        });
+    }
+
+    private static List<Object> extractRequestRichMessages(Object req) {
+        // 1. Direct inputRichMessage array
+        Object textFieldVal = readObjectField(req, "text");
+        if (textFieldVal instanceof List && !((List<?>) textFieldVal).isEmpty()) {
+            List<?> rawList = (List<?>) textFieldVal;
+            List<Object> out = new ArrayList<>(rawList.size());
+            for (Object item : rawList) {
+                if (item == null) return null;
+                out.add(item);
+            }
+            return out;
+        }
+
+        // 2. Peer + Message IDs batch (whole-chat real-time translate & inline rich translate)
+        Object peerObj = readObjectField(req, "peer");
+        Object idsObj = readObjectField(req, "id");
+        if (peerObj == null || !(idsObj instanceof List) || ((List<?>) idsObj).isEmpty()) {
+            return null;
+        }
+        long dialogId = extractInputPeerDialogId(peerObj);
+        if (dialogId == 0L) return null;
+
+        List<?> idList = (List<?>) idsObj;
+        List<Object> out = new ArrayList<>(idList.size());
+        for (Object idEl : idList) {
+            if (!(idEl instanceof Number)) return null;
+            int msgId = ((Number) idEl).intValue();
+            Object cachedRich = MESSAGE_RICH_CACHE.get(msgCacheKey(dialogId, msgId));
+            if (cachedRich == null) {
+                return null;
+            }
+            out.add(cachedRich);
+        }
+        return out;
+    }
+
+    private static Object buildPlainTranslateResponse(List<String> translatedTexts) {
         try {
-            String respClassName = isRich
-                    ? ClassNames.TL_MESSAGES_TRANSLATED_RICH_MESSAGE
-                    : ClassNames.TL_MESSAGES_TRANSLATE_RESULT;
-            Class<?> respCls = ClassLoad.getClass(respClassName, Utils.classLoader, false);
+            Class<?> respCls = ClassLoad.getClass(
+                    ClassNames.TL_MESSAGES_TRANSLATE_RESULT, Utils.classLoader, false);
             Class<?> tweCls = ClassLoad.getClass(ClassNames.TL_TEXT_WITH_ENTITIES, Utils.classLoader, false);
             if (respCls == null || tweCls == null) return null;
 
