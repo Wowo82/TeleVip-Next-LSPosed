@@ -14,6 +14,7 @@ public final class NativeMappingKeys {
 
     // Cherrygram Kotlin boolean delegates
     public static final String CG_HIDE_PHONE = "native.cg.CherrygramHidePhone";
+    public static final String CG_SHOW_ID_DC = "native.cg.CherrygramShowIdDc";
     public static final String CG_SHOW_SECONDS = "native.cg.CherrygramShowSeconds";
     public static final String CG_HIDE_STORIES = "native.cg.CherrygramHideStories";
     public static final String CG_UPLOAD_SPEED = "native.cg.CherrygramUploadSpeed";
@@ -26,7 +27,8 @@ public final class NativeMappingKeys {
     public static final String NAGRAM_SEND_READ_STORY_PACKETS = "native.nagram.SendReadStoryPackets";
     public static final String NAGRAM_MARK_READ_AFTER_SEND = "native.nagram.MarkReadAfterSend";
 
-    // Nekogram static boolean caches
+    // Nekogram static boolean / int caches
+    public static final String NEKO_ID_TYPE = "native.neko.IdType";
     public static final String NEKO_FORMAT_TIME_WITH_SECONDS = "native.neko.FormatTimeWithSeconds";
     public static final String NEKO_DISABLE_NUMBER_ROUNDING = "native.neko.DisableNumberRounding";
     public static final String NEKO_HIDE_STORIES = "native.neko.HideStories";
@@ -45,4 +47,7 @@ public final class NativeMappingKeys {
     // Mercurygram static boolean caches
     public static final String MG_DISABLE_AUTO_UPDATE = "native.mg.DisableAutoUpdate";
     public static final String MG_REMOVE_ADS_AND_PROXY_SPONSOR = "native.mg.RemoveAdsAndProxySponsor";
+
+    // Plus Messenger static boolean caches
+    public static final String PLUS_SHOW_ID_IN_PROFILE = "native.plus.ShowIdInProfile";
 }

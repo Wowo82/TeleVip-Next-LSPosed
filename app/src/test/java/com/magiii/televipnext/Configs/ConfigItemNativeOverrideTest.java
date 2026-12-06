@@ -110,8 +110,8 @@ public class ConfigItemNativeOverrideTest {
                 Keys.HidePhone, Keys.HideStoriesChatList, Keys.HideStoriesRings,
                 Keys.HideStoriesProfile, Keys.DisableStoriesPosting, Keys.ShowMessageID,
                 Keys.DownloadSpeed, Keys.UploadSpeed, Keys.HideNewChatButton,
-                Keys.HideProxySponsor, Keys.ShowTimeSeconds, Keys.DisableNumberRounding,
-                Keys.AlwaysShowDownloads, Keys.DisableNextChannel
+                Keys.HideProxySponsor, Keys.ShowUserID, Keys.ShowTimeSeconds,
+                Keys.DisableNumberRounding, Keys.AlwaysShowDownloads, Keys.DisableNextChannel
         };
         for (String key : allNagramKeys) {
             assertNotNull("Expected Nagram target for " + key,
@@ -163,6 +163,70 @@ public class ConfigItemNativeOverrideTest {
         for (String key : exclusiveKeys) {
             assertNull("Expected TeleVip-exclusive feature active for " + key,
                     NativeFeatureRegistry.resolve(ClientManager.Client.EntinyGram, key));
+        }
+    }
+
+    @Test
+    public void showUserIdClassifiesToggleableClientsAsNativeAndAutomaticClientsAsActive() {
+        ClientManager.Client[] toggleableClients = {
+                ClientManager.Client.Cherrygram,
+                ClientManager.Client.ExteraGram,
+                ClientManager.Client.Nagram,
+                ClientManager.Client.NagramXF,
+                ClientManager.Client.Nekogram,
+                ClientManager.Client.Momogram,
+                ClientManager.Client.iMe,
+                ClientManager.Client.iMeWeb,
+                ClientManager.Client.TelegramPlus,
+                ClientManager.Client.EntinyGram
+        };
+        for (ClientManager.Client client : toggleableClients) {
+            NativeFeatureTarget target = NativeFeatureRegistry.resolve(client, Keys.ShowUserID);
+            assertNotNull("Expected toggleable ShowUserID registered for " + client, target);
+            assertTrue("Expected jumpable ShowUserID target for " + client, target.isJumpable());
+        }
+
+        // Boolean-backed toggleable clients expose a full toggle NativeConfigBinding
+        for (ClientManager.Client client : new ClientManager.Client[]{
+                ClientManager.Client.Cherrygram,
+                ClientManager.Client.Nagram,
+                ClientManager.Client.NagramXF,
+                ClientManager.Client.Momogram,
+                ClientManager.Client.TelegramPlus
+        }) {
+            NativeFeatureTarget target = NativeFeatureRegistry.resolve(client, Keys.ShowUserID);
+            assertNotNull("Expected NativeConfigBinding for " + client, target.nativeConfigBinding);
+            assertTrue("Expected full toggle binding for " + client, target.nativeConfigBinding.supportsEnable());
+        }
+
+        // Multi-mode (int/enum) clients support read + quick-disable (tap-to-open when OFF)
+        for (ClientManager.Client client : new ClientManager.Client[]{
+                ClientManager.Client.ExteraGram,
+                ClientManager.Client.Nekogram,
+                ClientManager.Client.iMe,
+                ClientManager.Client.iMeWeb,
+                ClientManager.Client.EntinyGram
+        }) {
+            NativeFeatureTarget target = NativeFeatureRegistry.resolve(client, Keys.ShowUserID);
+            assertNotNull("Expected NativeConfigBinding for multi-mode " + client, target.nativeConfigBinding);
+            assertFalse("Expected quick-enable unsupported for multi-mode " + client, target.nativeConfigBinding.supportsEnable());
+        }
+
+        // Automatic / always-on clients and official Telegram stay active in TeleVip Next (not native-locked)
+        ClientManager.Client[] activeClients = {
+                ClientManager.Client.Telegram,
+                ClientManager.Client.TelegramWeb,
+                ClientManager.Client.TelegramBeta,
+                ClientManager.Client.forkgram,
+                ClientManager.Client.Nicegram,
+                ClientManager.Client.Turrit,
+                ClientManager.Client.Telegraph,
+                ClientManager.Client.XPlus,
+                ClientManager.Client.Mercurygram
+        };
+        for (ClientManager.Client client : activeClients) {
+            assertNull("Expected ShowUserID active (not native-locked) for " + client,
+                    NativeFeatureRegistry.resolve(client, Keys.ShowUserID));
         }
     }
 }

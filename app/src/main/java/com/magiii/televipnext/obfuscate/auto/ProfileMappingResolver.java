@@ -1,6 +1,9 @@
 package com.magiii.televipnext.obfuscate.auto;
 
 import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.Clients.ClientManager;
+import com.magiii.televipnext.Configs.NativeFeatureRegistry;
+import com.magiii.televipnext.language.Keys;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -14,6 +17,8 @@ import java.util.Set;
  * Resolves ProfileActivity, SimpleTextView, Profile ID/DC row, and entity photo dc_id mappings.
  */
 final class ProfileMappingResolver {
+
+    private static final int NICEGRAM_ID_VIEW_TYPE = 100001;
 
     private ProfileMappingResolver() {}
 
@@ -385,7 +390,7 @@ final class ProfileMappingResolver {
         }
 
         // 4. Resolve ListAdapter methods + TextDetailCell
-        String mGetType = null;
+        DexScanner.MethodInfo getTypeCandidate = null;
         String mIsEnabled = null;
         DexScanner.MethodInfo bindCandidate = null;
         String tdcDesc = null;
@@ -394,8 +399,8 @@ final class ProfileMappingResolver {
         for (DexScanner.MethodInfo m : scanner.getMethods(laDesc)) {
             if (m.isStatic) continue;
             if ("I".equals(m.returnDesc) && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0]) && m.getInsnsSize() > 50) {
-                if (mGetType == null || "getItemViewType".equals(m.name)) {
-                    mGetType = m.name;
+                if (getTypeCandidate == null || "getItemViewType".equals(m.name)) {
+                    getTypeCandidate = m;
                 }
             } else if ("Z".equals(m.returnDesc) && m.paramDescs.length == 1
                     && m.paramDescs[0].startsWith("L") && m.getInsnsSize() > 20) {
@@ -423,26 +428,16 @@ final class ProfileMappingResolver {
             }
         }
 
-        if (mGetType != null) ctx.addMethod("ProfileActivity$ListAdapter", "getItemViewType", mGetType);
+        if (getTypeCandidate != null) ctx.addMethod("ProfileActivity$ListAdapter", "getItemViewType", getTypeCandidate.name);
         if (mIsEnabled != null) ctx.addMethod("ProfileActivity$ListAdapter", "isEnabled", mIsEnabled);
         if (bindCandidate != null) ctx.addMethod("ProfileActivity$ListAdapter", "onBindViewHolder", bindCandidate.name);
 
+        Map<String, String> syntheticRowGetters = null;
         String phoneRowField = null;
         if (rowFieldSet.contains("phoneRow")) {
             phoneRowField = "phoneRow";
         } else if (bindCandidate != null) {
-            Map<String, String> syntheticRowGetters = new HashMap<>();
-            for (DexScanner.MethodInfo pm : scanner.getMethods(profileDesc)) {
-                if (pm.isStatic && "I".equals(pm.returnDesc) && pm.paramDescs.length == 1
-                        && profileDesc.equals(pm.paramDescs[0]) && pm.getInsnsSize() <= 6) {
-                    List<DexScanner.FieldInfo> rf = scanner.getReadInstanceFieldsInMethod(
-                            profileDesc, pm.name, pm.paramDescs, profileDesc);
-                    if (rf.size() == 1 && "I".equals(rf.get(0).typeDesc)
-                            && rowFieldSet.contains(rf.get(0).name)) {
-                        syntheticRowGetters.put(pm.name, rf.get(0).name);
-                    }
-                }
-            }
+            syntheticRowGetters = buildSyntheticRowGetters(scanner, profileDesc, rowFieldSet);
             phoneRowField = scanner.findReadRowFieldBeforeString(
                     laDesc, bindCandidate.name, bindCandidate.paramDescs,
                     profileDesc, rowFieldSet, syntheticRowGetters, "888\\d{8}");
@@ -486,36 +481,82 @@ final class ProfileMappingResolver {
                 ClassNames.TLRPC_CHAT_PHOTO, "TLRPC$ChatPhoto");
         resolveChatTitleAndDate(ctx, scanner, chatDesc);
 
-        // 6. Resolve Nekogram's native ViewSwitcher ("ID: ..., DC: ...") if present
-        for (DexScanner.MethodInfo m : scanner.getMethods(profileDesc)) {
-            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 3
-                    && "Z".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2])
-                    && m.usesString(", DC: ") && m.usesString("ID: ")) {
-                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(profileDesc, m.name, m.paramDescs, null)) {
-                    if ("V".equals(mr.returnDesc) && mr.paramDescs.length == 2
-                            && "Ljava/lang/String;".equals(mr.paramDescs[0])
-                            && "Z".equals(mr.paramDescs[1])
-                            && "Landroid/widget/ViewSwitcher;".equals(scanner.getSuperClass(mr.ownerDesc))) {
-                        ctx.addClass(ClassNames.NEKO_PROFILE_ID_VIEW, mr.ownerDesc);
-                        ctx.addMethod("NekoProfileIdView", "setText", mr.name);
-                        break;
-                    }
-                }
-                break;
-            }
-        }
-
-        // 7. Resolve partial native ID/DC targets on other clients (iMe, Mercurygram, Momogram, Cherrygram, Turrit, etc.)
-        for (String cand : new String[]{"dialogIdRow", "idDcRow", "idRow", "inu_idRow", "tuIdRow"}) {
-            if (MappingContext.hasFieldNamed(scanner, profileDesc, cand)) {
-                ctx.addField("ProfileActivity", "nativeIdRow", cand);
-                break;
-            }
-        }
-
-        resolveNagramOrTelegraphInlineId(ctx, scanner, profileDesc);
+        // 6. Resolve automatic (non-toggleable) native ID/DC targets only
+        //    (toggleable clients are delegated via NativeFeatureRegistry + Experimental mode)
+        resolveAutomaticNativeIdDc(
+                ctx, scanner, profileDesc, laDesc, rowFieldSet,
+                bindCandidate, getTypeCandidate, syntheticRowGetters);
         String resolvedSimpleTv = ctx.classMap.get("org.telegram.ui.ActionBar.SimpleTextView");
         resolveUserCell(ctx, scanner, resolvedSimpleTv != null ? DexScanner.javaToDesc(resolvedSimpleTv) : null);
+    }
+
+    private static void resolveAutomaticNativeIdDc(
+            MappingContext ctx,
+            DexScanner scanner,
+            String profileDesc,
+            String laDesc,
+            Set<String> rowFieldSet,
+            DexScanner.MethodInfo bindCandidate,
+            DexScanner.MethodInfo getTypeCandidate,
+            Map<String, String> syntheticRowGetters) {
+        ClientManager.Client current = ClientManager.getCurrent();
+        if (current != null
+                && (current.isOfficial() || NativeFeatureRegistry.resolve(current, Keys.ShowUserID) != null)) {
+            return;
+        }
+        String nativeIdRow = null;
+        if (rowFieldSet.contains("idRow")) {
+            nativeIdRow = "idRow";
+        } else if (rowFieldSet.contains("tuIdRow")) {
+            nativeIdRow = "tuIdRow";
+        }
+        // Forkgram: obfuscated TextDetailCell row bound with literal subtitle "ID"
+        if (nativeIdRow == null && bindCandidate != null
+                && (current == null || current == ClientManager.Client.forkgram)) {
+            if (syntheticRowGetters == null) {
+                syntheticRowGetters = buildSyntheticRowGetters(scanner, profileDesc, rowFieldSet);
+            }
+            nativeIdRow = scanner.findReadRowFieldBeforeString(
+                    laDesc, bindCandidate.name, bindCandidate.paramDescs,
+                    profileDesc, rowFieldSet, syntheticRowGetters, "ID");
+        }
+        // Nicegram: obfuscated Compose GodsEye ID cell with fixed viewType 100001 (0x186a1)
+        if (nativeIdRow == null && getTypeCandidate != null
+                && (current == null || current == ClientManager.Client.Nicegram)
+                && getTypeCandidate.containsConstInt(NICEGRAM_ID_VIEW_TYPE)) {
+            if (syntheticRowGetters == null) {
+                syntheticRowGetters = buildSyntheticRowGetters(scanner, profileDesc, rowFieldSet);
+            }
+            nativeIdRow = scanner.findReadRowFieldBeforeIntConst(
+                    laDesc, getTypeCandidate.name, getTypeCandidate.paramDescs,
+                    profileDesc, rowFieldSet, syntheticRowGetters, NICEGRAM_ID_VIEW_TYPE);
+        }
+        if (nativeIdRow != null) {
+            ctx.addField("ProfileActivity", "nativeIdRow", nativeIdRow);
+        }
+        if (rowFieldSet.contains("tuDCRow")) {
+            ctx.addField("ProfileActivity", "nativeDcRow", "tuDCRow");
+        }
+        if (current == null || current == ClientManager.Client.Telegraph) {
+            resolveTelegraphInlineDc(ctx, scanner, profileDesc);
+        }
+    }
+
+    private static Map<String, String> buildSyntheticRowGetters(
+            DexScanner scanner, String profileDesc, Set<String> rowFieldSet) {
+        Map<String, String> syntheticRowGetters = new HashMap<>();
+        for (DexScanner.MethodInfo pm : scanner.getMethods(profileDesc)) {
+            if (pm.isStatic && "I".equals(pm.returnDesc) && pm.paramDescs.length == 1
+                    && profileDesc.equals(pm.paramDescs[0]) && pm.getInsnsSize() <= 6) {
+                List<DexScanner.FieldInfo> rf = scanner.getReadInstanceFieldsInMethod(
+                        profileDesc, pm.name, pm.paramDescs, profileDesc);
+                if (rf.size() == 1 && "I".equals(rf.get(0).typeDesc)
+                        && rowFieldSet.contains(rf.get(0).name)) {
+                    syntheticRowGetters.put(pm.name, rf.get(0).name);
+                }
+            }
+        }
+        return syntheticRowGetters;
     }
 
     private static final class UserCellCandidate {
@@ -688,26 +729,10 @@ final class ProfileMappingResolver {
         return 0;
     }
 
-    static void resolveNagramOrTelegraphInlineId(MappingContext ctx, DexScanner scanner, String profileDesc) {
+    private static void resolveTelegraphInlineDc(MappingContext ctx, DexScanner scanner, String profileDesc) {
         for (DexScanner.MethodInfo m : scanner.getMethods(profileDesc)) {
             if (m.isStatic || !"V".equals(m.returnDesc)) continue;
-            if (m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0])
-                    && m.usesString(", DC: ") && m.usesString("ID: ")) {
-                ctx.addMethod("ProfileActivity", "nagramIdUpdate", m.name);
-                Set<String> viewFields = new LinkedHashSet<>();
-                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
-                        profileDesc, m.name, m.paramDescs, profileDesc)) {
-                    String elemDesc = rf.typeDesc.startsWith("[") ? rf.typeDesc.substring(1) : rf.typeDesc;
-                    if (elemDesc.startsWith("L") && !elemDesc.startsWith("Landroid/")
-                            && "Landroid/view/View;".equals(scanner.getSuperClass(elemDesc))
-                            && hasCharSeqGetterAndSetter(scanner, elemDesc)) {
-                        viewFields.add(rf.name);
-                    }
-                }
-                if (!viewFields.isEmpty()) {
-                    ctx.addField("ProfileActivity", "nagramIdViews", String.join(",", viewFields));
-                }
-            } else if (m.paramDescs.length == 0 && m.usesString("DC: ") && !m.usesString(", DC: ")) {
+            if (m.paramDescs.length == 0 && m.usesString("DC: ") && !m.usesString(", DC: ")) {
                 String dcViewField = null;
                 for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                         profileDesc, m.name, m.paramDescs, profileDesc)) {
@@ -722,6 +747,7 @@ final class ProfileMappingResolver {
                 if (dcViewField != null) {
                     ctx.addMethod("ProfileActivity", "telegraphDcUpdate", m.name);
                     ctx.addField("ProfileActivity", "telegraphDcView", dcViewField);
+                    return;
                 }
             }
         }

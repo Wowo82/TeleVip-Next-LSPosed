@@ -96,12 +96,52 @@ public class ShowProfileIdDcTest {
     }
 
     @Test
-    public void stripNativeIdDcText_handlesStandaloneAndSuffixedStrings() {
-        assertEquals("", ShowProfileIdDc.stripNativeIdDcText("ID: 6298774840, DC: 5"));
-        assertEquals("online", ShowProfileIdDc.stripNativeIdDcText("online · ID: 6298774840, DC: 5"));
-        assertEquals("online", ShowProfileIdDc.stripNativeIdDcText("online, ID: 6298774840"));
-        assertNull(ShowProfileIdDc.stripNativeIdDcText("online"));
-        assertNull(ShowProfileIdDc.stripNativeIdDcText("Uploaded May 28"));
+    public void stripNativeDcText_handlesStandaloneAndSuffixedStrings() {
+        assertEquals("", ShowProfileIdDc.stripNativeDcText("DC: 5"));
+        assertEquals("", ShowProfileIdDc.stripNativeDcText("  DC: 2  "));
+        assertEquals("Uploaded May 28", ShowProfileIdDc.stripNativeDcText("Uploaded May 28 , DC: 5"));
+        assertEquals("Uploaded May 28", ShowProfileIdDc.stripNativeDcText("Uploaded May 28, DC: 5"));
+        assertEquals("Creator: Alice", ShowProfileIdDc.stripNativeDcText("Creator: Alice · DC: 4"));
+        assertNull(ShowProfileIdDc.stripNativeDcText("online"));
+        assertNull(ShowProfileIdDc.stripNativeDcText("Uploaded May 28"));
+        assertNull(ShowProfileIdDc.stripNativeDcText(null));
+    }
+
+    @SuppressWarnings("unused")
+    private static final class DummyTurritProfileRows {
+        int phoneRow = 1;
+        int usernameRow = 2;
+        int tuIdRow = 3;
+        int tuDCRow = 4;
+        int notificationsRow = 5;
+        int infoSectionRow = 6;
+        int unusedRow = -1;
+        int rowCount = 7;
+    }
+
+    @Test
+    public void removeRowField_clearsTargetAndCompactsSubsequentRows() throws Exception {
+        DummyTurritProfileRows dummy = new DummyTurritProfileRows();
+        Field[] allRows = ShowProfileIdDc.resolveUnobfuscatedProfileRowFields(DummyTurritProfileRows.class);
+        Field dcField = DummyTurritProfileRows.class.getDeclaredField("tuDCRow");
+        Field rcField = DummyTurritProfileRows.class.getDeclaredField("rowCount");
+        dcField.setAccessible(true);
+        rcField.setAccessible(true);
+
+        int removed = ShowProfileIdDc.removeRowField(dummy, dcField, allRows, rcField, dummy.rowCount);
+        assertEquals(4, removed);
+        assertEquals(1, dummy.phoneRow);
+        assertEquals(2, dummy.usernameRow);
+        assertEquals(3, dummy.tuIdRow);
+        assertEquals(-1, dummy.tuDCRow);
+        assertEquals(4, dummy.notificationsRow);
+        assertEquals(5, dummy.infoSectionRow);
+        assertEquals(-1, dummy.unusedRow);
+        assertEquals(6, dummy.rowCount);
+
+        // Calling again after removal is a safe no-op
+        assertEquals(-1, ShowProfileIdDc.removeRowField(dummy, dcField, allRows, rcField, dummy.rowCount));
+        assertEquals(6, dummy.rowCount);
     }
 
     @Test

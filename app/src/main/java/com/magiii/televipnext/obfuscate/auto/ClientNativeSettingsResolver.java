@@ -7,7 +7,8 @@ import java.util.List;
 
 /**
  * Resolves obfuscated client-native settings classes and config bindings for
- * Nagram, NagramXF, Nekogram, Momogram, Cherrygram, Forkgram, Telegraph, and Mercurygram.
+ * Nagram, NagramXF, Nekogram, Momogram, Cherrygram, Forkgram, Telegraph, Mercurygram,
+ * and Plus Messenger.
  */
 final class ClientNativeSettingsResolver {
 
@@ -23,6 +24,7 @@ final class ClientNativeSettingsResolver {
             case Telegraph:
             case forkgram:
             case Mercurygram:
+            case TelegramPlus:
                 return true;
             default:
                 return false;
@@ -140,6 +142,9 @@ final class ClientNativeSettingsResolver {
 
         if (current == null || current == ClientManager.Client.Mercurygram) {
             resolveMercurygramNativeConfigs(ctx, scanner);
+        }
+        if (current == null || current == ClientManager.Client.TelegramPlus) {
+            resolvePlusNativeConfigs(ctx, scanner, baseFragmentDesc);
         }
     }
 
@@ -282,6 +287,9 @@ final class ClientNativeSettingsResolver {
                 ctx, scanner, NativeMappingKeys.CG_HIDE_PHONE,
                 "CP_ProfileHidePhoneNumber", "getProfileHidePhoneNumber()Z");
         resolveCherrygramBoolDelegate(
+                ctx, scanner, NativeMappingKeys.CG_SHOW_ID_DC,
+                "AP_ShowID_DC_new", "getShowIDDC()Z");
+        resolveCherrygramBoolDelegate(
                 ctx, scanner, NativeMappingKeys.CG_SHOW_SECONDS,
                 "CP_ShowSeconds", "getShowSeconds()Z");
         resolveCherrygramBoolDelegate(
@@ -352,6 +360,8 @@ final class ClientNativeSettingsResolver {
         String nekoCfgDesc = scanner.findClassByStrings(
                 null, null, "nekoconfig", "formatTimeWithSeconds", "hideStories");
         if (nekoCfgDesc != null) {
+            resolveStaticIntCache(ctx, scanner, NativeMappingKeys.NEKO_ID_TYPE,
+                    nekoCfgDesc, "idType");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NEKO_FORMAT_TIME_WITH_SECONDS,
                     nekoCfgDesc, "formatTimeWithSeconds");
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.NEKO_DISABLE_NUMBER_ROUNDING,
@@ -388,6 +398,19 @@ final class ClientNativeSettingsResolver {
             resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.MG_REMOVE_ADS_AND_PROXY_SPONSOR,
                     mgCfgDesc, "mg_removeAdsAndProxySponsor");
         }
+    }
+
+    private static void resolvePlusNativeConfigs(
+            MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {
+        String plusCfgDesc = scanner.findClassByStrings(
+                null, null, "plusconfig", "showIdInProfile");
+        if (plusCfgDesc != null) {
+            resolveStaticBoolCache(ctx, scanner, NativeMappingKeys.PLUS_SHOW_ID_IN_PROFILE,
+                    plusCfgDesc, "showIdInProfile");
+        }
+        String plusSettingsDesc = scanner.findClassByStrings(
+                null, baseFragmentDesc, "showIdInProfile", "plusShowPrefix");
+        ctx.addClass("org.telegram.plus.PlusSettingsActivity", plusSettingsDesc);
     }
 
     private static void resolveCherrygramBoolDelegate(
@@ -455,11 +478,30 @@ final class ClientNativeSettingsResolver {
             String mappingKey,
             String cfgDesc,
             String prefKey) {
+        resolveStaticCache(ctx, scanner, mappingKey, cfgDesc, prefKey, "Z");
+    }
+
+    private static void resolveStaticIntCache(
+            MappingContext ctx,
+            DexScanner scanner,
+            String mappingKey,
+            String cfgDesc,
+            String prefKey) {
+        resolveStaticCache(ctx, scanner, mappingKey, cfgDesc, prefKey, "I");
+    }
+
+    private static void resolveStaticCache(
+            MappingContext ctx,
+            DexScanner scanner,
+            String mappingKey,
+            String cfgDesc,
+            String prefKey,
+            String fieldTypeDesc) {
         if (cfgDesc == null) return;
         for (DexScanner.MethodInfo m : scanner.getMethods(cfgDesc)) {
             if (!m.usesString(prefKey)) continue;
             DexScanner.FieldInfo fi = scanner.findStaticFieldWrittenAfterString(
-                    cfgDesc, m.name, m.paramDescs, prefKey, cfgDesc, "Z", 8);
+                    cfgDesc, m.name, m.paramDescs, prefKey, cfgDesc, fieldTypeDesc, 8);
             if (fi != null) {
                 ctx.addClass(mappingKey, cfgDesc);
                 ctx.addField(mappingKey, "field", fi.name);

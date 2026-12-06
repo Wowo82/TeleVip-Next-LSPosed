@@ -22,6 +22,7 @@ public final class NativeFeatureRegistry {
     private static final String MOMO_CONFIG = "moe.hx030.momogram.MomoConfig";
     private static final String INU_CONFIG = "desu.inugram.InuConfig";
     private static final String ENTINY_SETTINGS_ROOT = "desu.inugram.ui.settings.InuSettingsActivity";
+    private static final String ACCOUNT_INSTANCE = "org.telegram.messenger.AccountInstance";
 
     private static final Map<ClientManager.Client, Map<String, NativeFeatureTarget>> REGISTRY =
             new EnumMap<>(ClientManager.Client.class);
@@ -38,8 +39,9 @@ public final class NativeFeatureRegistry {
         registerIMeFamily();
         registerMercurygram();
         registerEntinyGram();
+        registerPlusMessenger();
         // Official Telegram, Nicegram (legacy HidePhoneNumber toggle does not affect Telegram 13.x SettingsActivity#setInfo),
-        // and unlisted forks have 0 native entries.
+        // Turrit, XPlus, and unlisted forks have 0 native entries.
         for (Map.Entry<ClientManager.Client, Map<String, NativeFeatureTarget>> entry : REGISTRY.entrySet()) {
             entry.setValue(Collections.unmodifiableMap(entry.getValue()));
         }
@@ -139,6 +141,7 @@ public final class NativeFeatureRegistry {
                 .nativeScroll(NativeScrollMode.CHERRYGRAM_SLUG, "showIdDc")
                 .texts("Show ID and DC in profile")
                 .hint("Cherrygram > Messages & Profiles")
+                .nativeConfig(NativeConfigBinding.cherrygramDelegate(NativeMappingKeys.CG_SHOW_ID_DC))
                 .build());
 
         put(c, Keys.ShowTimeSeconds, NativeFeatureTarget.fragment(msgProf)
@@ -190,7 +193,8 @@ public final class NativeFeatureRegistry {
                 exteraBool("getHideFloatingButton", "setHideFloatingButton")));
 
         put(c, Keys.ShowUserID, extera("showIdAndDc", general,
-                "ShowIdAndDc", "Show ID and DC", "exteraGram > General"));
+                "ShowIdAndDc", "Show ID and DC", "exteraGram > General",
+                NativeConfigBinding.staticIntDisable(EXTERA_CONFIG, "getShowIdAndDc", "setShowIdAndDc", 0)));
 
         put(c, Keys.ShowTimeSeconds, extera("formatTimeWithSeconds", general,
                 "FormatTimeWithSeconds", "Format Time with Seconds", "exteraGram > General",
@@ -334,6 +338,9 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.HideProxySponsor, nagramNeko(experimental, "HideProxySponsorChannel",
                 "Hide proxy sponsor channel", "Nagram > Experimental"));
+
+        put(c, Keys.ShowUserID, nagramNeko(general, "ShowIdAndDc",
+                "Show ID / DC in Profile", "Nagram > General"));
 
         put(c, Keys.ShowTimeSeconds, nagramNeko(chat, "showSeconds",
                 "Show timestamp in seconds", "Nagram > Chats"));
@@ -486,9 +493,19 @@ public final class NativeFeatureRegistry {
     // =========================================================================
     private static void registerNekogram() {
         final ClientManager.Client c = ClientManager.Client.Nekogram;
+        final String general = "tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity";
         final String appearance = "tw.nekomimi.nekogram.settings.NekoAppearanceSettingsActivity";
         final String chat = "tw.nekomimi.nekogram.settings.NekoChatSettingsActivity";
         final String experimental = "tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity";
+
+        put(c, Keys.ShowUserID, NativeFeatureTarget.fragment(general)
+                .nativeScroll(NativeScrollMode.NEKOGRAM_SCROLL_TO_ROW, "idType")
+                .resKeys("IdType")
+                .texts("ID Type", "Show ID and DC")
+                .hint("Nekogram > General")
+                .nativeConfig(NativeConfigBinding.sharedPrefsIntDisable("nekoconfig", "idType", 1, 0)
+                        .withStaticCache(NativeMappingKeys.NEKO_ID_TYPE))
+                .build());
 
         put(c, Keys.ShowTimeSeconds, NativeFeatureTarget.fragment(appearance)
                 .nativeScroll(NativeScrollMode.NEKOGRAM_SCROLL_TO_ROW, "formatTimeWithSeconds")
@@ -599,6 +616,9 @@ public final class NativeFeatureRegistry {
 
         put(c, Keys.HideNewChatButton, momoItem(appearance, "hideFAB", "hideFABRow",
                 "Hide floating buttons in chat list", "Momogram > Appearance", "hideFAB"));
+
+        put(c, Keys.ShowUserID, momoItem(appearance, "showIdAndDc", "showIdAndDcRow",
+                "Show ID / DC in profile", "Momogram > Appearance", "ShowIdAndDc"));
 
         put(c, Keys.ShowTimeSeconds, momoItem(appearance, "showSeconds", "showSeconds",
                 "Show timestamp in seconds", "Momogram > Appearance", "showSeconds"));
@@ -753,9 +773,18 @@ public final class NativeFeatureRegistry {
     // =========================================================================
     private static void registerIMeFamily() {
         final String messages = "com.iMe.fork.ui.fragment.MessagesSettingsFragment";
+        final String profile = "com.iMe.fork.ui.fragment.ProfileSettingsFragment";
         final String mainTabs = "com.iMe.fork.ui.fragment.MainTabsButtonsSettingsFragment";
         final String threeDots = "com.iMe.fork.ui.fragment.ThreeDotsMenuSettingsFragment";
         Map<String, NativeFeatureTarget> map = new HashMap<>();
+
+        map.put(Keys.ShowUserID, NativeFeatureTarget.fragment(profile)
+                .resKeys("settings_tools_chat_profile_id_telegram")
+                .texts("ID type")
+                .hint("iMe > Tools > Profile")
+                .nativeConfig(NativeConfigBinding.imeAccountEnumDisable(
+                        ACCOUNT_INSTANCE, "getProfileSettings", "getProfileManager", "DISABLED"))
+                .build());
 
         map.put(Keys.ShowTimeSeconds, NativeFeatureTarget.fragment(messages)
                 .resKeys("settings_show_seconds")
@@ -963,7 +992,8 @@ public final class NativeFeatureRegistry {
                 "entinyGram > Restricted Features",
                 inuBool("hide_sponsored_messages")));
         put(c, Keys.ShowUserID, entiny("profile-id-mode",
-                "entinyGram > Profile & Accounts", null));
+                "entinyGram > Profile & Accounts",
+                NativeConfigBinding.inuIntDisable(INU_CONFIG, "profile_id_mode", 0)));
         put(c, Keys.ShowTimeSeconds, entiny("show-seconds",
                 "entinyGram > Chats & Messages",
                 inuBool("show_seconds")));
@@ -984,5 +1014,22 @@ public final class NativeFeatureRegistry {
         put(c, Keys.HideUpdateApp, entiny("auto-update-check", about,
                 "entinyGram > About",
                 inuBool("updates_enabled").inverted()));
+    }
+
+    // =========================================================================
+    // 12. Plus Messenger (org.telegram.plus)
+    // =========================================================================
+    private static void registerPlusMessenger() {
+        final ClientManager.Client c = ClientManager.Client.TelegramPlus;
+        final String plusSettings = "org.telegram.plus.PlusSettingsActivity";
+
+        put(c, Keys.ShowUserID, NativeFeatureTarget.fragment(plusSettings)
+                .rowFields("profileShowIdRow")
+                .resKeys("ShowIdInProfile")
+                .texts("Show id in profile")
+                .hint("Plus Messenger > Plus Settings")
+                .nativeConfig(NativeConfigBinding.sharedPrefsBool("plusconfig", "showIdInProfile", true)
+                        .withStaticCache(NativeMappingKeys.PLUS_SHOW_ID_IN_PROFILE))
+                .build());
     }
 }

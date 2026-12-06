@@ -57,10 +57,12 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Nagram XF-style "Show ID and DC in Profile" feature:
- * injects (or replaces partial client-native ID rows with) a TextDetailCell in ProfileActivity's
- * Info Card displaying the plain numeric ID, Data Center (DC), and a blue calendar icon with a
- * floating tooltip for estimated user creation date or channel/group creator/join/creation date,
- * while suppressing redundant partial inline ID/DC views on clients like Nekogram, Nagram, and Telegraph.
+ * injects (or replaces automatic, non-toggleable client-native ID rows with) a TextDetailCell in
+ * ProfileActivity's Info Card displaying the plain numeric ID, Data Center (DC), and a blue
+ * calendar icon with a floating tooltip for estimated user creation date or channel/group
+ * creator/join/creation date, while suppressing automatic redundant DC rows/views (e.g. Turrit's
+ * tuDCRow and Telegraph's inline DC header). Clients with a toggleable native ID setting are
+ * handled via {@code NativeFeatureRegistry} and Experimental mode instead.
  */
 public class ShowProfileIdDc {
 
@@ -75,7 +77,13 @@ public class ShowProfileIdDc {
     private static final int TAG_ID_DC_BOUND = 0x54564950;
     private static final int TAG_ORIGINAL_BG = 0x54564951;
     private static final String[] NATIVE_ID_ROW_CANDIDATES = {
-            "dialogIdRow", "idDcRow", "idRow", "inu_idRow", "tuIdRow"
+            "idRow", "tuIdRow"
+    };
+    private static final String[] NATIVE_DC_ROW_CANDIDATES = {
+            "tuDCRow"
+    };
+    private static final String[] NATIVE_DC_SEPARATORS = {
+            " , DC: ", ", DC: ", " · DC: ", " | DC: ", " - DC: ", "\nDC: "
     };
 
     private static volatile boolean initialized = false;
@@ -92,6 +100,7 @@ public class ShowProfileIdDc {
     private static Field rowCountField;
     private static Field listAdapterField;
     private static Field nativeIdRowField;
+    private static Field nativeDcRowField;
     private static Field[] rowFields;
     private static Field[] outerThisFields;
     private static volatile Field cachedViewHolderItemViewField;
@@ -188,23 +197,11 @@ public class ShowProfileIdDc {
 
             rowFields = resolveRowFields(profileClass, rowFieldsStr);
             outerThisFields = resolveFieldsByCsv(listAdapterClass, outerThisStr);
-            String nativeIdRowName = Obfuscate.getFieldName("ProfileActivity", "nativeIdRow");
-            if (nativeIdRowName != null && !"nativeIdRow".equals(nativeIdRowName)) {
-                Field f = ReflectHelper.findFieldIfExists(profileClass, nativeIdRowName);
-                if (f != null && f.getType() == int.class) {
-                    f.setAccessible(true);
-                    nativeIdRowField = f;
-                }
-            }
-            if (nativeIdRowField == null) {
-                for (String candName : NATIVE_ID_ROW_CANDIDATES) {
-                    Field f = ReflectHelper.findFieldIfExists(profileClass, candName);
-                    if (f != null && f.getType() == int.class && !Modifier.isStatic(f.getModifiers())) {
-                        f.setAccessible(true);
-                        nativeIdRowField = f;
-                        break;
-                    }
-                }
+            boolean suppressAutomaticNative = ConfigManager.showUserID == null
+                    || !ConfigManager.showUserID.hasNativeEquivalent();
+            if (suppressAutomaticNative) {
+                nativeIdRowField = resolveNativeRowField(profileClass, "nativeIdRow", NATIVE_ID_ROW_CANDIDATES);
+                nativeDcRowField = resolveNativeRowField(profileClass, "nativeDcRow", NATIVE_DC_ROW_CANDIDATES);
             }
 
             Method onBindMethod = findMethodByNameAndSuffixParam(listAdapterClass, onBindName, int.class);
@@ -288,48 +285,31 @@ public class ShowProfileIdDc {
                 }
             });
 
-            hookNekogramNativeIdView();
-            hookNagramNativeIdText();
-            hookTelegraphNativeDcView();
+            if (suppressAutomaticNative) {
+                hookTelegraphNativeDcView();
+            }
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
-    private static void hookNagramNativeIdText() {
-        try {
-            String updName = Obfuscate.getMethodName("ProfileActivity", "nagramIdUpdate");
-            String viewsCsv = Obfuscate.getFieldName("ProfileActivity", "nagramIdViews");
-            if (updName == null || "nagramIdUpdate".equals(updName)
-                    || viewsCsv == null || "nagramIdViews".equals(viewsCsv)) {
-                return;
+    private static Field resolveNativeRowField(Class<?> profileCls, String mappedKey, String[] candidates) {
+        String mappedName = Obfuscate.getFieldName("ProfileActivity", mappedKey);
+        if (mappedName != null && !mappedKey.equals(mappedName)) {
+            Field f = ReflectHelper.findFieldIfExists(profileCls, mappedName);
+            if (f != null && f.getType() == int.class && !Modifier.isStatic(f.getModifiers())) {
+                f.setAccessible(true);
+                return f;
             }
-            Method updMethod = ReflectHelper.findMethodExactIfExists(profileClass, updName, boolean.class);
-            final Field[] viewFields = resolveFieldsByCsv(profileClass, viewsCsv);
-            if (updMethod == null || viewFields.length == 0) return;
-
-            HMethod.hookMethod(updMethod, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    if (!isFeatureEnabled() || param.thisObject == null) return;
-                    for (Field f : viewFields) {
-                        try {
-                            Object val = f.get(param.thisObject);
-                            if (val instanceof View) {
-                                sanitizeInlineIdView((View) val, false);
-                            } else if (val instanceof View[]) {
-                                for (View v : (View[]) val) {
-                                    sanitizeInlineIdView(v, false);
-                                }
-                            }
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                }
-            });
-        } catch (Throwable t) {
-            Logger.e(t);
         }
+        for (String candName : candidates) {
+            Field f = ReflectHelper.findFieldIfExists(profileCls, candName);
+            if (f != null && f.getType() == int.class && !Modifier.isStatic(f.getModifiers())) {
+                f.setAccessible(true);
+                return f;
+            }
+        }
+        return null;
     }
 
     private static void hookTelegraphNativeDcView() {
@@ -352,7 +332,7 @@ public class ShowProfileIdDc {
                     try {
                         Object val = dcViewField.get(param.thisObject);
                         if (val instanceof View) {
-                            sanitizeInlineIdView((View) val, true);
+                            sanitizeInlineDcView((View) val);
                         }
                     } catch (Throwable ignored) {
                     }
@@ -363,7 +343,7 @@ public class ShowProfileIdDc {
         }
     }
 
-    private static void sanitizeInlineIdView(View view, boolean dcPrefixOnly) {
+    private static void sanitizeInlineDcView(View view) {
         if (view == null) return;
         try {
             Method[] accessors = findCharSeqAccessors(view.getClass());
@@ -373,17 +353,7 @@ public class ShowProfileIdDc {
 
             Object curObj = getter.invoke(view);
             if (!(curObj instanceof CharSequence)) return;
-            String cur = curObj.toString();
-
-            if (dcPrefixOnly) {
-                if (cur.trim().startsWith("DC: ")) {
-                    setter.invoke(view, "");
-                    view.setVisibility(View.GONE);
-                }
-                return;
-            }
-
-            String cleaned = stripNativeIdDcText(cur);
+            String cleaned = stripNativeDcText(curObj.toString());
             if (cleaned != null) {
                 setter.invoke(view, cleaned);
                 if (cleaned.isEmpty()) {
@@ -409,7 +379,7 @@ public class ShowProfileIdDc {
             for (Class<?> cur = c; cur != null && cur != View.class && cur != Object.class; cur = cur.getSuperclass()) {
                 for (Method m : cur.getDeclaredMethods()) {
                     int mod = m.getModifiers();
-                    if (java.lang.reflect.Modifier.isStatic(mod) || m.isBridge() || m.isSynthetic()) continue;
+                    if (Modifier.isStatic(mod) || m.isBridge() || m.isSynthetic()) continue;
                     Class<?>[] params = m.getParameterTypes();
                     Class<?> ret = m.getReturnType();
                     if (params.length == 0 && ret == CharSequence.class) {
@@ -433,56 +403,24 @@ public class ShowProfileIdDc {
     }
 
     /**
-     * Strips inline client-native "ID: ..." / ", DC: ..." text from profile header subtitle views.
-     * Returns "" to hide the view completely, a cleaned string if only a suffix should be stripped,
-     * or null if the text does not contain native ID/DC info and should be left untouched.
+     * Strips automatic client-native "DC: ..." text (standalone or appended after photo date/creator)
+     * from profile header subtitle views (e.g. Telegraph).
+     * Returns "" to hide the view completely, a cleaned string if only the DC suffix should be
+     * stripped, or null if the text does not contain native DC info and should be left untouched.
      */
-    public static String stripNativeIdDcText(String text) {
+    public static String stripNativeDcText(String text) {
         if (text == null) return null;
         String trimmed = text.trim();
-        if (trimmed.startsWith("ID: ")) {
+        if (trimmed.startsWith("DC: ")) {
             return "";
         }
-        String[] seps = {" · ID: ", ", ID: ", " | ID: ", "\nID: ", " - ID: "};
-        for (String sep : seps) {
+        for (String sep : NATIVE_DC_SEPARATORS) {
             int idx = text.indexOf(sep);
             if (idx >= 0) {
                 return text.substring(0, idx).trim();
             }
         }
         return null;
-    }
-
-    private static void hookNekogramNativeIdView() {
-        try {
-            String mappedClass = Obfuscate.getClassName(ClassNames.NEKO_PROFILE_ID_VIEW);
-            if (mappedClass == null || ClassNames.NEKO_PROFILE_ID_VIEW.equals(mappedClass)) return;
-            Class<?> nekoIdCls = ClassLoad.getClass(ClassNames.NEKO_PROFILE_ID_VIEW);
-            String setTextName = Obfuscate.getMethodName("NekoProfileIdView", "setText");
-            if (nekoIdCls == null || setTextName == null) return;
-            Method setTextM = ReflectHelper.findMethodExactIfExists(nekoIdCls, setTextName, String.class, boolean.class);
-            if (setTextM == null) return;
-            HMethod.hookMethod(setTextM, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    if (!isFeatureEnabled()) return;
-                    if (param.args[0] instanceof String && ((String) param.args[0]).startsWith("ID: ")) {
-                        param.args[0] = "";
-                        param.setObjectExtra("tv_hide_neko_id", Boolean.TRUE);
-                    }
-                }
-
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    if (Boolean.TRUE.equals(param.getObjectExtra("tv_hide_neko_id"))
-                            && param.thisObject instanceof View) {
-                        ((View) param.thisObject).setVisibility(View.GONE);
-                    }
-                }
-            });
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
     }
 
     private static boolean isFeatureEnabled() {
@@ -538,7 +476,18 @@ public class ShowProfileIdDc {
                 if (infoSectionPos < 0) {
                     infoSectionPos = firstShadowAfterInfo;
                 }
-                if (nativeIdRowField != null) {
+                int nativeRowBefore = nativeIdRowField != null ? nativeIdRowField.getInt(profileObj) : -1;
+                boolean hasActiveNativeId = nativeRowBefore >= 0 && nativeRowBefore < rc;
+                if (!hasActiveNativeId && infoSectionPos < 0) return;
+
+                int removedDcRow = removeRowField(profileObj, nativeDcRowField, rowFields, rowCountField, rc);
+                if (removedDcRow >= 0) {
+                    rc--;
+                    infoSectionPos = adjustIndexAfterRemoval(infoSectionPos, removedDcRow);
+                    usernamePos = adjustIndexAfterRemoval(usernamePos, removedDcRow);
+                    lastInfoPos = adjustIndexAfterRemoval(lastInfoPos, removedDcRow);
+                }
+                if (hasActiveNativeId) {
                     int nativeRow = nativeIdRowField.getInt(profileObj);
                     if (nativeRow >= 0 && nativeRow < rc) {
                         nativeIdRowField.setInt(profileObj, -1);
@@ -571,6 +520,44 @@ public class ShowProfileIdDc {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    /**
+     * Removes a secondary automatic native row (e.g. Turrit's tuDCRow) by setting its field to -1,
+     * shifting all subsequent row indices down by 1, and decrementing rowCount.
+     *
+     * @return the removed row index, or -1 if the field was absent or inactive.
+     */
+    static int removeRowField(
+            Object profileObj,
+            Field targetField,
+            Field[] allRowFields,
+            Field countField,
+            int currentRowCount) throws IllegalAccessException {
+        if (profileObj == null || targetField == null || countField == null || currentRowCount <= 0) {
+            return -1;
+        }
+        int row = targetField.getInt(profileObj);
+        if (row < 0 || row >= currentRowCount) {
+            return -1;
+        }
+        targetField.setInt(profileObj, -1);
+        if (allRowFields != null) {
+            for (Field f : allRowFields) {
+                int val = f.getInt(profileObj);
+                if (val > row) {
+                    f.setInt(profileObj, val - 1);
+                }
+            }
+        }
+        countField.setInt(profileObj, currentRowCount - 1);
+        return row;
+    }
+
+    private static int adjustIndexAfterRemoval(int index, int removedPos) {
+        if (index > removedPos) return index - 1;
+        if (index == removedPos) return -1;
+        return index;
     }
 
     private static void bindIdDcCell(Object profileObj, View itemView, int pos) {
