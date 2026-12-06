@@ -159,7 +159,7 @@ public class ConfigItem {
                     return null;
                 }
             } else {
-                // Non-switch child (e.g. ClearDeletedMessages TEXT) must also share the same target to unify
+                // Non-switch child must also share the same target to unify
                 boolean childNative = activeLockOnly ? child.isNativeBuiltIn() : child.hasNativeEquivalent();
                 if (!childNative || unified == null
                         || !unified.hasSameDestination(child.getNativeTarget())) {

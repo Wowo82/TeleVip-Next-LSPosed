@@ -257,7 +257,7 @@ public final class MessageSnapshotExtractor {
             if (d == null || isFolderDialogObject(d)) continue;
             long did = readLongField(d, "id", 0L);
             if (did == 0L) {
-                did = extractPeerId(readObjectField(d, "peer"));
+                did = extractPeerId(readMappedObject(d, "TLRPC$Dialog", "peer"));
             }
             if (did == 0L || isEncryptedDialogId(did) || out.containsKey(did)) continue;
             String title = resolveLocalPeerTitle(did);
@@ -370,12 +370,16 @@ public final class MessageSnapshotExtractor {
             MessagesController mc = MessagesController.getMessagesController();
             if (mc == null) return null;
             long abs = MessageFilterConfig.normalizePeerId(id);
-            Object entity = id > 0L ? mc.getUser(id) : mc.getChat(abs);
+            boolean isUser = id > 0L;
+            Object entity = isUser ? mc.getUser(id) : mc.getChat(abs);
             if (entity == null && abs > 0L) {
                 entity = mc.getUser(abs);
+                if (entity != null) isUser = true;
             }
             if (entity == null) return null;
-            String un = readStringField(entity, "username");
+            String un = isUser
+                    ? readMappedString(entity, "TLRPC$User", "username")
+                    : readStringField(entity, "username");
             if (un != null && !un.trim().isEmpty()) return un.trim();
         } catch (Throwable ignored) {}
         return null;
@@ -453,7 +457,7 @@ public final class MessageSnapshotExtractor {
         }
         snap.senderId = fromId;
 
-        long viaBotId = readLongField(tlMsg, "via_bot_id", 0L);
+        long viaBotId = readMappedLong(tlMsg, "TLRPC$Message", "via_bot_id");
         if (viaBotId != 0L) {
             snap.fromBot = true;
         }
@@ -526,9 +530,11 @@ public final class MessageSnapshotExtractor {
         Object media = readMappedObject(tlMsg, "TLRPC$Message", "media");
         if (media != null) {
             String mClsName = media.getClass().getSimpleName().toLowerCase(Locale.US);
-            boolean isEmptyMedia = mClsName.contains("empty");
+            String mappedEmpty = Obfuscate.getClassName("org.telegram.tgnet.TLRPC$TL_messageMediaEmpty");
+            boolean isEmptyMedia = mClsName.contains("empty")
+                    || (mappedEmpty != null && mappedEmpty.equals(media.getClass().getName()));
             if (!isEmptyMedia) {
-                Object wp = readObjectField(media, "webpage");
+                Object wp = readMappedObject(media, "TLRPC$MessageMedia", "webpage");
                 if (wp != null) {
                     appendLine(webpage, readStringField(wp, "site_name"));
                     appendLine(webpage, readStringField(wp, "title"));
@@ -538,17 +544,17 @@ public final class MessageSnapshotExtractor {
                 } else {
                     snap.hasMedia = true;
                 }
-                Object doc = readObjectField(media, "document");
+                Object doc = readMappedObject(media, "TLRPC$MessageMedia", "document");
                 if (doc != null) {
                     snap.hasMedia = true;
-                    String mime = readStringField(doc, "mime_type");
+                    String mime = readMappedString(doc, "TLRPC$Document", "mime_type");
                     if (mime != null) {
                         String lm = mime.toLowerCase(Locale.US);
                         if (lm.contains("sticker") || lm.contains("webp") || lm.equals("image/gif")) {
                             snap.stickerOrGif = true;
                         }
                     }
-                    Object attrs = readObjectField(doc, "attributes");
+                    Object attrs = readMappedObject(doc, "TLRPC$Document", "attributes");
                     if (attrs instanceof List) {
                         for (Object a : (List<?>) attrs) {
                             if (a == null) continue;
@@ -715,11 +721,11 @@ public final class MessageSnapshotExtractor {
     }
 
     private static String formatUserName(Object user) {
-        String first = readStringField(user, "first_name");
-        String last = readStringField(user, "last_name");
+        String first = readMappedString(user, "TLRPC$User", "first_name");
+        String last = readMappedString(user, "TLRPC$User", "last_name");
         String joined = joinParts(" ", first, last);
         if (!joined.isEmpty()) return joined;
-        String un = readStringField(user, "username");
+        String un = readMappedString(user, "TLRPC$User", "username");
         return un != null && !un.trim().isEmpty() ? "@" + un.trim() : null;
     }
 

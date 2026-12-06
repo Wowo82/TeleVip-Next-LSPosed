@@ -419,16 +419,10 @@ public final class NativeFeatureRegistry {
 
         putAll(c, nagramNa(ayuSpy, "EnableSaveDeletedMessages",
                 "Save Deleted Messages", "Nagram X Fork > AyuSpy"),
+                Keys.ShowDeletedMessages,
                 Keys.ShowDeletedPrivate,
                 Keys.ShowDeletedGroups,
                 Keys.ShowDeletedChannels);
-
-        put(c, Keys.ClearDeletedMessages, NativeFeatureTarget.fragment(ayuSpy)
-                .nativeScroll(NativeScrollMode.NEKO_SCROLL_TO_ROW, "ClearSavedDataRow")
-                .resKeys("ClearSavedMessageData")
-                .texts("Clear", "Clear Saved Message Data")
-                .hint("Nagram X Fork > AyuSpy")
-                .build());
 
         put(c, Keys.SaveEditsHistory, nagramNa(ayuSpy, "EnableSaveEditsHistory",
                 "Save Edits History", "Nagram X Fork > AyuSpy"));
@@ -845,6 +839,7 @@ public final class NativeFeatureRegistry {
                 .hint("Mercurygram > Mercurygram Settings")
                 .build();
         putAll(c, mgSavedHistory,
+                Keys.ShowDeletedMessages,
                 Keys.ShowDeletedPrivate,
                 Keys.ShowDeletedGroups,
                 Keys.ShowDeletedChannels,
@@ -941,11 +936,10 @@ public final class NativeFeatureRegistry {
         putAll(c, entiny("save-deleted-messages", antiDel,
                 "entinyGram > Anti-Deletion",
                 inuBool("save_deleted_messages")),
+                Keys.ShowDeletedMessages,
                 Keys.ShowDeletedPrivate,
                 Keys.ShowDeletedGroups,
                 Keys.ShowDeletedChannels);
-        put(c, Keys.ClearDeletedMessages, entiny("anti-deletion", antiDel,
-                "entinyGram > Anti-Deletion", null));
         put(c, Keys.ShowForwardedDate, entiny("show-forward-time", msgDesign,
                 "entinyGram > Message Design",
                 inuBool("show_forward_time")));

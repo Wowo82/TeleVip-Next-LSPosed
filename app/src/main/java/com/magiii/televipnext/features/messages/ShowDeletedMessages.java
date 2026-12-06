@@ -1,17 +1,15 @@
 package com.magiii.televipnext.features.messages;
 
 import android.content.Context;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.util.SparseArray;
-import android.widget.Toast;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
+import com.magiii.televipnext.Database.DeletedMessageDatabase;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
@@ -28,6 +26,7 @@ import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.virtuals.messenger.NotificationCenter;
+import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 
@@ -46,18 +45,22 @@ public class ShowDeletedMessages {
 
     public static final int FLAG_DELETED = 1 << 31;
     private static final int OPTION_LOCAL_DELETE = 99989;
+    private static final int OPTION_DELETED_INFO = 99990;
     private static final int RED_DELETE_COLOR = 0xFFFF453A;
 
     private static volatile long allowDeleteUntilMs = 0L;
     private static final ConcurrentHashMap<Integer, Long> allowedLocalDeleteIds = new ConcurrentHashMap<>();
     private static boolean hooksInstalled = false;
     private static boolean menuHooksInstalled = false;
+    private static boolean ttlPrunedOnStartup = false;
 
     private static long lastMenuDialogId = 0L;
     private static long lastMenuChannelId = 0L;
     private static int lastMenuMsgId = 0;
-
-    public static boolean isEnable = false;
+    private static long lastMenuSenderId = 0L;
+    private static String lastMenuText = "";
+    private static String lastMenuMedia = "";
+    private static long lastMenuSentAtSec = 0L;
 
     public static void allowLocalDeleteFor(long durationMs) {
         long target = System.currentTimeMillis() + Math.max(0L, durationMs);
@@ -109,10 +112,6 @@ public class ShowDeletedMessages {
         return ConfigManager.isShowDeletedAnyEnabled();
     }
 
-    public static void markMessagesDeletedForController(MessagesStorage messagesStorage, long dialogId, ArrayList<Integer> delMsg) {
-        MessageStorage.markMessagesDeleted(messagesStorage, dialogId, delMsg);
-    }
-
     static boolean shouldSkipStorageDeleteMode(int mode) {
         // Telegram MessagesStorage.markMessagesAsDeletedInternal mode 9 deletes welcome_messages rows
         return mode == 9;
@@ -160,6 +159,9 @@ public class ShowDeletedMessages {
     }
 
     private static boolean shouldKeepChannelUpdate(MessagesController mc, long channelId) {
+        if (DeletedMessagesConfig.isDialogExcluded(-channelId)) {
+            return false;
+        }
         boolean groupsOn = isGroupsScopeEnabled();
         boolean channelsOn = isChannelsScopeEnabled();
         if (groupsOn == channelsOn) return channelsOn;
@@ -231,16 +233,33 @@ public class ShowDeletedMessages {
     }
 
     private static boolean processDeletedMessage(MessagesController messagesController, Object item, boolean updateDeleteChannelMessages, boolean updateDeleteMessages) {
+        DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
         if (updateDeleteChannelMessages) {
             TLRPC.TL_updateDeleteChannelMessages channelMessages = new TLRPC.TL_updateDeleteChannelMessages(item);
             long channelId = channelMessages.getChannelID();
+            ArrayList<Integer> ids = channelMessages.getMessages();
             if (!shouldKeepChannelUpdate(messagesController, channelId)) {
-                allowLocalDeleteIds(channelMessages.getMessages(), 3000L);
+                allowLocalDeleteIds(ids, 3000L);
                 return false;
             }
 
-            markInMemoryChannelMessages(messagesController, channelId, channelMessages.getMessages());
-            markMessagesDeletedForController(messagesController.getMessagesStorage(), -channelId, channelMessages.getMessages());
+            MessagesStorage ms = messagesController.getMessagesStorage();
+            int account = ms != null ? ms.getCurrentAccount() : UserConfig.getSelectedAccount();
+            if (!cfg.ignoreBots) {
+                long nowMs = System.currentTimeMillis();
+                if (ids != null) {
+                    for (Integer id : ids) {
+                        if (id != null && id > 0) {
+                            DeletedMessageDatabase.putTimestampCache(account, -channelId, id, nowMs, true);
+                        }
+                    }
+                }
+                markInMemoryChannelMessages(messagesController, channelId, ids);
+                if (ids != null && !ids.isEmpty()) {
+                    MessageTimeModifier.refreshVisibleDeletedMessages(-channelId, ids);
+                }
+            }
+            MessageStorage.markMessagesDeleted(ms, -channelId, ids);
             return true;
         }
 
@@ -255,20 +274,41 @@ public class ShowDeletedMessages {
 
             if (messages == null || messages.isEmpty()) return true;
 
+            MessagesStorage ms = messagesController.getMessagesStorage();
+            int account = ms != null ? ms.getCurrentAccount() : UserConfig.getSelectedAccount();
             SparseArray<Object> dialogMessages = messagesController.getDialogMessagesByIds();
             ArrayList<Integer> keepIds = new ArrayList<>();
             ArrayList<Integer> passIds = new ArrayList<>();
+            long nowMs = System.currentTimeMillis();
 
             for (int id : messages) {
                 Boolean isPrivate = classifyNonChannelMessage(messagesController, id);
                 boolean keep = shouldKeepNonChannelFlag(isPrivate, privOn, grpOn);
+                Object msgObj = dialogMessages != null ? dialogMessages.get(id) : null;
+                long inMemDialogId = 0L;
+                if (keep && msgObj != null) {
+                    try {
+                        MessageObject mo = new MessageObject(msgObj);
+                        TLRPC.Message owner = mo.getMessageOwner();
+                        if (owner != null && owner.get_Message() != null) {
+                            inMemDialogId = resolveDialogId(mo, owner.get_Message());
+                            if (inMemDialogId != 0L && cfg.isDialogExcluded(inMemDialogId)) {
+                                keep = false;
+                            } else if (cfg.ignoreBots && isInMemoryMessageFromBot(messagesController, inMemDialogId, owner.get_Message())) {
+                                keep = false;
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                }
                 if (keep) {
                     keepIds.add(id);
-                    Object msgObj = dialogMessages != null ? dialogMessages.get(id) : null;
-                    if (msgObj != null) {
-                        TLRPC.Message owner = new MessageObject(msgObj).getMessageOwner();
-                        if (owner != null) {
-                            owner.setFlags(owner.getFlags() | FLAG_DELETED);
+                    if (!cfg.ignoreBots) {
+                        DeletedMessageDatabase.putTimestampCache(account, inMemDialogId, id, nowMs, false);
+                        if (msgObj != null) {
+                            TLRPC.Message owner = new MessageObject(msgObj).getMessageOwner();
+                            if (owner != null) {
+                                owner.setFlags(owner.getFlags() | FLAG_DELETED);
+                            }
                         }
                     }
                 } else {
@@ -277,7 +317,10 @@ public class ShowDeletedMessages {
             }
 
             if (!keepIds.isEmpty()) {
-                MessageStorage.markMessagesDeleted(messagesController.getMessagesStorage(), 0, keepIds, privOn, grpOn);
+                if (!cfg.ignoreBots) {
+                    MessageTimeModifier.refreshVisibleDeletedMessages(0L, keepIds);
+                }
+                MessageStorage.markMessagesDeleted(ms, 0, keepIds, privOn, grpOn);
             }
             if (passIds.isEmpty()) {
                 return true;
@@ -288,6 +331,19 @@ public class ShowDeletedMessages {
             return false;
         }
         return false;
+    }
+
+    private static boolean isInMemoryMessageFromBot(MessagesController mc, long dialogId, Object rawMsg) {
+        if (mc == null || rawMsg == null) return false;
+        try {
+            if (getMappedLongField(rawMsg, "TLRPC$Message", "via_bot_id") != 0L) return true;
+            long senderId = resolveSenderId(rawMsg, dialogId);
+            if (senderId <= 0L) return false;
+            Object user = mc.getUser(senderId);
+            return user != null && getMappedBooleanField(user, "TLRPC$User", "bot");
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     public static void initProcessUpdateArray() {
@@ -344,10 +400,22 @@ public class ShowDeletedMessages {
     }
 
     public static void init() {
-        isEnable = true;
         initMenuHooks();
         if (!MessageTimeModifier.loaded) {
             MessageTimeModifier.init();
+        }
+        DeletedMessageDatabase.warmCacheAsync();
+        if (!ttlPrunedOnStartup) {
+            ttlPrunedOnStartup = true;
+            try {
+                final int ttlDays = DeletedMessagesConfig.getTtlDays();
+                if (ttlDays > 0) {
+                    MessageStorage.getStorage().post(() -> {
+                        DeletedMessageDatabase db = DeletedMessageDatabase.getInstance();
+                        if (db != null) db.pruneExpired(ttlDays);
+                    });
+                }
+            } catch (Throwable ignored) {}
         }
         if (hooksInstalled) return;
         hooksInstalled = true;
@@ -536,6 +604,7 @@ public class ShowDeletedMessages {
         if (!MessageTimeModifier.loaded) {
             MessageTimeModifier.init();
         }
+        DeletedMessageDatabase.warmCacheAsync();
         if (menuHooksInstalled) return;
         menuHooksInstalled = true;
 
@@ -605,6 +674,18 @@ public class ShowDeletedMessages {
                         lastMenuDialogId = resolveDialogId(messageObject, message.get_Message());
                         lastMenuChannelId = resolveChannelId(message.get_Message());
                         lastMenuMsgId = msgId;
+                        lastMenuSenderId = resolveSenderId(message.get_Message(), lastMenuDialogId);
+                        lastMenuText = message.getMessage() != null ? message.getMessage() : "";
+                        lastMenuMedia = MessageStorage.describeMessageMedia(message.get_Message());
+                        lastMenuSentAtSec = message.getDate();
+
+                        if (!options.contains(OPTION_DELETED_INFO)) {
+                            items.add(Translator.get(Keys.DeletedMessageInfo));
+                            options.add(OPTION_DELETED_INFO);
+                            if (icons != null) {
+                                icons.add(resolveInfoIconResId(icons));
+                            }
+                        }
 
                         String label = Translator.get(Keys.DeleteLocally);
                         SpannableString redLabel = new SpannableString(label);
@@ -628,11 +709,16 @@ public class ShowDeletedMessages {
                         if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) {
                             return;
                         }
-                        if ((Integer) param.args[0] != OPTION_LOCAL_DELETE) return;
+                        int opt = (Integer) param.args[0];
+                        if (opt != OPTION_LOCAL_DELETE && opt != OPTION_DELETED_INFO) return;
 
                         long dialogId = 0L;
                         long channelId = 0L;
                         int msgId = 0;
+                        long senderId = 0L;
+                        String text = "";
+                        String media = "";
+                        long sentAtSec = 0L;
 
                         try {
                             MessageObject selected = new ChatActivity(param.thisObject).getSelectedObject();
@@ -642,6 +728,10 @@ public class ShowDeletedMessages {
                                     msgId = message.getId();
                                     dialogId = resolveDialogId(selected, message.get_Message());
                                     channelId = resolveChannelId(message.get_Message());
+                                    senderId = resolveSenderId(message.get_Message(), dialogId);
+                                    text = message.getMessage() != null ? message.getMessage() : "";
+                                    media = MessageStorage.describeMessageMedia(message.get_Message());
+                                    sentAtSec = message.getDate();
                                 }
                             }
                         } catch (Throwable ignored) {}
@@ -650,31 +740,32 @@ public class ShowDeletedMessages {
                             dialogId = lastMenuDialogId;
                             channelId = lastMenuChannelId;
                             msgId = lastMenuMsgId;
+                            senderId = lastMenuSenderId;
+                            text = lastMenuText;
+                            media = lastMenuMedia;
+                            sentAtSec = lastMenuSentAtSec;
                         }
                         if (msgId <= 0) return;
 
+                        param.setResult(null);
+                        int account = UserConfig.getSelectedAccount();
+                        if (opt == OPTION_DELETED_INFO) {
+                            Context ctx = Utils.getCurrentActivity();
+                            if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
+                            if (ctx != null) {
+                                DeletedMessageDetailsSheet.show(
+                                        ctx, account, dialogId, channelId, msgId,
+                                        senderId, text, media, sentAtSec);
+                            }
+                            return;
+                        }
+
                         MessageStorage.deleteLocalMessage(
-                                MessagesStorage.getMessagesStorage(), dialogId, channelId, msgId, null);
+                                MessagesStorage.getInstance(account), dialogId, channelId, msgId, null);
                     } catch (Throwable t) {
                         Logger.e(t);
                     }
                 }
-            });
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-    }
-
-    public static void clearAllDeletedMessages(final Context context) {
-        try {
-            MessageStorage.clearAllDeletedMessages(MessagesStorage.getMessagesStorage(), count -> {
-                Context toastCtx = context != null ? context : ApplicationLoaderHook.getApplicationContext();
-                if (toastCtx == null) return;
-                String msg = count > 0
-                        ? String.format(Translator.get(Keys.ClearedDeletedCount), count)
-                        : Translator.get(Keys.NoDeletedMessages);
-                new Handler(Looper.getMainLooper()).post(() ->
-                        Toast.makeText(toastCtx, msg, Toast.LENGTH_SHORT).show());
             });
         } catch (Throwable t) {
             Logger.e(t);
@@ -715,7 +806,7 @@ public class ShowDeletedMessages {
         return 0L;
     }
 
-    private static long resolveChannelId(Object rawMsg) {
+    static long resolveChannelId(Object rawMsg) {
         try {
             Object peerId = getMappedObjectField(rawMsg, "TLRPC$Message", "peer_id");
             if (peerId != null) {
@@ -724,6 +815,27 @@ public class ShowDeletedMessages {
             }
         } catch (Throwable ignored) {}
         return 0L;
+    }
+
+    private static long resolveSenderId(Object rawMsg, long dialogId) {
+        try {
+            Object fromId = getMappedObjectField(rawMsg, "TLRPC$Message", "from_id");
+            if (fromId != null) {
+                long uid = getMappedLongField(fromId, "TLRPC$Peer", "user_id");
+                if (uid != 0L) return uid;
+                long cid = getMappedLongField(fromId, "TLRPC$Peer", "channel_id");
+                if (cid != 0L) return -cid;
+                long gid = getMappedLongField(fromId, "TLRPC$Peer", "chat_id");
+                if (gid != 0L) return -gid;
+            }
+        } catch (Throwable ignored) {}
+        return dialogId > 0L ? dialogId : 0L;
+    }
+
+    private static int resolveInfoIconResId(ArrayList<Integer> existingIcons) {
+        int id = SettingsIconResolver.resolveDrawableId("msg_info", "msg_log");
+        if (id != 0) return id;
+        return resolveDeleteIconResId(existingIcons);
     }
 
     private static int resolveDeleteIconResId(ArrayList<Integer> existingIcons) {

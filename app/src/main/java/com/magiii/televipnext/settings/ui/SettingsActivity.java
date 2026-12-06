@@ -51,7 +51,6 @@ import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
-import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
@@ -1226,46 +1225,6 @@ public class SettingsActivity {
                 childRow.setMinimumHeight(dp(50));
                 childRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
-                if (child.getType() == ConfigItem.TEXT) {
-                    LinearLayout cTextCol = new LinearLayout(context);
-                    cTextCol.setOrientation(LinearLayout.VERTICAL);
-                    cTextCol.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
-
-                    TextView childTitle = new TextView(context);
-                    childTitle.setText(Translator.get(child.getKey()));
-                    childTitle.setTextColor(Color.rgb(255, 69, 58));
-                    childTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-                    childTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-                    childTitle.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
-                    childTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                    cTextCol.addView(childTitle);
-
-                    String childSub = buildSubtitleText(child);
-                    if (childSub != null && !childSub.isEmpty()) {
-                        TextView cSubTv = new TextView(context);
-                        cSubTv.setText(childSub);
-                        cSubTv.setTextColor(p.textSecondary);
-                        cSubTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-                        cSubTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
-                        cSubTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                        LinearLayout.LayoutParams cSubLp = new LinearLayout.LayoutParams(
-                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                        cSubLp.topMargin = dp(2f);
-                        cTextCol.addView(cSubTv, cSubLp);
-                    }
-                    if (child.hasNativeEquivalent()) {
-                        nativeChipController.attachNativeHintChip(cTextCol, null, child, child.getNativeTarget(), p);
-                    }
-
-                    childRow.addView(cTextCol, new LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-                    childRow.setOnClickListener(v -> showClearDeletedConfirm());
-                    childrenContainer.addView(childRow);
-                    registerSearchEntry(child.getKey(), childRow, Translator.get(child.getKey()), childSub,
-                            parentItem.getKey(), null);
-                    continue;
-                }
-
                 LinearLayout cTextCol = new LinearLayout(context);
                 cTextCol.setOrientation(LinearLayout.VERTICAL);
                 cTextCol.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -1480,48 +1439,6 @@ public class SettingsActivity {
                     childrenContainer.addView(buildDisabledNativeRow(
                             child, child.getNativeTarget(), p, false, true, child.getType() == ConfigItem.SWITCH,
                             parentItem.getKey(), null));
-                } else if (child.getType() == ConfigItem.TEXT) {
-                    childrenContainer.addView(createHairlineDivider(p, dp(32)));
-                    LinearLayout childRow = new LinearLayout(context);
-                    childRow.setOrientation(LinearLayout.HORIZONTAL);
-                    childRow.setGravity(Gravity.CENTER_VERTICAL);
-                    childRow.setPadding(isRtl ? dp(16) : dp(32), dp(13), isRtl ? dp(32) : dp(16), dp(13));
-                    childRow.setMinimumHeight(dp(50));
-                    childRow.setBackground(UiDesign.createRowRipple(p.ripple));
-
-                    LinearLayout cTextCol = new LinearLayout(context);
-                    cTextCol.setOrientation(LinearLayout.VERTICAL);
-                    cTextCol.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
-
-                    TextView childTitle = new TextView(context);
-                    childTitle.setText(Translator.get(child.getKey()));
-                    childTitle.setTextColor(Color.rgb(255, 69, 58));
-                    childTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-                    childTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-                    childTitle.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
-                    childTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                    cTextCol.addView(childTitle);
-
-                    String childSub = buildSubtitleText(child);
-                    if (childSub != null && !childSub.isEmpty()) {
-                        TextView cSubTv = new TextView(context);
-                        cSubTv.setText(childSub);
-                        cSubTv.setTextColor(p.textSecondary);
-                        cSubTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-                        cSubTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
-                        cSubTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                        LinearLayout.LayoutParams cSubLp = new LinearLayout.LayoutParams(
-                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                        cSubLp.topMargin = dp(2f);
-                        cTextCol.addView(cSubTv, cSubLp);
-                    }
-
-                    childRow.addView(cTextCol, new LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-                    childRow.setOnClickListener(v -> showClearDeletedConfirm());
-                    childrenContainer.addView(childRow);
-                    registerSearchEntry(child.getKey(), childRow, Translator.get(child.getKey()), childSub,
-                            parentItem.getKey(), null);
                 }
             }
         }
@@ -1542,16 +1459,6 @@ public class SettingsActivity {
         });
 
         return wrapper;
-    }
-
-    private void showClearDeletedConfirm() {
-        new UiDialog.Builder(context)
-                .setTitle(Translator.get(Keys.ClearDeletedMessages))
-                .setMessage(Translator.get(Keys.ClearDeletedConfirm))
-                .setPositiveButton(Translator.get(Keys.ClearAction), () ->
-                        ShowDeletedMessages.clearAllDeletedMessages(context))
-                .setNegativeButton(Translator.get(Keys.Cancel), null)
-                .show();
     }
 
     private View buildTextItemContainer(ConfigItem item, UiDesign.Palette p, boolean hideTopDivider) {
@@ -1585,6 +1492,7 @@ public class SettingsActivity {
         boolean isProxyScraper = Keys.ProxyScraper.equals(key);
         boolean isMessageFilters = Keys.MessageFilters.equals(key);
         boolean isTranslatorProvider = Keys.TranslatorProvider.equals(key);
+        boolean isShowDeletedMessages = Keys.ShowDeletedMessages.equals(key);
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
@@ -1637,7 +1545,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1732,6 +1640,8 @@ public class SettingsActivity {
                 valTv.setText(getMessageFiltersLabel());
             } else if (isTranslatorProvider) {
                 valTv.setText(getTranslatorProviderLabel());
+            } else if (isShowDeletedMessages) {
+                valTv.setText(getShowDeletedLabel());
             } else {
                 valTv.setText(getBottomBarTabsLabel());
             }
@@ -1796,6 +1706,12 @@ public class SettingsActivity {
                                     TranslatorHooks.init();
                                 }
                             }));
+                } else if (isShowDeletedMessages) {
+                    nativeChipController.confirmNativeConflictIfNeeded(item, () ->
+                            DeletedMessagesSheet.show(context, p, () -> {
+                                valTv.setText(getShowDeletedLabel());
+                                nativeChipController.refreshNativeChipStates();
+                            }));
                 } else {
                     nativeChipController.confirmNativeConflictIfNeeded(item, () ->
                             BottomBarTabsSheet.show(context, p, () -> {
@@ -1849,6 +1765,15 @@ public class SettingsActivity {
                     + Translator.get(Keys.TranslatorUnlockChatTitle) + " "
                     + Translator.get(Keys.TranslatorTargetLangTitle)
                     + " google bing yandex deepl deeplx openai chatgpt gemini deepseek translate";
+        } else if (isShowDeletedMessages) {
+            extraTerms = Translator.get(Keys.ShowDeletedPrivate) + " "
+                    + Translator.get(Keys.ShowDeletedGroups) + " "
+                    + Translator.get(Keys.ShowDeletedChannels) + " "
+                    + Translator.get(Keys.DeletedTabArchive) + " "
+                    + Translator.get(Keys.ClearDeletedMessages) + " "
+                    + Translator.get(Keys.DeletedExcludedChats) + " "
+                    + Translator.get(Keys.DeletedIgnoreBots)
+                    + " anti-delete deleted vault archive backup json restore";
         }
         registerSearchEntry(key, row, Translator.get(key), subtitle, null, extraTerms);
         return wrapper;
@@ -2217,6 +2142,16 @@ public class SettingsActivity {
         return TranslatorConfig.formatSummaryLabel(
                 TranslatorConfig.getState(),
                 Translator.get(Keys.TranslatorStatusOff));
+    }
+
+    private String getShowDeletedLabel() {
+        boolean priv = ConfigManager.showDeletedPrivate != null && ConfigManager.showDeletedPrivate.isEnable();
+        boolean grp = ConfigManager.showDeletedGroups != null && ConfigManager.showDeletedGroups.isEnable();
+        boolean ch = ConfigManager.showDeletedChannels != null && ConfigManager.showDeletedChannels.isEnable();
+        int count = (priv ? 1 : 0) + (grp ? 1 : 0) + (ch ? 1 : 0);
+        if (count == 0) return Translator.get(Keys.CopyAttrOff);
+        if (count == 3) return Translator.get(Keys.CopyAttrOn);
+        return count + "/3";
     }
 
     private LinearLayout.LayoutParams marginLp(int l, int t, int r, int b) {

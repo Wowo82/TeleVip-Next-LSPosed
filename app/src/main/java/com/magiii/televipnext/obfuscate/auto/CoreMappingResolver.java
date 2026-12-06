@@ -873,10 +873,7 @@ final class CoreMappingResolver {
                 }
                 String resolvedUserDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
                 if (!MappingContext.hasFieldNamed(scanner, resolvedUserDesc, "phone")) {
-                    String phoneFld = TgnetMappingResolver.resolveUserPhoneField(scanner, resolvedUserDesc);
-                    if (phoneFld != null) {
-                        ctx.addField("TLRPC$User", "phone", phoneFld);
-                    }
+                    TgnetMappingResolver.resolveUserStringFields(ctx, scanner, resolvedUserDesc);
                 }
                 TgnetMappingResolver.resolveUserContactFields(ctx, scanner, resolvedUserDesc);
             }

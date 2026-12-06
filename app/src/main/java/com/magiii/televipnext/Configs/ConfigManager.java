@@ -94,7 +94,6 @@ public class ConfigManager {
     public static ConfigItem showDeletedPrivate;
     public static ConfigItem showDeletedGroups;
     public static ConfigItem showDeletedChannels;
-    public static ConfigItem clearDeletedMessages;
     public static ConfigItem showDeletedMessages;
     public static ConfigItem showMessageId;
     public static ConfigItem showForwardedDate;
@@ -260,20 +259,11 @@ public class ConfigManager {
             }
         }
 
-        List<ConfigItem> childrenDeleted = new ArrayList<>();
         showDeletedPrivate = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowDeletedPrivate, ConfigPreferences.getBoolean(Keys.ShowDeletedPrivate), ShowDeletedMessages::init));
-        childrenDeleted.add(showDeletedPrivate);
-
         showDeletedGroups = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowDeletedGroups, ConfigPreferences.getBoolean(Keys.ShowDeletedGroups), ShowDeletedMessages::init));
-        childrenDeleted.add(showDeletedGroups);
-
         showDeletedChannels = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowDeletedChannels, ConfigPreferences.getBoolean(Keys.ShowDeletedChannels), ShowDeletedMessages::init));
-        childrenDeleted.add(showDeletedChannels);
 
-        clearDeletedMessages = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ClearDeletedMessages));
-        childrenDeleted.add(clearDeletedMessages);
-
-        showDeletedMessages = bindNative(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.ShowDeletedMessages, childrenDeleted));
+        showDeletedMessages = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ShowDeletedMessages, isShowDeletedAnyEnabled(), ShowDeletedMessages::init));
         items.add(showDeletedMessages);
 
         showMessageId = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowMessageID, ConfigPreferences.getBoolean(Keys.ShowMessageID), MessageTimeModifier::init));
@@ -621,9 +611,12 @@ public class ConfigManager {
             if (hideSponsoredAds != null && !hideSponsoredAds.isNativeBuiltIn()) {
                 HideSponsoredAds.init();
             }
-            if (showDeletedMessages != null && !showDeletedMessages.isNativeBuiltIn()
-                    && !showDeletedMessages.isAllSwitchChildrenNative()) {
-                ShowDeletedMessages.initMenuHooks();
+            if (showDeletedMessages != null && !showDeletedMessages.isNativeBuiltIn()) {
+                if (isShowDeletedAnyEnabled()) {
+                    ShowDeletedMessages.init();
+                } else {
+                    ShowDeletedMessages.initMenuHooks();
+                }
             }
             if (messageFilters != null && !messageFilters.isNativeBuiltIn()) {
                 MessageFilterHooks.init();
