@@ -10,7 +10,10 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 
+import java.lang.reflect.Array;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -20,6 +23,89 @@ public class NotificationCenter {
 
     private static int messagesDeleted = -1;
     private static int tlSchemeParseException = -1;
+    private static volatile Class<?> cachedAccountLookupClass;
+    private static volatile Field cachedCurrentAccountField;
+    private static volatile Field cachedInstanceArrayField;
+
+    /**
+     * Resolves the Telegram account index owning a {@code NotificationCenter} instance without
+     * instantiating unused accounts. Falls back to {@link UserConfig#getSelectedAccount()}.
+     */
+    public static int resolveAccount(Object ncInstance) {
+        int resolved = resolveAccountFromObject(ncInstance);
+        return resolved >= 0 ? resolved : UserConfig.getSelectedAccount();
+    }
+
+    public static int resolveAccountFromObject(Object ncInstance) {
+        if (ncInstance == null) return -1;
+        Class<?> cls = ncInstance.getClass();
+        Field accField = cachedCurrentAccountField;
+        Field arrField = cachedInstanceArrayField;
+        if (cachedAccountLookupClass != cls) {
+            synchronized (NotificationCenter.class) {
+                if (cachedAccountLookupClass != cls) {
+                    accField = findAccountIntField(cls);
+                    arrField = findStaticInstanceArrayField(cls);
+                    cachedCurrentAccountField = accField;
+                    cachedInstanceArrayField = arrField;
+                    cachedAccountLookupClass = cls;
+                } else {
+                    accField = cachedCurrentAccountField;
+                    arrField = cachedInstanceArrayField;
+                }
+            }
+        }
+        if (accField != null) {
+            try {
+                int acc = accField.getInt(ncInstance);
+                if (acc >= 0) return acc;
+            } catch (Throwable ignored) {
+            }
+        }
+        if (arrField != null) {
+            try {
+                Object arr = arrField.get(null);
+                if (arr != null && arr.getClass().isArray()) {
+                    int len = Array.getLength(arr);
+                    for (int i = 0; i < len; i++) {
+                        if (Array.get(arr, i) == ncInstance) {
+                            return i;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return -1;
+    }
+
+    private static Field findAccountIntField(Class<?> cls) {
+        Field f = ReflectHelper.findFieldIfExists(cls, "currentAccount");
+        if (f != null && !Modifier.isStatic(f.getModifiers()) && f.getType() == int.class) {
+            f.setAccessible(true);
+            return f;
+        }
+        return null;
+    }
+
+    private static Field findStaticInstanceArrayField(Class<?> cls) {
+        Field unique = null;
+        int count = 0;
+        for (Field f : cls.getDeclaredFields()) {
+            if (Modifier.isStatic(f.getModifiers())
+                    && f.getType().isArray()
+                    && f.getType().getComponentType() == cls) {
+                unique = f;
+                count++;
+                if (count > 1) return null;
+            }
+        }
+        if (count == 1 && unique != null) {
+            unique.setAccessible(true);
+            return unique;
+        }
+        return null;
+    }
 
 
     public static int getMessagesDeleted() {

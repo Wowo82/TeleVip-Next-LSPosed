@@ -65,22 +65,24 @@ public class MessageStorage {
         if (messagesStorage == null || delMsg == null || delMsg.isEmpty()) return;
         if (dialogId == 0 && !allowPrivate && !allowGroups) return;
 
+        final int account = messagesStorage.getCurrentAccount();
+        final boolean splitNonChannelScope = (dialogId == 0 && allowPrivate != allowGroups);
+        final ArrayList<Integer> idsCopy = new ArrayList<>(delMsg);
+
         postToStorage(messagesStorage, () -> {
+            Set<Integer> disallowedMidSet = splitNonChannelScope ? new HashSet<>() : null;
+            Map<Long, ArrayList<Integer>> disallowedByDialog = splitNonChannelScope ? new HashMap<>() : null;
             try {
                 SQLiteDatabase db = messagesStorage.getDatabase();
                 if (db == null) return;
-                String joinedIds = TextUtils.join(",", delMsg);
-                String uidFilter = "";
-                if (dialogId == 0 && allowPrivate != allowGroups) {
-                    uidFilter = allowPrivate ? " AND uid > 0" : " AND uid < 0";
-                }
+                String joinedIds = TextUtils.join(",", idsCopy);
                 for (int i = 0; i < 2; ++i) {
                     final String table = i == 0 ? "messages_v2" : "messages_topics";
                     String query = "SELECT data,mid,uid FROM " + table + " WHERE "
                             + (dialogId == 0 ? "is_channel" : "uid") + " = " + dialogId
-                            + uidFilter
                             + " AND mid IN (" + joinedIds + ");";
                     String update = "UPDATE " + table + " SET data = ? WHERE uid = ? AND mid = ?";
+                    List<long[]> disallowedRows = splitNonChannelScope ? new ArrayList<>() : null;
 
                     SQLiteCursor cursor = null;
                     SQLitePreparedStatement state = null;
@@ -96,8 +98,21 @@ public class MessageStorage {
                                 int mid = cursor.intValue(1);
                                 long lastDialogId = cursor.longValue(2);
 
+                                if (splitNonChannelScope
+                                        && !ShowDeletedMessages.shouldKeepNonChannelUid(lastDialogId, allowPrivate, allowGroups)) {
+                                    disallowedRows.add(new long[]{lastDialogId, mid});
+                                    disallowedMidSet.add(mid);
+                                    disallowedByDialog
+                                            .computeIfAbsent(lastDialogId, k -> new ArrayList<>())
+                                            .add(mid);
+                                    continue;
+                                }
+
                                 data.position(4);
                                 int flags = data.readInt32(true);
+                                if ((flags & ShowDeletedMessages.FLAG_DELETED) != 0) {
+                                    continue;
+                                }
                                 flags |= ShowDeletedMessages.FLAG_DELETED;
                                 data.position(4);
                                 data.writeInt32(flags);
@@ -120,9 +135,40 @@ public class MessageStorage {
                             try { state.dispose(); } catch (Throwable ignored) {}
                         }
                     }
+
+                    if (disallowedRows != null && !disallowedRows.isEmpty()) {
+                        SQLitePreparedStatement delState = null;
+                        try {
+                            delState = db.executeFast("DELETE FROM " + table + " WHERE uid = ? AND mid = ?");
+                            if (delState != null) {
+                                for (long[] row : disallowedRows) {
+                                    delState.requery();
+                                    delState.bindLong(1, row[0]);
+                                    delState.bindInteger(2, (int) row[1]);
+                                    delState.step();
+                                }
+                            }
+                        } catch (Throwable e) {
+                            Logger.e(e);
+                        } finally {
+                            if (delState != null) {
+                                try { delState.dispose(); } catch (Throwable ignored) {}
+                            }
+                        }
+                    }
                 }
             } catch (Throwable e) {
                 Logger.e(e);
+            }
+
+            if (disallowedMidSet != null && !disallowedMidSet.isEmpty()) {
+                ArrayList<Integer> disallowedMids = new ArrayList<>(disallowedMidSet);
+                mainHandler.post(() -> {
+                    for (Map.Entry<Long, ArrayList<Integer>> e : disallowedByDialog.entrySet()) {
+                        pruneInMemoryMessages(account, e.getKey(), 0L, e.getValue());
+                    }
+                });
+                NotificationCenter.postMessagesDeleted(account, disallowedMids, 0L);
             }
         });
     }
@@ -136,6 +182,7 @@ public class MessageStorage {
             return;
         }
 
+        final int account = messagesStorage.getCurrentAccount();
         postToStorage(messagesStorage, () -> {
             try {
                 SQLiteDatabase db = messagesStorage.getDatabase();
@@ -172,10 +219,10 @@ public class MessageStorage {
                 ArrayList<Integer> ids = new ArrayList<>(1);
                 ids.add(msgId);
                 mainHandler.post(() -> {
-                    pruneInMemoryMessages(dialogId, channelId, ids);
+                    pruneInMemoryMessages(account, dialogId, channelId, ids);
                     if (onComplete != null) onComplete.run();
                 });
-                NotificationCenter.postMessagesDeleted(UserConfig.getSelectedAccount(), ids, channelId);
+                NotificationCenter.postMessagesDeleted(account, ids, channelId);
             }
         });
     }
@@ -270,12 +317,12 @@ public class MessageStorage {
             }
 
             final int clearedCount = uniqueKeys.size();
-            final int account = UserConfig.getSelectedAccount();
+            final int account = messagesStorage.getCurrentAccount();
             mainHandler.post(() -> {
                 for (Map.Entry<Long, ArrayList<Integer>> e : pruneByDialog.entrySet()) {
                     long uid = e.getKey();
                     long chId = dialogToChannel.getOrDefault(uid, 0L);
-                    pruneInMemoryMessages(uid, chId, e.getValue());
+                    pruneInMemoryMessages(account, uid, chId, e.getValue());
                 }
                 for (Map.Entry<Long, ArrayList<Integer>> e : notifyByChannel.entrySet()) {
                     NotificationCenter.postMessagesDeleted(account, e.getValue(), e.getKey());
@@ -287,10 +334,10 @@ public class MessageStorage {
         });
     }
 
-    private static void pruneInMemoryMessages(long dialogId, long channelId, ArrayList<Integer> msgIds) {
+    private static void pruneInMemoryMessages(int account, long dialogId, long channelId, ArrayList<Integer> msgIds) {
         if (msgIds == null || msgIds.isEmpty()) return;
         try {
-            MessagesController mc = MessagesController.getMessagesController();
+            MessagesController mc = MessagesController.getInstance(account);
             if (mc == null || mc.getMessagesControllerObject() == null) return;
 
             if (channelId == 0) {

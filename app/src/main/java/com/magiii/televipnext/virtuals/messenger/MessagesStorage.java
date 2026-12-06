@@ -13,10 +13,77 @@ import java.lang.reflect.Modifier;
 
 public class MessagesStorage {
 
+    private static volatile Field cachedCurrentAccountField;
+    private static volatile Class<?> cachedCurrentAccountClass;
+
     Object messagesStorage;
 
     public MessagesStorage(Object obj) {
         messagesStorage = obj;
+    }
+
+    public Object getMessagesStorageObject() {
+        return messagesStorage;
+    }
+
+    /**
+     * Resolves {@code BaseController.currentAccount} from this storage instance, falling back to
+     * {@link UserConfig#getSelectedAccount()} if unavailable.
+     */
+    public int getCurrentAccount() {
+        int resolved = resolveAccountFromController(messagesStorage);
+        return resolved >= 0 ? resolved : UserConfig.getSelectedAccount();
+    }
+
+    public static int resolveAccountFromController(Object controllerObj) {
+        if (controllerObj == null) return -1;
+        Class<?> cls = controllerObj.getClass();
+        Field f = cachedCurrentAccountField;
+        if (cachedCurrentAccountClass != cls) {
+            synchronized (MessagesStorage.class) {
+                if (cachedCurrentAccountClass != cls) {
+                    f = findCurrentAccountField(cls);
+                    cachedCurrentAccountField = f;
+                    cachedCurrentAccountClass = cls;
+                } else {
+                    f = cachedCurrentAccountField;
+                }
+            }
+        }
+        if (f != null && f.getDeclaringClass().isInstance(controllerObj)) {
+            try {
+                int acc = f.getInt(controllerObj);
+                if (acc >= 0) return acc;
+            } catch (Throwable ignored) {
+            }
+        }
+        return -1;
+    }
+
+    static Field findCurrentAccountField(Class<?> cls) {
+        if (cls == null) return null;
+        Field named = ReflectHelper.findFieldIfExists(cls, "currentAccount");
+        if (named != null && !Modifier.isStatic(named.getModifiers()) && named.getType() == int.class) {
+            named.setAccessible(true);
+            return named;
+        }
+        Class<?> superCls = cls.getSuperclass();
+        if (superCls != null && superCls != Object.class) {
+            Field unique = null;
+            int count = 0;
+            for (Field f : superCls.getDeclaredFields()) {
+                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == int.class) {
+                    unique = f;
+                    count++;
+                    if (count > 1) break;
+                }
+            }
+            if (count == 1 && unique != null) {
+                unique.setAccessible(true);
+                return unique;
+            }
+        }
+        return null;
     }
 
     public SQLiteDatabase getDatabase() {

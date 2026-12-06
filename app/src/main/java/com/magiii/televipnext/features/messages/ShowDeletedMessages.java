@@ -113,20 +113,55 @@ public class ShowDeletedMessages {
         MessageStorage.markMessagesDeleted(messagesStorage, dialogId, delMsg);
     }
 
-    private static boolean shouldKeepDialogUpdate(MessagesController mc, long dialogId) {
-        if (dialogId > 0L) {
-            return ConfigManager.showDeletedPrivate != null && ConfigManager.showDeletedPrivate.isEnable();
+    static boolean shouldSkipStorageDeleteMode(int mode) {
+        // Telegram MessagesStorage.markMessagesAsDeletedInternal mode 9 deletes welcome_messages rows
+        return mode == 9;
+    }
+
+    static boolean shouldKeepChannelFlags(boolean broadcast, boolean megagroup, boolean groupsOn, boolean channelsOn) {
+        if (groupsOn == channelsOn) return channelsOn;
+        return (broadcast && !megagroup) ? channelsOn : groupsOn;
+    }
+
+    static boolean shouldKeepNonChannelFlag(Boolean isPrivate, boolean privOn, boolean grpOn) {
+        if (!privOn && !grpOn) return false;
+        if (isPrivate != null) return isPrivate ? privOn : grpOn;
+        return true;
+    }
+
+    public static boolean shouldKeepNonChannelUid(long uid, boolean allowPrivate, boolean allowGroups) {
+        if (uid > 0L) return allowPrivate;
+        if (uid < 0L) return allowGroups;
+        return allowPrivate || allowGroups;
+    }
+
+    static ArrayList<Integer> extractPositiveIds(List<?> rawIds) {
+        ArrayList<Integer> out = new ArrayList<>();
+        if (rawIds == null) return out;
+        for (Object item : rawIds) {
+            if (item instanceof Integer) {
+                int id = (Integer) item;
+                if (id > 0) out.add(id);
+            }
         }
-        if (dialogId < 0L) {
-            return shouldKeepChannelUpdate(mc, -dialogId);
-        }
-        return (ConfigManager.showDeletedPrivate != null && ConfigManager.showDeletedPrivate.isEnable())
-                || (ConfigManager.showDeletedGroups != null && ConfigManager.showDeletedGroups.isEnable());
+        return out;
+    }
+
+    private static boolean isPrivateScopeEnabled() {
+        return ConfigManager.showDeletedPrivate != null && ConfigManager.showDeletedPrivate.isEnable();
+    }
+
+    private static boolean isGroupsScopeEnabled() {
+        return ConfigManager.showDeletedGroups != null && ConfigManager.showDeletedGroups.isEnable();
+    }
+
+    private static boolean isChannelsScopeEnabled() {
+        return ConfigManager.showDeletedChannels != null && ConfigManager.showDeletedChannels.isEnable();
     }
 
     private static boolean shouldKeepChannelUpdate(MessagesController mc, long channelId) {
-        boolean groupsOn = ConfigManager.showDeletedGroups != null && ConfigManager.showDeletedGroups.isEnable();
-        boolean channelsOn = ConfigManager.showDeletedChannels != null && ConfigManager.showDeletedChannels.isEnable();
+        boolean groupsOn = isGroupsScopeEnabled();
+        boolean channelsOn = isChannelsScopeEnabled();
         if (groupsOn == channelsOn) return channelsOn;
 
         try {
@@ -134,10 +169,43 @@ public class ShowDeletedMessages {
             if (chat != null) {
                 boolean broadcast = getMappedBooleanField(chat, "TLRPC$Chat", "broadcast");
                 boolean megagroup = getMappedBooleanField(chat, "TLRPC$Chat", "megagroup");
-                return (broadcast && !megagroup) ? channelsOn : groupsOn;
+                return shouldKeepChannelFlags(broadcast, megagroup, groupsOn, channelsOn);
             }
         } catch (Throwable ignored) {}
         return channelsOn || groupsOn;
+    }
+
+    private static void markInMemoryChannelMessages(MessagesController mc, long channelId, List<Integer> msgIds) {
+        if (mc == null || msgIds == null || msgIds.isEmpty()) return;
+        try {
+            LongSparseArray dialogMessage = mc.getDialogMessage();
+            ArrayList<Object> dialogMessages = dialogMessage != null ? dialogMessage.get(-channelId) : null;
+            if (dialogMessages != null) {
+                for (final Object msgObj : dialogMessages) {
+                    TLRPC.Message owner = new MessageObject(msgObj).getMessageOwner();
+                    if (owner != null && msgIds.contains(owner.getId())) {
+                        owner.setFlags(owner.getFlags() | FLAG_DELETED);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static boolean areAllNonChannelIdsDisallowed(MessagesController mc, List<?> rawIds, boolean privOn, boolean grpOn) {
+        if (rawIds == null || rawIds.isEmpty()) return false;
+        if (!privOn && !grpOn) return true;
+        if (privOn == grpOn) return false;
+        boolean sawId = false;
+        for (Object item : rawIds) {
+            if (!(item instanceof Integer)) continue;
+            int id = (Integer) item;
+            if (id <= 0) continue;
+            sawId = true;
+            Boolean isPrivate = classifyNonChannelMessage(mc, id);
+            if (isPrivate == null) return false;
+            if (isPrivate ? privOn : grpOn) return false;
+        }
+        return sawId;
     }
 
     private static Boolean classifyNonChannelMessage(MessagesController mc, int msgId) {
@@ -171,25 +239,14 @@ public class ShowDeletedMessages {
                 return false;
             }
 
-            LongSparseArray dialogMessage = messagesController.getDialogMessage();
-            ArrayList<Object> dialogMessages = dialogMessage != null ? dialogMessage.get(-channelId) : null;
-            if (dialogMessages != null) {
-                for (final Object msgObj : dialogMessages) {
-                    TLRPC.Message owner = new MessageObject(msgObj).getMessageOwner();
-                    if (owner != null && channelMessages.getMessages() != null
-                            && channelMessages.getMessages().contains(owner.getId())) {
-                        owner.setFlags(owner.getFlags() | FLAG_DELETED);
-                    }
-                }
-            }
-
+            markInMemoryChannelMessages(messagesController, channelId, channelMessages.getMessages());
             markMessagesDeletedForController(messagesController.getMessagesStorage(), -channelId, channelMessages.getMessages());
             return true;
         }
 
         if (updateDeleteMessages) {
-            boolean privOn = ConfigManager.showDeletedPrivate != null && ConfigManager.showDeletedPrivate.isEnable();
-            boolean grpOn = ConfigManager.showDeletedGroups != null && ConfigManager.showDeletedGroups.isEnable();
+            boolean privOn = isPrivateScopeEnabled();
+            boolean grpOn = isGroupsScopeEnabled();
             ArrayList<Integer> messages = new TLRPC.TL_updateDeleteMessages(item).getMessages();
             if (!privOn && !grpOn) {
                 allowLocalDeleteIds(messages, 3000L);
@@ -204,7 +261,7 @@ public class ShowDeletedMessages {
 
             for (int id : messages) {
                 Boolean isPrivate = classifyNonChannelMessage(messagesController, id);
-                boolean keep = isPrivate != null ? (isPrivate ? privOn : grpOn) : true;
+                boolean keep = shouldKeepNonChannelFlag(isPrivate, privOn, grpOn);
                 if (keep) {
                     keepIds.add(id);
                     Object msgObj = dialogMessages != null ? dialogMessages.get(id) : null;
@@ -311,12 +368,39 @@ public class ShowDeletedMessages {
                                     return;
                                 }
                                 ArrayList<?> ids = (ArrayList<?>) param.args[1];
-                                if (isDeleteAllowedNow() || areAllIdsAllowed(ids)) return;
-                                long dialogId = (Long) param.args[0];
-                                if (!shouldKeepDialogUpdate(MessagesController.getMessagesController(), dialogId)) {
+                                if (ids.isEmpty() || isDeleteAllowedNow() || areAllIdsAllowed(ids)) return;
+                                int mode = (param.args[4] instanceof Integer) ? (Integer) param.args[4] : 0;
+                                if (shouldSkipStorageDeleteMode(mode)) return;
+
+                                MessagesStorage ms = new MessagesStorage(param.thisObject);
+                                int account = ms.getCurrentAccount();
+                                MessagesController mc = MessagesController.getInstance(account);
+                                long channelIdOrZero = (Long) param.args[0];
+
+                                if (channelIdOrZero != 0L) {
+                                    long channelId = Math.abs(channelIdOrZero);
+                                    if (!shouldKeepChannelUpdate(mc, channelId)) {
+                                        return;
+                                    }
+                                    param.setResult(null);
+                                    ArrayList<Integer> intIds = extractPositiveIds(ids);
+                                    if (!intIds.isEmpty()) {
+                                        markInMemoryChannelMessages(mc, channelId, intIds);
+                                        MessageStorage.markMessagesDeleted(ms, -channelId, intIds);
+                                    }
+                                    return;
+                                }
+
+                                boolean privOn = isPrivateScopeEnabled();
+                                boolean grpOn = isGroupsScopeEnabled();
+                                if (!privOn && !grpOn) {
                                     return;
                                 }
                                 param.setResult(null);
+                                ArrayList<Integer> intIds = extractPositiveIds(ids);
+                                if (!intIds.isEmpty()) {
+                                    MessageStorage.markMessagesDeleted(ms, 0L, intIds, privOn, grpOn);
+                                }
                             }
                         }
                 );
@@ -406,11 +490,24 @@ public class ShowDeletedMessages {
                                 && areAllIdsAllowed((ArrayList<?>) notifArgs[0])) {
                             return;
                         }
+                        int account = NotificationCenter.resolveAccount(param.thisObject);
+                        MessagesController mc = MessagesController.getInstance(account);
                         if (notifArgs != null && notifArgs.length >= 2 && notifArgs[1] instanceof Long) {
                             long channelId = (Long) notifArgs[1];
-                            if (channelId != 0L && !shouldKeepChannelUpdate(
-                                    MessagesController.getMessagesController(), Math.abs(channelId))) {
-                                return;
+                            if (channelId != 0L) {
+                                if (!shouldKeepChannelUpdate(mc, Math.abs(channelId))) {
+                                    return;
+                                }
+                            } else {
+                                boolean privOn = isPrivateScopeEnabled();
+                                boolean grpOn = isGroupsScopeEnabled();
+                                if (!privOn && !grpOn) {
+                                    return;
+                                }
+                                if (notifArgs[0] instanceof ArrayList
+                                        && areAllNonChannelIdsDisallowed(mc, (ArrayList<?>) notifArgs[0], privOn, grpOn)) {
+                                    return;
+                                }
                             }
                         }
                         param.setResult(null);
