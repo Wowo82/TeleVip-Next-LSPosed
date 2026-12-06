@@ -2556,7 +2556,7 @@ final class UiMappingResolver {
 
         String subtitleField = null;
         for (DexScanner.FieldInfo f : scanner.getFields(settingsDesc)) {
-            if (!f.isStatic && "Landroid/widget/TextView;".equals(f.typeDesc)
+            if (!f.isStatic && isTextViewOrSubclass(scanner, f.typeDesc)
                     && "subtitleView".equals(f.name)) {
                 subtitleField = f.name;
                 break;
@@ -2566,7 +2566,7 @@ final class UiMappingResolver {
             List<String> tvReads = new ArrayList<>();
             for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                     settingsDesc, setInfoMeth.name, setInfoMeth.paramDescs, settingsDesc)) {
-                if ("Landroid/widget/TextView;".equals(rf.typeDesc) && !tvReads.contains(rf.name)) {
+                if (isTextViewOrSubclass(scanner, rf.typeDesc) && !tvReads.contains(rf.name)) {
                     tvReads.add(rf.name);
                 }
             }
@@ -2577,6 +2577,11 @@ final class UiMappingResolver {
         if (subtitleField != null) {
             ctx.addField("SettingsActivity", "subtitleView", subtitleField);
         }
+    }
+
+    private static boolean isTextViewOrSubclass(DexScanner scanner, String typeDesc) {
+        return "Landroid/widget/TextView;".equals(typeDesc)
+                || (typeDesc != null && scanner.isSubclassOf(typeDesc, "Landroid/widget/TextView;"));
     }
 
     private static void resolveSpoilersTextViewAndCell(MappingContext ctx, DexScanner scanner) {

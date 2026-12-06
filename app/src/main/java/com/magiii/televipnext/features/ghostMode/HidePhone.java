@@ -46,7 +46,10 @@ public class HidePhone {
     private static final String EXTRA_RESTORE_CG_HIDE = "tv_restore_cg_hide";
     private static final String EXTRA_FALLBACK_BLUR = "tv_fallback_blur";
 
-    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static final class MainHandlerHolder {
+        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
+
     private static volatile boolean loaded;
 
     private static final Map<Object, WeakReference<Object>> SETTINGS_ACTIVITIES =
@@ -54,6 +57,8 @@ public class HidePhone {
     private static final Map<Object, Boolean> PROFILE_ACTIVITIES =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final ConcurrentHashMap<Class<?>, Optional<Field>> TEXT_DETAIL_TEXT_VIEW_FIELDS =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Field> SETTINGS_SUBTITLE_FALLBACK_FIELDS =
             new ConcurrentHashMap<>();
 
     private static volatile Method profileUpdateRowsMethod;
@@ -98,7 +103,7 @@ public class HidePhone {
             return;
         }
 
-        MAIN_HANDLER.post(() -> {
+        MainHandlerHolder.INSTANCE.post(() -> {
             List<Object> settingsActivities;
             List<Object> settingsUsers;
             synchronized (SETTINGS_ACTIVITIES) {
@@ -270,15 +275,118 @@ public class HidePhone {
         if (settingsActivity == null || getMode() != MODE_SPOILER) {
             return;
         }
-        TextView subtitleView = readSettingsSubtitleView(
-                settingsActivity, resolveSettingsSubtitleField(settingsActivity.getClass()));
+        Field subtitleField = resolveSettingsSubtitleField(settingsActivity.getClass());
+        TextView subtitleView = readSettingsSubtitleView(settingsActivity, subtitleField);
+        if (subtitleView != null && SpoilerRenderer.isModifiedByHidePhone(subtitleView)) {
+            SpoilerRenderer.recoverSpoilerView(subtitleView);
+            return;
+        }
+        Field fallbackField = SETTINGS_SUBTITLE_FALLBACK_FIELDS.get(settingsActivity.getClass());
+        if (fallbackField != null && !fallbackField.equals(subtitleField)) {
+            TextView fallbackView = readSettingsSubtitleView(settingsActivity, fallbackField);
+            if (fallbackView != null) {
+                SpoilerRenderer.recoverSpoilerView(fallbackView);
+                return;
+            }
+        }
         if (subtitleView != null) {
             SpoilerRenderer.recoverSpoilerView(subtitleView);
         }
     }
 
     private static Field resolveSettingsSubtitleField(Class<?> cls) {
-        return findFieldWithFallback(cls, "SettingsActivity", "subtitleView", "subtitleView");
+        Field mapped = findFieldWithFallback(cls, "SettingsActivity", "subtitleView", "subtitleView");
+        if (mapped != null && TextView.class.isAssignableFrom(mapped.getType())) {
+            return mapped;
+        }
+        return cls != null ? SETTINGS_SUBTITLE_FALLBACK_FIELDS.get(cls) : null;
+    }
+
+    static final class SettingsSubtitleParts {
+        final String phonePart;
+        final String restPart;
+        final String suffixOnly;
+
+        SettingsSubtitleParts(String phonePart, String restPart, String suffixOnly) {
+            this.phonePart = phonePart;
+            this.restPart = restPart;
+            this.suffixOnly = suffixOnly;
+        }
+    }
+
+    static SettingsSubtitleParts parseSettingsSubtitle(String raw) {
+        String safe = raw != null ? raw : "";
+        int sepIdx = safe.indexOf(BULLET_SEP);
+        String phonePart = sepIdx >= 0 ? safe.substring(0, sepIdx) : safe;
+        String restPart = sepIdx >= 0 ? safe.substring(sepIdx) : "";
+        String suffixOnly = sepIdx >= 0 ? safe.substring(sepIdx + BULLET_SEP.length()) : "";
+        return new SettingsSubtitleParts(phonePart, restPart, suffixOnly);
+    }
+
+    interface FieldTextMatcher {
+        boolean matches(Field field, Object value);
+    }
+
+    static Field findMatchingInstanceField(
+            Object owner, Class<?> requiredType, Field skipField, FieldTextMatcher matcher) {
+        if (owner == null || requiredType == null || matcher == null) {
+            return null;
+        }
+        for (Class<?> cur = owner.getClass(); cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+            for (Field f : cur.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (!requiredType.isAssignableFrom(f.getType())) continue;
+                if (skipField != null && f.equals(skipField)) continue;
+                try {
+                    f.setAccessible(true);
+                    Object val = f.get(owner);
+                    if (val != null && matcher.matches(f, val)) {
+                        return f;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Field findSettingsSubtitleFallbackField(
+            Object settingsActivity, Field skipField, Object user, boolean matchModifiedOnly) {
+        Field cached = SETTINGS_SUBTITLE_FALLBACK_FIELDS.get(settingsActivity.getClass());
+        if (cached != null && !cached.equals(skipField)) {
+            TextView tv = readSettingsSubtitleView(settingsActivity, cached);
+            if (tv != null) {
+                if (SpoilerRenderer.isModifiedByHidePhone(tv)) {
+                    return cached;
+                }
+                if (!matchModifiedOnly) {
+                    CharSequence cs = tv.getText();
+                    SettingsSubtitleParts parts = parseSettingsSubtitle(cs != null ? cs.toString() : "");
+                    if (AccountPhoneMatcher.isPhoneForUser(parts.phonePart, user)) {
+                        return cached;
+                    }
+                }
+            }
+        }
+        Field found = findMatchingInstanceField(settingsActivity, TextView.class, skipField, (f, val) -> {
+            TextView tv = (TextView) val;
+            if (SpoilerRenderer.isModifiedByHidePhone(tv)) {
+                return true;
+            }
+            if (matchModifiedOnly) {
+                return false;
+            }
+            CharSequence cs = tv.getText();
+            if (cs == null || cs.length() == 0) {
+                return false;
+            }
+            SettingsSubtitleParts parts = parseSettingsSubtitle(cs.toString());
+            return AccountPhoneMatcher.isPhoneForUser(parts.phonePart, user);
+        });
+        if (found != null) {
+            SETTINGS_SUBTITLE_FALLBACK_FIELDS.put(settingsActivity.getClass(), found);
+        }
+        return found;
     }
 
     private static TextView readSettingsSubtitleView(Object settingsActivity, Field subtitleField) {
@@ -489,12 +597,19 @@ public class HidePhone {
     private static void applySettingsHeader(Object settingsActivity, Object user) {
         Field subtitleField = resolveSettingsSubtitleField(settingsActivity.getClass());
         TextView subtitleView = readSettingsSubtitleView(settingsActivity, subtitleField);
-        if (subtitleView == null) return;
 
         int mode = getMode();
         if (mode == MODE_OFF) {
-            if (!SpoilerRenderer.isModifiedByHidePhone(subtitleView)) {
-                return;
+            if (subtitleView == null || !SpoilerRenderer.isModifiedByHidePhone(subtitleView)) {
+                Field fallbackField = findSettingsSubtitleFallbackField(settingsActivity, subtitleField, user, true);
+                if (fallbackField == null) {
+                    return;
+                }
+                subtitleField = fallbackField;
+                subtitleView = readSettingsSubtitleView(settingsActivity, subtitleField);
+                if (subtitleView == null || !SpoilerRenderer.isModifiedByHidePhone(subtitleView)) {
+                    return;
+                }
             }
             CharSequence rawCs = subtitleView.getText();
             String raw = rawCs != null ? rawCs.toString() : "";
@@ -504,14 +619,32 @@ public class HidePhone {
             return;
         }
 
-        CharSequence rawCs = subtitleView.getText();
-        String raw = rawCs != null ? rawCs.toString() : "";
-        int sepIdx = raw.indexOf(BULLET_SEP);
-        String phonePart = sepIdx >= 0 ? raw.substring(0, sepIdx) : raw;
-        String restPart = sepIdx >= 0 ? raw.substring(sepIdx) : "";
-        String suffixOnly = sepIdx >= 0 ? raw.substring(sepIdx + BULLET_SEP.length()) : "";
+        String raw = "";
+        SettingsSubtitleParts parts = null;
+        boolean hasPhonePart = false;
+        if (subtitleView != null) {
+            CharSequence rawCs = subtitleView.getText();
+            raw = rawCs != null ? rawCs.toString() : "";
+            parts = parseSettingsSubtitle(raw);
+            hasPhonePart = AccountPhoneMatcher.isPhoneForUser(parts.phonePart, user);
+        }
 
-        boolean hasPhonePart = AccountPhoneMatcher.isPhoneForUser(phonePart, user);
+        if (!hasPhonePart && (subtitleView == null || !SpoilerRenderer.isModifiedByHidePhone(subtitleView))) {
+            Field fallbackField = findSettingsSubtitleFallbackField(settingsActivity, subtitleField, user, false);
+            if (fallbackField != null) {
+                TextView fallbackView = readSettingsSubtitleView(settingsActivity, fallbackField);
+                if (fallbackView != null) {
+                    subtitleField = fallbackField;
+                    subtitleView = fallbackView;
+                    CharSequence fbCs = subtitleView.getText();
+                    raw = fbCs != null ? fbCs.toString() : "";
+                    parts = parseSettingsSubtitle(raw);
+                    hasPhonePart = AccountPhoneMatcher.isPhoneForUser(parts.phonePart, user);
+                }
+            }
+        }
+
+        if (subtitleView == null) return;
         if (!hasPhonePart) {
             if (!SpoilerRenderer.isModifiedByHidePhone(subtitleView)) {
                 return;
@@ -526,8 +659,8 @@ public class HidePhone {
             TextView target = SpoilerRenderer.clearAllAndRestoreIfSwapped(
                     settingsActivity, subtitleField, subtitleView, null);
             SpoilerRenderer.markModifiedByHidePhone(target);
-            if (!suffixOnly.isEmpty()) {
-                target.setText(suffixOnly);
+            if (!parts.suffixOnly.isEmpty()) {
+                target.setText(parts.suffixOnly);
                 target.setVisibility(View.VISIBLE);
             } else {
                 target.setText("");
@@ -538,7 +671,7 @@ public class HidePhone {
 
         // MODE_SPOILER
         SpoilerRenderer.applySpoilerOrBlurToView(
-                settingsActivity, subtitleField, subtitleView, phonePart, restPart);
+                settingsActivity, subtitleField, subtitleView, parts.phonePart, parts.restPart);
     }
 
     private static TextView findTextDetailTextView(Object container) {
