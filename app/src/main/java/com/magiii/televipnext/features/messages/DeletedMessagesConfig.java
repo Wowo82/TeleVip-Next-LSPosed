@@ -37,7 +37,10 @@ public final class DeletedMessagesConfig {
     public static final int[] TTL_PRESET_DAYS = {0, 7, 30, 90};
 
     private static final String PREF_IGNORE_BOTS = "showDeletedIgnoreBots";
+    private static final String PREF_IGNORE_OWN = "showDeletedIgnoreOwn";
     private static final String PREF_ARCHIVE_ENABLED = "showDeletedArchiveEnabled";
+    private static final String PREF_SAVE_MEDIA = "showDeletedSaveMedia";
+    private static final String PREF_HIGHLIGHT_BUBBLE = "showDeletedHighlightBubble";
     private static final String PREF_BADGE_PARTS = "showDeletedBadgePartsMask";
     private static final String PREF_COLOR_PRESET = "showDeletedColorPresetInt";
     private static final String PREF_TTL_DAYS = "showDeletedTtlDaysInt";
@@ -49,7 +52,10 @@ public final class DeletedMessagesConfig {
 
     public static final class Snapshot {
         public final boolean ignoreBots;
+        public final boolean ignoreOwnMessages;
         public final boolean archiveEnabled;
+        public final boolean saveMediaFiles;
+        public final boolean highlightBubble;
         public final int badgeParts;
         public final int colorPreset;
         public final int ttlDays;
@@ -57,13 +63,19 @@ public final class DeletedMessagesConfig {
 
         public Snapshot(
                 boolean ignoreBots,
+                boolean ignoreOwnMessages,
                 boolean archiveEnabled,
+                boolean saveMediaFiles,
+                boolean highlightBubble,
                 int badgeParts,
                 int colorPreset,
                 int ttlDays,
                 Map<Long, String> excludedDialogs) {
             this.ignoreBots = ignoreBots;
+            this.ignoreOwnMessages = ignoreOwnMessages;
             this.archiveEnabled = archiveEnabled;
+            this.saveMediaFiles = saveMediaFiles;
+            this.highlightBubble = highlightBubble;
             this.badgeParts = normalizeBadgeParts(badgeParts);
             this.colorPreset = clampColorPreset(colorPreset);
             this.ttlDays = normalizeTtlDays(ttlDays);
@@ -92,8 +104,14 @@ public final class DeletedMessagesConfig {
     private static Snapshot readFromPrefs() {
         boolean ignoreBots = ConfigPreferences.contains(PREF_IGNORE_BOTS)
                 && ConfigPreferences.getBoolean(PREF_IGNORE_BOTS);
+        boolean ignoreOwn = ConfigPreferences.contains(PREF_IGNORE_OWN)
+                && ConfigPreferences.getBoolean(PREF_IGNORE_OWN);
         boolean archiveEnabled = !ConfigPreferences.contains(PREF_ARCHIVE_ENABLED)
                 || ConfigPreferences.getBoolean(PREF_ARCHIVE_ENABLED);
+        boolean saveMedia = !ConfigPreferences.contains(PREF_SAVE_MEDIA)
+                || ConfigPreferences.getBoolean(PREF_SAVE_MEDIA);
+        boolean highlightBubble = ConfigPreferences.contains(PREF_HIGHLIGHT_BUBBLE)
+                && ConfigPreferences.getBoolean(PREF_HIGHLIGHT_BUBBLE);
         int badgeParts = ConfigPreferences.contains(PREF_BADGE_PARTS)
                 ? normalizeBadgeParts(ConfigPreferences.getInt(PREF_BADGE_PARTS))
                 : DEFAULT_BADGE_PARTS;
@@ -103,8 +121,8 @@ public final class DeletedMessagesConfig {
                 ? ConfigPreferences.getInt(PREF_TTL_DAYS) : 0;
         String rawExcluded = ConfigPreferences.contains(PREF_EXCLUDED_CHATS)
                 ? ConfigPreferences.getString(PREF_EXCLUDED_CHATS) : "";
-        return new Snapshot(ignoreBots, archiveEnabled, badgeParts, color, ttl,
-                parseExcludedDialogs(rawExcluded));
+        return new Snapshot(ignoreBots, ignoreOwn, archiveEnabled, saveMedia, highlightBubble,
+                badgeParts, color, ttl, parseExcludedDialogs(rawExcluded));
     }
 
     public static boolean isIgnoreBots() {
@@ -116,12 +134,39 @@ public final class DeletedMessagesConfig {
         invalidateCache();
     }
 
+    public static boolean isIgnoreOwnMessages() {
+        return load().ignoreOwnMessages;
+    }
+
+    public static void setIgnoreOwnMessages(boolean value) {
+        ConfigPreferences.putBoolean(PREF_IGNORE_OWN, value);
+        invalidateCache();
+    }
+
     public static boolean isArchiveEnabled() {
         return load().archiveEnabled;
     }
 
     public static void setArchiveEnabled(boolean value) {
         ConfigPreferences.putBoolean(PREF_ARCHIVE_ENABLED, value);
+        invalidateCache();
+    }
+
+    public static boolean isSaveMediaFiles() {
+        return load().saveMediaFiles;
+    }
+
+    public static void setSaveMediaFiles(boolean value) {
+        ConfigPreferences.putBoolean(PREF_SAVE_MEDIA, value);
+        invalidateCache();
+    }
+
+    public static boolean isHighlightBubble() {
+        return load().highlightBubble;
+    }
+
+    public static void setHighlightBubble(boolean value) {
+        ConfigPreferences.putBoolean(PREF_HIGHLIGHT_BUBBLE, value);
         invalidateCache();
     }
 

@@ -32,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class DeletedMessageDatabase extends SQLiteOpenHelper {
 
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
     private static final String DB_NAME = "deletedMessages.db";
     private static final String TABLE = "deleted_messages";
     private static final int MAX_EXPORT_RAW_BYTES = 64 * 1024;
@@ -57,6 +57,7 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
         public final long deletedAtMs;
         public final boolean isChannel;
         public final byte[] rawData;
+        public final String mediaPath;
 
         public DeletedEntry(
                 int account,
@@ -71,6 +72,24 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
                 long deletedAtMs,
                 boolean isChannel,
                 byte[] rawData) {
+            this(account, dialogId, msgId, senderId, senderName, dialogTitle,
+                    messageText, mediaSummary, sentAtSec, deletedAtMs, isChannel, rawData, "");
+        }
+
+        public DeletedEntry(
+                int account,
+                long dialogId,
+                int msgId,
+                long senderId,
+                String senderName,
+                String dialogTitle,
+                String messageText,
+                String mediaSummary,
+                long sentAtSec,
+                long deletedAtMs,
+                boolean isChannel,
+                byte[] rawData,
+                String mediaPath) {
             this.account = account;
             this.dialogId = dialogId;
             this.msgId = msgId;
@@ -83,6 +102,7 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
             this.deletedAtMs = deletedAtMs;
             this.isChannel = isChannel;
             this.rawData = rawData;
+            this.mediaPath = mediaPath != null ? mediaPath : "";
         }
     }
 
@@ -157,6 +177,7 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
                 + "deleted_at INTEGER NOT NULL, "
                 + "is_channel INTEGER DEFAULT 0, "
                 + "raw_data BLOB, "
+                + "media_path TEXT DEFAULT '', "
                 + "PRIMARY KEY (account, dialog_id, msg_id)"
                 + ");");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_del_deleted_at ON " + TABLE + " (deleted_at DESC);");
@@ -166,6 +187,11 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         onCreate(db);
+        if (oldVersion < 2) {
+            try {
+                db.execSQL("ALTER TABLE " + TABLE + " ADD COLUMN media_path TEXT DEFAULT '';");
+            } catch (Throwable ignored) {}
+        }
     }
 
     public static void warmCacheAsync() {
@@ -254,9 +280,10 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
             if (entry.rawData != null && entry.rawData.length > 0) {
                 cv.put("raw_data", entry.rawData);
             }
+            cv.put("media_path", entry.mediaPath);
             long inserted = db.insertWithOnConflict(TABLE, null, cv, SQLiteDatabase.CONFLICT_IGNORE);
             if (inserted == -1L) {
-                // Keep original deleted_at, only enrich empty fields or missing raw_data
+                // Keep original deleted_at, only enrich empty fields or missing raw_data/media_path
                 ContentValues patch = new ContentValues();
                 if (!entry.messageText.isEmpty()) patch.put("message_text", entry.messageText);
                 if (!entry.mediaSummary.isEmpty()) patch.put("media_summary", entry.mediaSummary);
@@ -265,6 +292,7 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
                 if (entry.senderId != 0L) patch.put("sender_id", entry.senderId);
                 if (entry.sentAtSec > 0L) patch.put("sent_at", entry.sentAtSec);
                 if (entry.rawData != null && entry.rawData.length > 0) patch.put("raw_data", entry.rawData);
+                if (!entry.mediaPath.isEmpty()) patch.put("media_path", entry.mediaPath);
                 if (patch.size() > 0) {
                     db.update(TABLE, patch, "account = ? AND dialog_id = ? AND msg_id = ?",
                             new String[]{String.valueOf(entry.account), String.valueOf(entry.dialogId), String.valueOf(entry.msgId)});
@@ -282,7 +310,7 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
             SQLiteDatabase db = getReadableDatabase();
             if (dialogId != 0L) {
                 c = db.rawQuery("SELECT account, dialog_id, msg_id, sender_id, sender_name, dialog_title, "
-                                + "message_text, media_summary, sent_at, deleted_at, is_channel, raw_data FROM " + TABLE
+                                + "message_text, media_summary, sent_at, deleted_at, is_channel, media_path, raw_data FROM " + TABLE
                                 + " WHERE account = ? AND dialog_id = ? AND msg_id = ? LIMIT 1",
                         new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)});
                 if (c.moveToFirst()) return readEntry(c, true);
@@ -291,7 +319,7 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
             }
             if (!isChannel) {
                 c = db.rawQuery("SELECT account, dialog_id, msg_id, sender_id, sender_name, dialog_title, "
-                                + "message_text, media_summary, sent_at, deleted_at, is_channel, raw_data FROM " + TABLE
+                                + "message_text, media_summary, sent_at, deleted_at, is_channel, media_path, raw_data FROM " + TABLE
                                 + " WHERE account = ? AND is_channel = 0 AND msg_id = ? ORDER BY deleted_at DESC LIMIT 1",
                         new String[]{String.valueOf(account), String.valueOf(msgId)});
                 if (c.moveToFirst()) return readEntry(c, true);
@@ -311,7 +339,7 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
             SQLiteDatabase db = getReadableDatabase();
             StringBuilder sql = new StringBuilder(
                     "SELECT account, dialog_id, msg_id, sender_id, sender_name, dialog_title, "
-                            + "message_text, media_summary, sent_at, deleted_at, is_channel FROM " + TABLE
+                            + "message_text, media_summary, sent_at, deleted_at, is_channel, media_path FROM " + TABLE
                             + " WHERE account = ?");
             List<String> args = new ArrayList<>();
             args.add(String.valueOf(account));
@@ -351,7 +379,7 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
             SQLiteDatabase db = getReadableDatabase();
             StringBuilder sql = new StringBuilder(
                     "SELECT account, dialog_id, msg_id, sender_id, sender_name, dialog_title, "
-                            + "message_text, media_summary, sent_at, deleted_at, is_channel, raw_data FROM " + TABLE
+                            + "message_text, media_summary, sent_at, deleted_at, is_channel, media_path, raw_data FROM " + TABLE
                             + " WHERE account = ?");
             List<String> args = new ArrayList<>();
             args.add(String.valueOf(account));
@@ -413,23 +441,47 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
         try {
             File f = new File(getDatabasePath());
             if (f.exists()) size = f.length();
+            size += DeletedMediaVault.getTotalMediaBytes();
         } catch (Throwable ignored) {}
         return new ArchiveStats(total, dialogs, size);
+    }
+
+    private static List<String> queryMediaPaths(SQLiteDatabase db, String where, String[] args) {
+        List<String> out = new ArrayList<>();
+        Cursor c = null;
+        try {
+            c = db.rawQuery("SELECT media_path FROM " + TABLE + " WHERE " + where
+                    + " AND media_path IS NOT NULL AND media_path != ''", args);
+            while (c.moveToNext()) {
+                String p = c.getString(0);
+                if (p != null && !p.isEmpty()) out.add(p);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (c != null) try { c.close(); } catch (Throwable ignored) {}
+        }
+        return out;
     }
 
     public int deleteEntry(int account, long dialogId, int msgId, boolean isChannel) {
         removeTimestampCache(account, dialogId, msgId, isChannel);
         try {
             SQLiteDatabase db = getWritableDatabase();
+            String where;
+            String[] args;
             if (dialogId != 0L) {
-                return db.delete(TABLE, "account = ? AND dialog_id = ? AND msg_id = ?",
-                        new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)});
+                where = "account = ? AND dialog_id = ? AND msg_id = ?";
+                args = new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)};
+            } else if (!isChannel) {
+                where = "account = ? AND is_channel = 0 AND msg_id = ?";
+                args = new String[]{String.valueOf(account), String.valueOf(msgId)};
+            } else {
+                return 0;
             }
-            if (!isChannel) {
-                return db.delete(TABLE, "account = ? AND is_channel = 0 AND msg_id = ?",
-                        new String[]{String.valueOf(account), String.valueOf(msgId)});
-            }
-            return 0;
+            List<String> mediaPaths = queryMediaPaths(db, where, args);
+            int removed = db.delete(TABLE, where, args);
+            DeletedMediaVault.deleteFilesSafe(mediaPaths);
+            return removed;
         } catch (Throwable t) {
             Logger.e(t);
             return 0;
@@ -439,12 +491,15 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
     public int deleteDialogEntries(int account, long dialogId) {
         try {
             SQLiteDatabase db = getWritableDatabase();
-            int removed = db.delete(TABLE, "account = ? AND dialog_id = ?",
-                    new String[]{String.valueOf(account), String.valueOf(dialogId)});
+            String where = "account = ? AND dialog_id = ?";
+            String[] args = new String[]{String.valueOf(account), String.valueOf(dialogId)};
+            List<String> mediaPaths = queryMediaPaths(db, where, args);
+            int removed = db.delete(TABLE, where, args);
             if (removed > 0) {
                 String prefix = account + ":" + dialogId + ":";
                 DELETED_AT_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
             }
+            DeletedMediaVault.deleteFilesSafe(mediaPaths);
             return removed;
         } catch (Throwable t) {
             Logger.e(t);
@@ -455,9 +510,13 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
     public int clearAccount(int account) {
         try {
             SQLiteDatabase db = getWritableDatabase();
-            int removed = db.delete(TABLE, "account = ?", new String[]{String.valueOf(account)});
+            String where = "account = ?";
+            String[] args = new String[]{String.valueOf(account)};
+            List<String> mediaPaths = queryMediaPaths(db, where, args);
+            int removed = db.delete(TABLE, where, args);
             String prefix = account + ":";
             DELETED_AT_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
+            DeletedMediaVault.deleteFilesSafe(mediaPaths);
             return removed;
         } catch (Throwable t) {
             Logger.e(t);
@@ -470,10 +529,14 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
         long cutoff = System.currentTimeMillis() - ttlDays * 24L * 60L * 60L * 1000L;
         try {
             SQLiteDatabase db = getWritableDatabase();
-            int removed = db.delete(TABLE, "deleted_at < ?", new String[]{String.valueOf(cutoff)});
+            String where = "deleted_at < ?";
+            String[] args = new String[]{String.valueOf(cutoff)};
+            List<String> mediaPaths = queryMediaPaths(db, where, args);
+            int removed = db.delete(TABLE, where, args);
             if (removed > 0) {
                 DELETED_AT_CACHE.entrySet().removeIf(e -> e.getValue() < cutoff);
             }
+            DeletedMediaVault.deleteFilesSafe(mediaPaths);
             return removed;
         } catch (Throwable t) {
             Logger.e(t);
@@ -482,7 +545,8 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
     }
 
     private static DeletedEntry readEntry(Cursor c, boolean includeRaw) {
-        byte[] raw = includeRaw ? c.getBlob(11) : null;
+        String mediaPath = c.getString(11);
+        byte[] raw = includeRaw ? c.getBlob(12) : null;
         return new DeletedEntry(
                 c.getInt(0),
                 c.getLong(1),
@@ -495,7 +559,8 @@ public class DeletedMessageDatabase extends SQLiteOpenHelper {
                 c.getLong(8),
                 c.getLong(9),
                 c.getInt(10) != 0,
-                raw
+                raw,
+                mediaPath
         );
     }
 

@@ -7,6 +7,7 @@ import android.os.Process;
 import android.text.TextUtils;
 import android.util.SparseArray;
 
+import com.magiii.televipnext.Database.DeletedMediaVault;
 import com.magiii.televipnext.Database.DeletedMessageDatabase;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
@@ -132,6 +133,9 @@ public class MessageStorage {
                                 if (!disallowed && (flags & ShowDeletedMessages.FLAG_DELETED) != 0) {
                                     continue;
                                 }
+                                if (!disallowed && cfg.ignoreOwnMessages && ShowDeletedMessages.isOutgoingFlags(flags)) {
+                                    disallowed = true;
+                                }
 
                                 Object rawTlMsg = null;
                                 if (!disallowed && needDeserialize) {
@@ -180,7 +184,8 @@ public class MessageStorage {
 
                                 if (shouldArchiveRow) {
                                     DeletedMessageDatabase.DeletedEntry entry = buildArchiveEntry(
-                                            account, lastDialogId, mid, flags, isChannelRow, nowMs, rawTlMsg, rawBytes);
+                                            account, lastDialogId, mid, flags, isChannelRow, nowMs, rawTlMsg, rawBytes,
+                                            cfg.saveMediaFiles);
                                     if (entry != null) {
                                         entriesToArchive.add(entry);
                                     }
@@ -264,6 +269,182 @@ public class MessageStorage {
                     for (Map.Entry<Long, ArrayList<Integer>> e : notifyByChannel.entrySet()) {
                         NotificationCenter.postMessagesDeleted(account, e.getValue(), e.getKey());
                     }
+                });
+            }
+        });
+    }
+
+    private static final int MAX_REMOTE_WIPE_MARK_LIMIT = 500;
+
+    /**
+     * Marks up to {@value #MAX_REMOTE_WIPE_MARK_LIMIT} most-recent cached messages in {@code dialogId}
+     * (with {@code mid <= maxId} when {@code maxId > 0}) as {@code FLAG_DELETED} and archives them
+     * to the Vault when a remote 2-way Clear History / Delete Chat wipe is intercepted.
+     */
+    public static void markDialogMessagesDeletedUpTo(MessagesStorage messagesStorage, final long dialogId, final int maxId) {
+        if (messagesStorage == null || dialogId == 0L) return;
+
+        final int account = messagesStorage.getCurrentAccount();
+        final DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
+        if (cfg.isDialogExcluded(dialogId)) return;
+        final long nowMs = System.currentTimeMillis();
+
+        postToStorage(messagesStorage, () -> {
+            ArrayList<Integer> markedIds = new ArrayList<>();
+            ArrayList<Integer> disallowedIds = null;
+            boolean sawChannelRow = false;
+            List<DeletedMessageDatabase.DeletedEntry> entriesToArchive = cfg.archiveEnabled ? new ArrayList<>() : null;
+            Set<Integer> archivedMids = cfg.archiveEnabled ? new HashSet<>() : null;
+            final boolean needDeserialize = cfg.archiveEnabled || cfg.ignoreBots;
+            final String maxClause = maxId > 0 ? (" AND mid <= " + maxId) : "";
+
+            try {
+                SQLiteDatabase db = messagesStorage.getDatabase();
+                if (db == null) return;
+
+                for (int i = 0; i < 2; ++i) {
+                    final String table = i == 0 ? "messages_v2" : "messages_topics";
+                    final boolean isTopics = (i == 1);
+                    String query = (isTopics
+                            ? "SELECT data,mid FROM messages_topics WHERE uid = "
+                            : "SELECT data,mid,is_channel FROM messages_v2 WHERE uid = ")
+                            + dialogId + " AND mid > 0" + maxClause
+                            + " ORDER BY mid DESC LIMIT " + MAX_REMOTE_WIPE_MARK_LIMIT + ";";
+                    String update = "UPDATE " + table + " SET data = ? WHERE uid = ? AND mid = ?";
+                    List<Integer> disallowedMidsInTable = null;
+
+                    SQLiteCursor cursor = null;
+                    SQLitePreparedStatement state = null;
+                    try {
+                        cursor = db.queryFinalized(query, new Object[]{});
+                        state = db.executeFast(update);
+                        if (cursor == null || state == null) continue;
+
+                        while (cursor.next()) {
+                            NativeByteBuffer data = cursor.byteBufferValue(0);
+                            if (data == null || data.nativeByteBuffer == null) continue;
+                            try {
+                                int mid = cursor.intValue(1);
+                                boolean isChannelRow = isTopics ? (dialogId < 0L) : (cursor.intValue(2) != 0);
+                                if (isChannelRow) sawChannelRow = true;
+
+                                data.position(4);
+                                int flags = data.readInt32(true);
+                                if ((flags & ShowDeletedMessages.FLAG_DELETED) != 0) {
+                                    continue;
+                                }
+
+                                boolean disallowed = cfg.ignoreOwnMessages && ShowDeletedMessages.isOutgoingFlags(flags);
+                                Object rawTlMsg = null;
+                                if (!disallowed && needDeserialize) {
+                                    rawTlMsg = tryDeserializeMessage(data);
+                                    if (cfg.ignoreBots && isBotMessage(account, dialogId, flags, rawTlMsg)) {
+                                        disallowed = true;
+                                    }
+                                }
+
+                                if (disallowed) {
+                                    if (disallowedMidsInTable == null) disallowedMidsInTable = new ArrayList<>();
+                                    disallowedMidsInTable.add(mid);
+                                    if (disallowedIds == null) disallowedIds = new ArrayList<>();
+                                    if (!disallowedIds.contains(mid)) disallowedIds.add(mid);
+                                    continue;
+                                }
+
+                                flags |= ShowDeletedMessages.FLAG_DELETED;
+                                data.position(4);
+                                data.writeInt32(flags);
+                                data.position(0);
+
+                                byte[] rawBytes = null;
+                                boolean shouldArchiveRow = entriesToArchive != null && archivedMids.add(mid);
+                                if (shouldArchiveRow) {
+                                    rawBytes = data.readAllBytes();
+                                }
+
+                                state.requery();
+                                state.bindByteBuffer(1, data);
+                                state.bindLong(2, dialogId);
+                                state.bindInteger(3, mid);
+                                state.step();
+
+                                DeletedMessageDatabase.putTimestampCache(account, dialogId, mid, nowMs, isChannelRow);
+                                if (!markedIds.contains(mid)) markedIds.add(mid);
+
+                                if (shouldArchiveRow) {
+                                    DeletedMessageDatabase.DeletedEntry entry = buildArchiveEntry(
+                                            account, dialogId, mid, flags, isChannelRow, nowMs, rawTlMsg, rawBytes,
+                                            cfg.saveMediaFiles);
+                                    if (entry != null) {
+                                        entriesToArchive.add(entry);
+                                    }
+                                }
+                            } finally {
+                                data.reuse();
+                            }
+                        }
+                    } catch (Throwable e) {
+                        if (!isTopics) Logger.e(e);
+                    } finally {
+                        if (cursor != null) {
+                            try { cursor.dispose(); } catch (Throwable ignored) {}
+                        }
+                        if (state != null) {
+                            try { state.dispose(); } catch (Throwable ignored) {}
+                        }
+                    }
+
+                    if (disallowedMidsInTable != null && !disallowedMidsInTable.isEmpty()) {
+                        SQLitePreparedStatement delState = null;
+                        try {
+                            delState = db.executeFast("DELETE FROM " + table + " WHERE uid = ? AND mid = ?");
+                            if (delState != null) {
+                                for (int mid : disallowedMidsInTable) {
+                                    delState.requery();
+                                    delState.bindLong(1, dialogId);
+                                    delState.bindInteger(2, mid);
+                                    delState.step();
+                                }
+                            }
+                        } catch (Throwable e) {
+                            Logger.e(e);
+                        } finally {
+                            if (delState != null) {
+                                try { delState.dispose(); } catch (Throwable ignored) {}
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable e) {
+                Logger.e(e);
+            }
+
+            if (entriesToArchive != null && !entriesToArchive.isEmpty()) {
+                final List<DeletedMessageDatabase.DeletedEntry> toSave = entriesToArchive;
+                Handlers.STORAGE.post(() -> {
+                    DeletedMessageDatabase archiveDb = DeletedMessageDatabase.getInstance();
+                    if (archiveDb == null) return;
+                    for (DeletedMessageDatabase.DeletedEntry entry : toSave) {
+                        archiveDb.saveEntrySync(entry);
+                    }
+                });
+            }
+
+            final long resolvedChannelId = (sawChannelRow && dialogId < 0L) ? -dialogId : 0L;
+            if (!markedIds.isEmpty()) {
+                final ArrayList<Integer> finalMarked = markedIds;
+                Handlers.MAIN.post(() -> {
+                    markInMemoryDialogMessages(account, dialogId, resolvedChannelId, finalMarked);
+                    MessageTimeModifier.refreshVisibleDeletedMessages(dialogId, finalMarked);
+                });
+            }
+
+            if (disallowedIds != null && !disallowedIds.isEmpty()) {
+                final ArrayList<Integer> finalDisallowed = disallowedIds;
+                ShowDeletedMessages.allowLocalDeleteIds(finalDisallowed, 3000L);
+                Handlers.MAIN.post(() -> {
+                    pruneInMemoryMessages(account, dialogId, resolvedChannelId, finalDisallowed);
+                    NotificationCenter.postMessagesDeleted(account, finalDisallowed, resolvedChannelId);
                 });
             }
         });
@@ -729,7 +910,8 @@ public class MessageStorage {
             boolean isChannel,
             long deletedAtMs,
             Object rawTlMsg,
-            byte[] rawBytes) {
+            byte[] rawBytes,
+            boolean saveMediaFiles) {
         long senderId = resolveSenderId(account, dialogId, flags, rawTlMsg);
         String senderName = resolvePeerTitleForAccount(account, senderId);
         String dialogTitle = resolvePeerTitleForAccount(account, dialogId);
@@ -748,6 +930,10 @@ public class MessageStorage {
             mediaSummary = describeMessageMedia(rawTlMsg);
         }
 
+        String mediaPath = (saveMediaFiles && rawTlMsg != null)
+                ? DeletedMediaVault.backupMediaForMessage(account, dialogId, mid, rawTlMsg)
+                : "";
+
         return new DeletedMessageDatabase.DeletedEntry(
                 account,
                 dialogId,
@@ -760,7 +946,8 @@ public class MessageStorage {
                 sentAtSec,
                 deletedAtMs,
                 isChannel,
-                rawBytes);
+                rawBytes,
+                mediaPath);
     }
 
     /**
@@ -982,6 +1169,43 @@ public class MessageStorage {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    private static void markInMemoryDialogMessages(int account, long dialogId, long channelId, ArrayList<Integer> msgIds) {
+        if (msgIds == null || msgIds.isEmpty()) return;
+        try {
+            MessagesController mc = MessagesController.getInstance(account);
+            if (mc == null || mc.getMessagesControllerObject() == null) return;
+            Set<Integer> targetIds = new HashSet<>(msgIds);
+            if (channelId == 0L) {
+                SparseArray<Object> byIds = mc.getDialogMessagesByIds();
+                if (byIds != null) {
+                    for (int id : msgIds) {
+                        Object msgObj = byIds.get(id);
+                        if (msgObj != null) {
+                            TLRPC.Message owner = new MessageObject(msgObj).getMessageOwner();
+                            if (owner != null && owner.get_Message() != null) {
+                                owner.setFlags(owner.getFlags() | ShowDeletedMessages.FLAG_DELETED);
+                            }
+                        }
+                    }
+                }
+            }
+            if (dialogId != 0L) {
+                LongSparseArray dialogMessage = mc.getDialogMessage();
+                ArrayList<Object> list = dialogMessage != null ? dialogMessage.get(dialogId) : null;
+                if (list != null && !list.isEmpty()) {
+                    for (Object msgObj : list) {
+                        try {
+                            TLRPC.Message owner = new MessageObject(msgObj).getMessageOwner();
+                            if (owner != null && owner.get_Message() != null && targetIds.contains(owner.getId())) {
+                                owner.setFlags(owner.getFlags() | ShowDeletedMessages.FLAG_DELETED);
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static void pruneInMemoryMessages(int account, long dialogId, long channelId, ArrayList<Integer> msgIds) {

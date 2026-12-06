@@ -96,6 +96,7 @@ public class MessageTimeModifier {
                                         }
                                     }));
                     initPendingIdRefreshHooks(cellCls, msgObjCls);
+                    DeletedBubbleHighlighter.init();
                 }
             } catch (Throwable e) {
                 Logger.e(e);
@@ -277,6 +278,9 @@ public class MessageTimeModifier {
             pb.setMsgMethod.invoke(cellView, pb.args);
             cellView.requestLayout();
             cellView.invalidate();
+            if (cellView.getParent() instanceof View) {
+                ((View) cellView.getParent()).invalidate();
+            }
         } catch (Throwable t) {
             if (clearedField != null) {
                 try {

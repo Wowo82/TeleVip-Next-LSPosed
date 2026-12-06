@@ -568,6 +568,49 @@ final class UiMappingResolver {
         return found;
     }
 
+    /**
+     * Full-R8 fallback (e.g. Nekogram where R8 horizontally merges {@code ActionBarMenuOnItemClick}
+     * into a shared base class and inlines {@code setActionBarMenuOnItemClick}):
+     * traces {@code ActionBar -> ActionBarMenu (LinearLayout) -> onItemClick(int) -> actionBar.cbField.onItemClick(int)}.
+     * Returns {@code {abMenuClickDesc, cbFieldName, onItemClickMethodName}} or {@code null}.
+     */
+    static String[] findActionBarMenuOnItemClickViaMenu(DexScanner scanner, String actionBarDesc) {
+        if (scanner == null || actionBarDesc == null) return null;
+        Set<String> seenMenus = new HashSet<>();
+        for (DexScanner.FieldInfo abField : scanner.getFields(actionBarDesc)) {
+            if (abField.isStatic) continue;
+            String menuDesc = abField.typeDesc;
+            if (!menuDesc.startsWith("L") || menuDesc.startsWith("Ljava/")
+                    || menuDesc.startsWith("Landroid/") || menuDesc.startsWith("Landroidx/")) {
+                continue;
+            }
+            if (!seenMenus.add(menuDesc)) continue;
+            if (!scanner.isSubclassOf(menuDesc, "Landroid/widget/LinearLayout;")) continue;
+            for (DexScanner.MethodInfo m : scanner.getMethods(menuDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                        || !"I".equals(m.paramDescs[0]) || m.getInsnsSize() > 25) {
+                    continue;
+                }
+                List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
+                        menuDesc, m.name, m.paramDescs, actionBarDesc);
+                List<DexScanner.MethodRef> calls = scanner.getCalledMethodsInMethod(
+                        menuDesc, m.name, m.paramDescs, null);
+                for (DexScanner.FieldInfo r : reads) {
+                    if (r.isStatic || !r.typeDesc.startsWith("L")) continue;
+                    for (DexScanner.MethodRef c : calls) {
+                        if (r.typeDesc.equals(c.ownerDesc)
+                                && "V".equals(c.returnDesc)
+                                && c.paramDescs.length == 1
+                                && "I".equals(c.paramDescs[0])) {
+                            return new String[]{r.typeDesc, r.name, c.name};
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
 
     static String findChatMessageCell(DexScanner scanner, String msgObjDesc) {
         String found = scanner.findClassByPredicate("Lorg/telegram/ui/Cells/", (desc, fields, methods) ->

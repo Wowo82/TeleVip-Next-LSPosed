@@ -8,6 +8,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -16,6 +17,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
@@ -35,13 +37,17 @@ import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.magiii.televipnext.Class.ClassLoad;
+import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigItem;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.Database.DeletedMediaVault;
 import com.magiii.televipnext.Database.DeletedMessageDatabase;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.filters.MessageSnapshotExtractor;
@@ -55,17 +61,20 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
+import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.ActionBar.Theme;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -78,6 +87,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Unified 2-tab bottom sheet for the Deleted Messages suite:
@@ -110,6 +120,25 @@ public final class DeletedMessagesSheet {
     private DeletedMessagesSheet() {}
 
     public static void show(Context ctx, UiDesign.Palette palette, Runnable onChanged) {
+        showInternal(ctx, palette, false, 0L, null, null, onChanged);
+    }
+
+    /**
+     * Opens the Deleted Messages sheet directly on the Vault tab pre-filtered to {@code dialogId},
+     * invoked from {@code ChatActivity}'s 3-dot overflow menu.
+     */
+    public static void showForChat(Context ctx, long dialogId, String chatTitle, Object activeChatActivity) {
+        showInternal(ctx, null, true, dialogId, chatTitle, activeChatActivity, null);
+    }
+
+    private static void showInternal(
+            Context ctx,
+            UiDesign.Palette palette,
+            final boolean openOnVault,
+            final long initialDialogId,
+            final String initialChatTitle,
+            final Object activeChatActivity,
+            Runnable onChanged) {
         final Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
 
@@ -122,19 +151,21 @@ public final class DeletedMessagesSheet {
             final Runnable[] hideToastHolder = new Runnable[1];
             final Runnable[] pendingSearchHolder = new Runnable[1];
             final AtomicBoolean dismissed = new AtomicBoolean(false);
+            final String headerSub = (openOnVault && initialChatTitle != null && !initialChatTitle.isEmpty())
+                    ? initialChatTitle : null;
 
             final UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.ShowDeletedMessages), null, 0.92f, 780);
+                    activity, p, mediumTf, Translator.get(Keys.ShowDeletedMessages), headerSub, 0.92f, 780);
             sheet.enableKeyboardInsets();
             final TextView toastView = sheet.attachToastOverlay();
             final LinearLayout content = sheet.content;
 
-            // Pinned 2-tab bar: Settings (default) | Vault
+            // Pinned 2-tab bar: Settings (default from Settings) | Vault (default from Chat menu)
             final UiDesign.SegmentedTabBar tabBar = new UiDesign.SegmentedTabBar(
                     activity,
                     new String[]{Translator.get(Keys.DeletedTabSettings), Translator.get(Keys.DeletedTabArchive)},
                     p,
-                    0);
+                    openOnVault ? 1 : 0);
             LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 40));
             tabLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, 10));
@@ -142,9 +173,10 @@ public final class DeletedMessagesSheet {
 
             final LinearLayout settingsContainer = new LinearLayout(activity);
             settingsContainer.setOrientation(LinearLayout.VERTICAL);
+            settingsContainer.setVisibility(openOnVault ? View.GONE : View.VISIBLE);
             final LinearLayout archiveContainer = new LinearLayout(activity);
             archiveContainer.setOrientation(LinearLayout.VERTICAL);
-            archiveContainer.setVisibility(View.GONE);
+            archiveContainer.setVisibility(openOnVault ? View.VISIBLE : View.GONE);
 
             content.addView(settingsContainer, matchWrap());
             content.addView(archiveContainer, matchWrap());
@@ -163,8 +195,9 @@ public final class DeletedMessagesSheet {
                     });
 
             buildVaultTab(
-                    activity, p, mediumTf, rtl, account, mainHandler, dismissed,
+                    activity, sheet, p, mediumTf, rtl, account, mainHandler, dismissed,
                     toastView, hideToastHolder, pendingSearchHolder,
+                    initialDialogId, initialChatTitle, activeChatActivity,
                     archiveContainer, reloadArchiveHolder, notifyChanged);
 
             tabBar.setOnTabSelectedListener(index -> {
@@ -194,12 +227,48 @@ public final class DeletedMessagesSheet {
         }
     }
 
+    /**
+     * Jumps directly to {@code msgId} inside {@code dialogId}: scrolls immediately when already inside
+     * the target {@code ChatActivity}, or opens a new {@code ChatActivity(Bundle)} fragment otherwise.
+     */
+    public static boolean jumpToMessage(Activity activity, Object activeChatActivity, long dialogId, int msgId) {
+        if (activity == null || activity.isFinishing() || dialogId == 0L || msgId <= 0) return false;
+        try {
+            if (activeChatActivity != null
+                    && ShowDeletedMessages.extractChatActivityDialogId(activeChatActivity) == dialogId) {
+                new ChatActivity(activeChatActivity).scrollToMessageId(msgId, 0, true, 0, true, 0);
+                return true;
+            }
+            Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+            if (chatCls == null) return false;
+            Constructor<?> ctor = chatCls.getDeclaredConstructor(Bundle.class);
+            ctor.setAccessible(true);
+            Bundle args = new Bundle();
+            if (dialogId > 0L) {
+                if ((dialogId & 0x4000000000000000L) != 0L) {
+                    args.putInt("enc_id", (int) (dialogId & 0xFFFFFFFFL));
+                } else {
+                    args.putLong("user_id", dialogId);
+                }
+            } else {
+                args.putLong("chat_id", -dialogId);
+            }
+            args.putInt("message_id", msgId);
+            Object fragment = ctor.newInstance(args);
+            return NativeFeatureNavigator.presentFragment(activity, fragment, false, false);
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
     // =========================================================================
     // TAB 1: VAULT BROWSER
     // =========================================================================
 
     private static void buildVaultTab(
             final Activity activity,
+            final UiBottomSheet sheet,
             final UiDesign.Palette p,
             final Typeface mediumTf,
             final boolean rtl,
@@ -209,13 +278,17 @@ public final class DeletedMessagesSheet {
             final TextView toastView,
             final Runnable[] hideToastHolder,
             final Runnable[] pendingSearch,
+            final long initialDialogId,
+            final String initialChatTitle,
+            final Object activeChatActivity,
             final LinearLayout parent,
             final Runnable[] reloadHolder,
             final Runnable onChanged) {
 
-        final long[] selectedDialogId = {0L};
+        final long[] selectedDialogId = {initialDialogId};
         final String[] searchQuery = {""};
         final int[] currentLimit = {PAGE_SIZE};
+        final AtomicInteger reloadGen = new AtomicInteger(0);
 
         // 1. Stats + Actions Card
         LinearLayout headerCard = createCard(activity, p);
@@ -290,7 +363,10 @@ public final class DeletedMessagesSheet {
         listLp.topMargin = dp(activity, 10);
         parent.addView(listContainer, listLp);
 
-        final Runnable reload = () -> MessageStorage.getStorage().post(() -> {
+        final Runnable reload = () -> {
+            final int myGen = reloadGen.incrementAndGet();
+            MessageStorage.getStorage().post(() -> {
+            if (myGen != reloadGen.get()) return;
             DeletedMessageDatabase db = DeletedMessageDatabase.getInstance();
             final DeletedMessageDatabase.ArchiveStats stats = db != null
                     ? db.getStats(account)
@@ -303,7 +379,7 @@ public final class DeletedMessagesSheet {
                     : new ArrayList<>();
 
             mainHandler.post(() -> {
-                if (dismissed.get() || activity.isFinishing()) return;
+                if (dismissed.get() || activity.isFinishing() || myGen != reloadGen.get()) return;
                 statsTv.setText(String.format(Locale.getDefault(),
                         Translator.get(Keys.DeletedStatsFormat),
                         stats.totalMessages,
@@ -337,13 +413,21 @@ public final class DeletedMessagesSheet {
                             });
                 }
                 if (!selectedStillPresent && selectedDialogId[0] != 0L) {
-                    selectedDialogId[0] = 0L;
-                    if (reloadHolder[0] != null) {
-                        reloadHolder[0].run();
-                        return;
+                    if (selectedDialogId[0] == initialDialogId) {
+                        String curLabel = (initialChatTitle != null && !initialChatTitle.isEmpty())
+                                ? initialChatTitle : ("ID " + initialDialogId);
+                        if (curLabel.length() > 20) curLabel = curLabel.substring(0, 19) + "\u2026";
+                        addFilterChip(activity, p, mediumTf, chipsRow,
+                                curLabel + " (0)", true, () -> {});
+                    } else {
+                        selectedDialogId[0] = 0L;
+                        if (reloadHolder[0] != null) {
+                            reloadHolder[0].run();
+                            return;
+                        }
                     }
                 }
-                chatClearBar.setVisibility(selectedDialogId[0] != 0L ? View.VISIBLE : View.GONE);
+                chatClearBar.setVisibility(selectedDialogId[0] != 0L && selectedStillPresent ? View.VISIBLE : View.GONE);
 
                 // Render entries
                 listContainer.removeAllViews();
@@ -354,8 +438,8 @@ public final class DeletedMessagesSheet {
                     int badgeColor = DeletedMessagesConfig.resolveActiveBadgeColor();
                     for (int i = 0; i < entries.size(); i++) {
                         View card = buildEntryCard(
-                                activity, p, mediumTf, rtl, entries.get(i), timeFmt, badgeColor,
-                                mainHandler, toastView, hideToastHolder, () -> {
+                                activity, sheet, p, mediumTf, rtl, entries.get(i), timeFmt, badgeColor,
+                                activeChatActivity, mainHandler, dismissed, reloadGen, myGen, toastView, hideToastHolder, () -> {
                                     if (reloadHolder[0] != null) reloadHolder[0].run();
                                     onChanged.run();
                                 });
@@ -377,7 +461,8 @@ public final class DeletedMessagesSheet {
                     }
                 }
             });
-        });
+            });
+        };
         reloadHolder[0] = reload;
 
         // Wire search box
@@ -506,21 +591,32 @@ public final class DeletedMessagesSheet {
 
     private static View buildEntryCard(
             final Activity activity,
+            final UiBottomSheet sheet,
             final UiDesign.Palette p,
             final Typeface mediumTf,
             final boolean rtl,
             final DeletedMessageDatabase.DeletedEntry entry,
             final SimpleDateFormat timeFmt,
             final int badgeColor,
+            final Object activeChatActivity,
             final Handler mainHandler,
+            final AtomicBoolean dismissed,
+            final AtomicInteger reloadGen,
+            final int myGen,
             final TextView toastView,
             final Runnable[] hideToastHolder,
             final Runnable onEntryChanged) {
 
+        final boolean canJump = entry.dialogId != 0L && entry.msgId > 0;
+        final Runnable onJump = canJump ? () -> {
+            sheet.dismiss();
+            jumpToMessage(activity, activeChatActivity, entry.dialogId, entry.msgId);
+        } : null;
+
         LinearLayout card = createCard(activity, p);
         card.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 10));
         card.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, p.cardRadiusDp)));
-        card.setOnClickListener(v -> DeletedMessageDetailsSheet.showEntry(activity, entry, onEntryChanged));
+        card.setOnClickListener(v -> DeletedMessageDetailsSheet.showEntry(activity, entry, onEntryChanged, onJump));
 
         // Top row: Chat Title + Deleted Timestamp pill
         LinearLayout topRow = new LinearLayout(activity);
@@ -559,7 +655,15 @@ public final class DeletedMessagesSheet {
         topRow.addView(timePill, wrapWrap());
         card.addView(topRow, matchWrap());
 
-        // Sub row: Sender + #msgId + Media pill
+        // Sub row: Sender + #msgId + Media summary + Saved Media badge
+        boolean hasSavedMedia = DeletedMediaVault.hasSavedFile(entry.mediaPath);
+        LinearLayout subRow = new LinearLayout(activity);
+        subRow.setOrientation(LinearLayout.HORIZONTAL);
+        subRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        subRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams subLp = matchWrap();
+        subLp.topMargin = dp(activity, 3);
+
         StringBuilder subSb = new StringBuilder();
         if (!entry.senderName.isEmpty() && !entry.senderName.equals(entry.dialogTitle)) {
             subSb.append(entry.senderName).append(" \u00B7 ");
@@ -576,11 +680,27 @@ public final class DeletedMessagesSheet {
         subTv.setEllipsize(TextUtils.TruncateAt.END);
         subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams subLp = matchWrap();
-        subLp.topMargin = dp(activity, 2);
-        card.addView(subTv, subLp);
+        subRow.addView(subTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // Message text preview
+        if (hasSavedMedia) {
+            TextView mediaPill = new TextView(activity);
+            mediaPill.setText(Translator.get(Keys.DeletedMediaSaved));
+            mediaPill.setTextColor(p.accentBlue);
+            mediaPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            mediaPill.setTypeface(mediumTf);
+            mediaPill.setSingleLine(true);
+            mediaPill.setPadding(dp(activity, 6), dp(activity, 1.5f), dp(activity, 6), dp(activity, 1.5f));
+            GradientDrawable mpBg = new GradientDrawable();
+            mpBg.setColor(p.accentSoft);
+            mpBg.setCornerRadius(dp(activity, 7));
+            mediaPill.setBackground(mpBg);
+            LinearLayout.LayoutParams mpLp = wrapWrap();
+            mpLp.setMarginStart(dp(activity, 6));
+            subRow.addView(mediaPill, mpLp);
+        }
+        card.addView(subRow, subLp);
+
+        // Message text preview (+ optional mini image thumbnail when saved image exists)
         TextView bodyTv = new TextView(activity);
         if (!entry.messageText.isEmpty()) {
             bodyTv.setText(entry.messageText);
@@ -595,16 +715,62 @@ public final class DeletedMessagesSheet {
         bodyTv.setLineSpacing(dp(activity, 1.5f), 1f);
         bodyTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         bodyTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams bodyLp = matchWrap();
-        bodyLp.topMargin = dp(activity, 6);
-        card.addView(bodyTv, bodyLp);
 
-        // Footer micro-actions: Copy | Delete
+        if (hasSavedMedia && DeletedMediaVault.isImageFile(entry.mediaPath)) {
+            LinearLayout bodyRow = new LinearLayout(activity);
+            bodyRow.setOrientation(LinearLayout.HORIZONTAL);
+            bodyRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            bodyRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams brLp = matchWrap();
+            brLp.topMargin = dp(activity, 6);
+
+            final ImageView thumb = new ImageView(activity);
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            GradientDrawable thBg = new GradientDrawable();
+            thBg.setColor(p.nativeMutedPillBg);
+            thBg.setCornerRadius(dp(activity, 8));
+            thumb.setBackground(thBg);
+            thumb.setClipToOutline(true);
+            LinearLayout.LayoutParams thLp = new LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44));
+            thLp.setMarginEnd(dp(activity, 10));
+            bodyRow.addView(thumb, thLp);
+            bodyRow.addView(bodyTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            card.addView(bodyRow, brLp);
+
+            final String imgPath = entry.mediaPath;
+            MessageStorage.getStorage().post(() -> {
+                if (dismissed.get() || myGen != reloadGen.get()) return;
+                final Bitmap bmp = DeletedMediaVault.decodeSampledBitmap(imgPath, 128);
+                if (bmp == null) return;
+                mainHandler.post(() -> {
+                    if (dismissed.get() || activity.isFinishing() || myGen != reloadGen.get()) {
+                        bmp.recycle();
+                        return;
+                    }
+                    thumb.setImageBitmap(bmp);
+                });
+            });
+        } else {
+            LinearLayout.LayoutParams bodyLp = matchWrap();
+            bodyLp.topMargin = dp(activity, 6);
+            card.addView(bodyTv, bodyLp);
+        }
+
+        // Footer micro-actions: Jump | Copy | Delete
         LinearLayout footer = new LinearLayout(activity);
         footer.setOrientation(LinearLayout.HORIZONTAL);
         footer.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams footLp = matchWrap();
         footLp.topMargin = dp(activity, 8);
+
+        if (onJump != null) {
+            TextView jumpTv = createTextAction(activity, p, mediumTf,
+                    Translator.get(Keys.DeletedJumpToMessage), p.nativeChipOnText);
+            jumpTv.setOnClickListener(v -> onJump.run());
+            LinearLayout.LayoutParams jLp = wrapWrap();
+            jLp.setMarginEnd(dp(activity, 8));
+            footer.addView(jumpTv, jLp);
+        }
 
         final String copyPayload = !entry.messageText.isEmpty() ? entry.messageText : entry.mediaSummary;
         if (!copyPayload.isEmpty()) {
@@ -955,6 +1121,17 @@ public final class DeletedMessagesSheet {
             int curParts = DeletedMessagesConfig.getBadgeParts();
             int curColorIdx = DeletedMessagesConfig.getColorPreset();
             int curColor = DeletedMessagesConfig.resolveBadgeColor(curColorIdx);
+            boolean highlightOn = DeletedMessagesConfig.isHighlightBubble();
+
+            // Live bubble highlight preview (tint + crisp stroke when enabled)
+            if (highlightOn) {
+                bubbleBg.setColor((curColor & 0x00FFFFFF) | (p.light ? 0x1A000000 : 0x26000000));
+                bubbleBg.setStroke(Math.max(1, dp(activity, 1.3f)),
+                        (curColor & 0x00FFFFFF) | (p.light ? 0x62000000 : 0x7A000000));
+            } else {
+                bubbleBg.setColor(p.light ? Color.argb(26, 28, 128, 232) : Color.argb(38, 88, 178, 255));
+                bubbleBg.setStroke(0, Color.TRANSPARENT);
+            }
 
             // Live composed bubble preview
             SpannableStringBuilder previewSsb = DeletedBadgeRenderer.buildBadgeSpannable(
@@ -1002,6 +1179,26 @@ public final class DeletedMessagesSheet {
             }
         };
         renderBadgeControls[0].run();
+
+        // Highlight Deleted Bubbles toggle (inline below color swatches so preview reacts live)
+        View hlDiv = new View(activity);
+        hlDiv.setBackgroundColor(p.divider);
+        LinearLayout.LayoutParams hlDivLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(activity, 0.75f)));
+        hlDivLp.topMargin = dp(activity, 14);
+        styleCard.addView(hlDiv, hlDivLp);
+
+        View hlRow = buildSwitchRow(activity, p, mediumTf, rtl,
+                Translator.get(Keys.DeletedHighlightBubble),
+                Translator.get(Keys.DeletedHighlightBubbleDesc),
+                DeletedMessagesConfig.isHighlightBubble(),
+                val -> {
+                    DeletedMessagesConfig.setHighlightBubble(val);
+                    renderBadgeControls[0].run();
+                    MessageTimeModifier.refreshAllVisibleDeletedCells();
+                });
+        hlRow.setPadding(0, dp(activity, 12), 0, dp(activity, 2));
+        styleCard.addView(hlRow, matchWrap());
         parent.addView(styleCard, scCardLp);
 
         // 2. Behavior Toggles & TTL Card
@@ -1017,10 +1214,24 @@ public final class DeletedMessagesSheet {
         behaviorCard.addView(CreditsSheet.createDivider(activity, p));
 
         behaviorCard.addView(buildSwitchRow(activity, p, mediumTf, rtl,
+                Translator.get(Keys.DeletedSaveMedia),
+                Translator.get(Keys.DeletedSaveMediaDesc),
+                DeletedMessagesConfig.isSaveMediaFiles(),
+                DeletedMessagesConfig::setSaveMediaFiles));
+        behaviorCard.addView(CreditsSheet.createDivider(activity, p));
+
+        behaviorCard.addView(buildSwitchRow(activity, p, mediumTf, rtl,
                 Translator.get(Keys.DeletedIgnoreBots),
                 Translator.get(Keys.DeletedIgnoreBotsDesc),
                 DeletedMessagesConfig.isIgnoreBots(),
                 DeletedMessagesConfig::setIgnoreBots));
+        behaviorCard.addView(CreditsSheet.createDivider(activity, p));
+
+        behaviorCard.addView(buildSwitchRow(activity, p, mediumTf, rtl,
+                Translator.get(Keys.DeletedIgnoreOwn),
+                Translator.get(Keys.DeletedIgnoreOwnDesc),
+                DeletedMessagesConfig.isIgnoreOwnMessages(),
+                DeletedMessagesConfig::setIgnoreOwnMessages));
         behaviorCard.addView(CreditsSheet.createDivider(activity, p));
 
         // TTL selector block

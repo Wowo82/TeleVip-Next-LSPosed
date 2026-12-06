@@ -1,6 +1,8 @@
 package com.magiii.televipnext.features.messages;
 
+import android.app.Activity;
 import android.content.Context;
+import android.os.Bundle;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -19,7 +21,9 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.settings.ui.DeletedMessagesSheet;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.ActionBar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.androidx.LongSparseArray;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
@@ -30,12 +34,16 @@ import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.magiii.televipnext.xposed.XposedCompat;
@@ -46,10 +54,16 @@ public class ShowDeletedMessages {
     public static final int FLAG_DELETED = 1 << 31;
     private static final int OPTION_LOCAL_DELETE = 99989;
     private static final int OPTION_DELETED_INFO = 99990;
+    // Signed byte range (-128..-2) required for Telegram 13.4+ R8 ActionBarMenuItem$Item.id
+    private static final int ID_CHAT_MENU_VAULT = -120;
     private static final int RED_DELETE_COLOR = 0xFFFF453A;
 
     private static volatile long allowDeleteUntilMs = 0L;
     private static final ConcurrentHashMap<Integer, Long> allowedLocalDeleteIds = new ConcurrentHashMap<>();
+    private static final Set<Class<?>> HOOKED_HEADER_CLICK_CLASSES =
+            Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private static volatile Field cachedFragmentArgsBundleField;
+    private static volatile boolean fragmentArgsScanned;
     private static boolean hooksInstalled = false;
     private static boolean menuHooksInstalled = false;
     private static boolean ttlPrunedOnStartup = false;
@@ -117,6 +131,18 @@ public class ShowDeletedMessages {
         return mode == 9;
     }
 
+    public static boolean isOutgoingFlags(int flags) {
+        return (flags & 2) != 0;
+    }
+
+    static boolean isRemoteDialogWipeMode(int isOnlyHistory) {
+        return isOnlyHistory == 2;
+    }
+
+    static boolean isLocalDialogWipeMode(int isOnlyHistory) {
+        return isOnlyHistory == 0 || isOnlyHistory == 1;
+    }
+
     static boolean shouldKeepChannelFlags(boolean broadcast, boolean megagroup, boolean groupsOn, boolean channelsOn) {
         if (groupsOn == channelsOn) return channelsOn;
         return (broadcast && !megagroup) ? channelsOn : groupsOn;
@@ -156,6 +182,16 @@ public class ShowDeletedMessages {
 
     private static boolean isChannelsScopeEnabled() {
         return ConfigManager.showDeletedChannels != null && ConfigManager.showDeletedChannels.isEnable();
+    }
+
+    private static boolean shouldKeepDialogByScope(MessagesController mc, long dialogId) {
+        if (dialogId == 0L || DeletedMessagesConfig.isDialogExcluded(dialogId)) {
+            return false;
+        }
+        if (dialogId > 0L) {
+            return isPrivateScopeEnabled();
+        }
+        return shouldKeepChannelUpdate(mc, -dialogId);
     }
 
     private static boolean shouldKeepChannelUpdate(MessagesController mc, long channelId) {
@@ -245,7 +281,7 @@ public class ShowDeletedMessages {
 
             MessagesStorage ms = messagesController.getMessagesStorage();
             int account = ms != null ? ms.getCurrentAccount() : UserConfig.getSelectedAccount();
-            if (!cfg.ignoreBots) {
+            if (!cfg.ignoreBots && !cfg.ignoreOwnMessages) {
                 long nowMs = System.currentTimeMillis();
                 if (ids != null) {
                     for (Integer id : ids) {
@@ -279,13 +315,16 @@ public class ShowDeletedMessages {
             SparseArray<Object> dialogMessages = messagesController.getDialogMessagesByIds();
             ArrayList<Integer> keepIds = new ArrayList<>();
             ArrayList<Integer> passIds = new ArrayList<>();
+            ArrayList<Integer> immediateRefreshIds = new ArrayList<>();
             long nowMs = System.currentTimeMillis();
+            boolean optimisticAllowed = !cfg.ignoreBots && !cfg.ignoreOwnMessages;
 
             for (int id : messages) {
                 Boolean isPrivate = classifyNonChannelMessage(messagesController, id);
                 boolean keep = shouldKeepNonChannelFlag(isPrivate, privOn, grpOn);
                 Object msgObj = dialogMessages != null ? dialogMessages.get(id) : null;
                 long inMemDialogId = 0L;
+                boolean verifiedInMem = false;
                 if (keep && msgObj != null) {
                     try {
                         MessageObject mo = new MessageObject(msgObj);
@@ -294,15 +333,19 @@ public class ShowDeletedMessages {
                             inMemDialogId = resolveDialogId(mo, owner.get_Message());
                             if (inMemDialogId != 0L && cfg.isDialogExcluded(inMemDialogId)) {
                                 keep = false;
+                            } else if (cfg.ignoreOwnMessages && isOutgoingFlags(owner.getFlags())) {
+                                keep = false;
                             } else if (cfg.ignoreBots && isInMemoryMessageFromBot(messagesController, inMemDialogId, owner.get_Message())) {
                                 keep = false;
+                            } else {
+                                verifiedInMem = true;
                             }
                         }
                     } catch (Throwable ignored) {}
                 }
                 if (keep) {
                     keepIds.add(id);
-                    if (!cfg.ignoreBots) {
+                    if (optimisticAllowed || verifiedInMem) {
                         DeletedMessageDatabase.putTimestampCache(account, inMemDialogId, id, nowMs, false);
                         if (msgObj != null) {
                             TLRPC.Message owner = new MessageObject(msgObj).getMessageOwner();
@@ -310,6 +353,7 @@ public class ShowDeletedMessages {
                                 owner.setFlags(owner.getFlags() | FLAG_DELETED);
                             }
                         }
+                        immediateRefreshIds.add(id);
                     }
                 } else {
                     passIds.add(id);
@@ -317,8 +361,8 @@ public class ShowDeletedMessages {
             }
 
             if (!keepIds.isEmpty()) {
-                if (!cfg.ignoreBots) {
-                    MessageTimeModifier.refreshVisibleDeletedMessages(0L, keepIds);
+                if (!immediateRefreshIds.isEmpty()) {
+                    MessageTimeModifier.refreshVisibleDeletedMessages(0L, immediateRefreshIds);
                 }
                 MessageStorage.markMessagesDeleted(ms, 0, keepIds, privOn, grpOn);
             }
@@ -453,7 +497,10 @@ public class ShowDeletedMessages {
                                     param.setResult(null);
                                     ArrayList<Integer> intIds = extractPositiveIds(ids);
                                     if (!intIds.isEmpty()) {
-                                        markInMemoryChannelMessages(mc, channelId, intIds);
+                                        DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
+                                        if (!cfg.ignoreBots && !cfg.ignoreOwnMessages) {
+                                            markInMemoryChannelMessages(mc, channelId, intIds);
+                                        }
                                         MessageStorage.markMessagesDeleted(ms, -channelId, intIds);
                                     }
                                     return;
@@ -472,6 +519,7 @@ public class ShowDeletedMessages {
                             }
                         }
                 );
+                hookMarkMessagesAsDeletedMaxId(msClass);
             }
 
             HMethod.hookMethod(
@@ -507,6 +555,7 @@ public class ShowDeletedMessages {
                             }
                         }
                 );
+                hookDeleteDialog7(mcClass);
             }
 
             Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER);
@@ -767,9 +816,259 @@ public class ShowDeletedMessages {
                     }
                 }
             });
+
+            hookChatHeaderVaultShortcut(chatActivityClass);
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static void hookDeleteDialog7(Class<?> mcClass) {
+        if (mcClass == null) return;
+        String mapped = Obfuscate.getMethodName("MessagesController", "deleteDialog7");
+        Method target = findDeleteDialog7Method(mcClass, mapped);
+        if (target == null && !"deleteDialog".equals(mapped)) {
+            target = findDeleteDialog7Method(mcClass, "deleteDialog");
+        }
+        if (target == null) return;
+
+        HMethod.hookMethod(target, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (param.args == null || param.args.length < 3
+                        || !(param.args[0] instanceof Long)
+                        || !(param.args[1] instanceof Integer)
+                        || !(param.args[2] instanceof Integer)) {
+                    return;
+                }
+                long dialogId = (Long) param.args[0];
+                int isOnlyHistory = (Integer) param.args[1];
+                int maxId = (Integer) param.args[2];
+
+                if (isLocalDialogWipeMode(isOnlyHistory)) {
+                    allowLocalDeleteFor(4000L);
+                    return;
+                }
+                if (!isRemoteDialogWipeMode(isOnlyHistory)) {
+                    return;
+                }
+                if (!isAnyScopeEnabled() || isDeleteAllowedNow()) {
+                    return;
+                }
+                MessagesController mc = new MessagesController(param.thisObject);
+                if (!shouldKeepDialogByScope(mc, dialogId)) {
+                    allowLocalDeleteFor(3000L);
+                    return;
+                }
+                param.setResult(null);
+                MessageStorage.markDialogMessagesDeletedUpTo(mc.getMessagesStorage(), dialogId, maxId);
+            }
+        });
+    }
+
+    private static Method findDeleteDialog7Method(Class<?> mcClass, String methodName) {
+        if (mcClass == null || methodName == null || methodName.isEmpty()) return null;
+        for (Method m : mcClass.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || !methodName.equals(m.getName())) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length == 7
+                    && pt[0] == long.class
+                    && pt[1] == int.class
+                    && pt[2] == int.class
+                    && pt[3] == int.class
+                    && pt[4] == boolean.class
+                    && !pt[5].isPrimitive()
+                    && pt[6] == long.class) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    private static void hookMarkMessagesAsDeletedMaxId(Class<?> msClass) {
+        if (msClass == null) return;
+        String mapped = Obfuscate.getMethodName("MessagesStorage", "markMessagesAsDeletedMaxId");
+        Method target = ReflectHelper.findMethodExactIfExists(
+                msClass, mapped, long.class, int.class, boolean.class, boolean.class);
+        if (target == null && !"markMessagesAsDeleted".equals(mapped)) {
+            target = ReflectHelper.findMethodExactIfExists(
+                    msClass, "markMessagesAsDeleted", long.class, int.class, boolean.class, boolean.class);
+        }
+        if (target == null) return;
+
+        final boolean returnsVoid = target.getReturnType() == void.class;
+        HMethod.hookMethod(target, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (!isAnyScopeEnabled() || isDeleteAllowedNow()) return;
+                if (param.args == null || param.args.length < 4
+                        || !(param.args[0] instanceof Long)
+                        || !(param.args[1] instanceof Integer)
+                        || !(param.args[2] instanceof Boolean)) {
+                    return;
+                }
+                long dialogId = (Long) param.args[0];
+                int maxId = (Integer) param.args[1];
+                boolean scheduled = (Boolean) param.args[2];
+                if (scheduled || dialogId == 0L) return;
+
+                MessagesStorage ms = new MessagesStorage(param.thisObject);
+                MessagesController mc = MessagesController.getInstance(ms.getCurrentAccount());
+                if (!shouldKeepDialogByScope(mc, dialogId)) return;
+
+                param.setResult(returnsVoid ? null : new ArrayList<>());
+                MessageStorage.markDialogMessagesDeletedUpTo(ms, dialogId, maxId);
+            }
+        });
+    }
+
+    private static void hookChatHeaderVaultShortcut(Class<?> chatActivityClass) {
+        if (chatActivityClass == null) return;
+        String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
+        Method createViewMethod = ReflectHelper.findMethodInHierarchy(chatActivityClass, createViewName, Context.class);
+        if (createViewMethod == null) return;
+
+        HMethod.hookMethod(createViewMethod, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                try {
+                    if (!isAnyScopeEnabled()) return;
+                    ChatActivity chat = new ChatActivity(param.thisObject);
+                    ActionBarMenuItem headerItem = chat.getHeaderItem();
+                    if (headerItem.getActionBarMenuItem() != null) {
+                        headerItem.lazilyAddSubItem(
+                                ID_CHAT_MENU_VAULT,
+                                resolveDeleteIconResId(null),
+                                Translator.get(Keys.ShowDeletedMessages));
+                    }
+                    Object actionBar = chat.getActionBar();
+                    if (actionBar == null) return;
+                    String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
+                    if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) == null) return;
+                    Object listener = ReflectHelper.getObjectField(actionBar, cbField);
+                    if (listener != null) {
+                        hookHeaderMenuClick(listener.getClass());
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static void hookHeaderMenuClick(Class<?> listenerCls) {
+        if (listenerCls == null || !HOOKED_HEADER_CLICK_CLASSES.add(listenerCls)) return;
+        String onItemClickName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
+        Method m = ReflectHelper.findMethodInHierarchy(listenerCls, onItemClickName, int.class);
+        if (m == null) {
+            HOOKED_HEADER_CLICK_CLASSES.remove(listenerCls);
+            return;
+        }
+        HMethod.hookMethod(m, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                try {
+                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
+                    if ((Integer) param.args[0] != ID_CHAT_MENU_VAULT) return;
+                    Object outerChat = resolveOuterChatActivity(param.thisObject);
+                    if (outerChat == null) return;
+                    param.setResult(null);
+
+                    long dialogId = extractChatActivityDialogId(outerChat);
+                    int account = UserConfig.getSelectedAccount();
+                    String title = dialogId != 0L ? MessageStorage.resolvePeerTitleForAccount(account, dialogId) : "";
+                    Activity act = Utils.getCurrentActivity();
+                    if (act != null && !act.isFinishing()) {
+                        DeletedMessagesSheet.showForChat(act, dialogId, title, outerChat);
+                    }
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
+            }
+        });
+    }
+
+    private static Object resolveOuterChatActivity(Object listener) {
+        if (listener == null) return null;
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (chatCls == null) return null;
+        for (Class<?> c = listener.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                Class<?> ft = f.getType();
+                if (ft.isPrimitive()) continue;
+                if (chatCls.isAssignableFrom(ft) || ft.isAssignableFrom(chatCls)) {
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(listener);
+                        if (chatCls.isInstance(v)) return v;
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return null;
+    }
+
+    public static long extractChatActivityDialogId(Object chatActivity) {
+        if (chatActivity == null) return 0L;
+        try {
+            Method getDialogId = ReflectHelper.findMethodInHierarchy(chatActivity.getClass(), "getDialogId");
+            if (getDialogId != null && getDialogId.getReturnType() == long.class) {
+                getDialogId.setAccessible(true);
+                Object r = getDialogId.invoke(chatActivity);
+                if (r instanceof Long && (Long) r != 0L) return (Long) r;
+            }
+            Field f = ReflectHelper.findFieldIfExists(chatActivity.getClass(), "dialog_id");
+            if (f != null && f.getType() == long.class) {
+                f.setAccessible(true);
+                long v = f.getLong(chatActivity);
+                if (v != 0L) return v;
+            }
+
+            Field cached = cachedFragmentArgsBundleField;
+            if (cached != null) {
+                Object bObj = cached.get(chatActivity);
+                long did = extractDialogIdFromBundle(bObj);
+                if (did != 0L) return did;
+            }
+            for (Class<?> c = chatActivity.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field cand : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(cand.getModifiers()) || cand.getType() != Bundle.class) {
+                        continue;
+                    }
+                    cand.setAccessible(true);
+                    Object bObj = cand.get(chatActivity);
+                    long did = extractDialogIdFromBundle(bObj);
+                    if (did != 0L) {
+                        if (!fragmentArgsScanned) {
+                            fragmentArgsScanned = true;
+                            cachedFragmentArgsBundleField = cand;
+                        }
+                        return did;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return 0L;
+    }
+
+    private static long extractDialogIdFromBundle(Object bundleObj) {
+        if (!(bundleObj instanceof Bundle)) return 0L;
+        Bundle b = (Bundle) bundleObj;
+        long did = readBundleLong(b, "dialog_id");
+        if (did != 0L) return did;
+        long uid = readBundleLong(b, "user_id");
+        if (uid > 0L) return uid;
+        long cid = readBundleLong(b, "chat_id");
+        if (cid > 0L) return -cid;
+        long encId = readBundleLong(b, "enc_id");
+        if (encId != 0L) return 0x4000000000000000L | (encId & 0xFFFFFFFFL);
+        return 0L;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static long readBundleLong(Bundle b, String key) {
+        if (b == null || !b.containsKey(key)) return 0L;
+        Object v = b.get(key);
+        return v instanceof Number ? ((Number) v).longValue() : 0L;
     }
 
     private static Object extractSelectedMessageObject(BaseMethodHook.MethodHookParam param) {

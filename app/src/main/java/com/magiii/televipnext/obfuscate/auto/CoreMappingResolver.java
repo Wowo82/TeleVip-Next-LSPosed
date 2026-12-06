@@ -894,6 +894,20 @@ final class CoreMappingResolver {
                                 ? "markMessagesAsDeleted"
                                 : scanner.findSingleMethod(msgStorageDesc, false, "Ljava/util/ArrayList;",
                                 "J", "Ljava/util/ArrayList;", "Z", "Z", "I", "I"));
+                String markMaxId = null;
+                int markMaxIdCount = 0;
+                for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
+                    if (!m.isStatic && m.paramDescs.length == 4
+                            && "J".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
+                            && "Z".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3])
+                            && m.getInsnsSize() <= 60) {
+                        markMaxId = m.name;
+                        markMaxIdCount++;
+                    }
+                }
+                if (markMaxIdCount == 1 && markMaxId != null) {
+                    ctx.addMethod("MessagesStorage", "markMessagesAsDeletedMaxId", markMaxId);
+                }
                 String tlMsgsDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_MESSAGES);
                 if (!MappingContext.hasClass(scanner, tlMsgsDesc) && tlObjectDesc != null) {
                     final String tlObjForMsgs = tlObjectDesc;
@@ -1205,6 +1219,12 @@ final class CoreMappingResolver {
                     }
                 }
                 ctx.addMethod("MessagesController", "deleteMessages", deleteMeth);
+                String inputPeerDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
+                String deleteDialog7 = scanner.findSingleMethod(msgCtrlDesc, false, "V",
+                        "J", "I", "I", "I", "Z", inputPeerDesc, "J");
+                if (deleteDialog7 != null) {
+                    ctx.addMethod("MessagesController", "deleteDialog7", deleteDialog7);
+                }
                 String procDiff = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "processNewDifferenceParams")
                         ? "processNewDifferenceParams"
                         : scanner.findMethodByString(msgCtrlDesc, "APPLY PTS", false, "V", "I", "I", "I");
@@ -1745,11 +1765,23 @@ final class CoreMappingResolver {
         }
 
         String abMenuClickDesc = UiMappingResolver.findActionBarMenuOnItemClick(scanner, actionBarDesc);
+        String abMenuClickFieldHint = null;
+        String abMenuClickMethodHint = null;
+        if (abMenuClickDesc == null && actionBarDesc != null) {
+            String[] traced = UiMappingResolver.findActionBarMenuOnItemClickViaMenu(scanner, actionBarDesc);
+            if (traced != null) {
+                abMenuClickDesc = traced[0];
+                abMenuClickFieldHint = traced[1];
+                abMenuClickMethodHint = traced[2];
+            }
+        }
         if (abMenuClickDesc != null) {
             ctx.addClass(ClassNames.ACTION_BAR_MENU_ON_ITEM_CLICK, abMenuClickDesc);
-            String onItemClickName = MappingContext.hasMethodNamed(scanner, abMenuClickDesc, "onItemClick")
-                    ? "onItemClick"
-                    : scanner.findSingleMethod(abMenuClickDesc, false, "V", "I");
+            String onItemClickName = abMenuClickMethodHint != null
+                    ? abMenuClickMethodHint
+                    : (MappingContext.hasMethodNamed(scanner, abMenuClickDesc, "onItemClick")
+                            ? "onItemClick"
+                            : scanner.findSingleMethod(abMenuClickDesc, false, "V", "I"));
             if (onItemClickName != null) {
                 ctx.addMethod("ActionBar$ActionBarMenuOnItemClick", "onItemClick", onItemClickName);
             }
@@ -1760,9 +1792,11 @@ final class CoreMappingResolver {
                 if (setCb != null) {
                     ctx.addMethod("ActionBar", "setActionBarMenuOnItemClick", setCb);
                 }
-                String cbField = MappingContext.hasFieldNamed(scanner, actionBarDesc, "actionBarMenuOnItemClick")
-                        ? "actionBarMenuOnItemClick"
-                        : scanner.findSingleField(actionBarDesc, false, abMenuClickDesc);
+                String cbField = abMenuClickFieldHint != null
+                        ? abMenuClickFieldHint
+                        : (MappingContext.hasFieldNamed(scanner, actionBarDesc, "actionBarMenuOnItemClick")
+                                ? "actionBarMenuOnItemClick"
+                                : scanner.findSingleField(actionBarDesc, false, abMenuClickDesc));
                 if (cbField != null) {
                     ctx.addField("ActionBar", "actionBarMenuOnItemClick", cbField);
                 }

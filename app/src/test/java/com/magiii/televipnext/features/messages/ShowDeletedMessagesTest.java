@@ -1,5 +1,6 @@
 package com.magiii.televipnext.features.messages;
 
+import com.magiii.televipnext.Database.DeletedMediaVault;
 import com.magiii.televipnext.Database.DeletedMessageDatabase;
 import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.ObfuscationManager;
@@ -11,9 +12,12 @@ import com.magiii.televipnext.virtuals.tgnet.NativeByteBuffer;
 import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -450,6 +454,129 @@ public class ShowDeletedMessagesTest {
             assertEquals("[GIF]", MessageStorage.describeMessageMedia(msg));
         } finally {
             curField.set(null, prev);
+        }
+    }
+
+    @Test
+    public void outgoingFlagsAndDialogWipeModesClassifyAccurately() {
+        // TLRPC$Message out flag is bit 1 (value 2)
+        assertTrue(ShowDeletedMessages.isOutgoingFlags(2));
+        assertTrue(ShowDeletedMessages.isOutgoingFlags(2 | ShowDeletedMessages.FLAG_DELETED));
+        assertFalse(ShowDeletedMessages.isOutgoingFlags(0));
+        assertFalse(ShowDeletedMessages.isOutgoingFlags(1));
+        assertFalse(ShowDeletedMessages.isOutgoingFlags(ShowDeletedMessages.FLAG_DELETED));
+
+        // MessagesController#deleteDialog7 isOnlyHistory modes:
+        // 0 = local delete chat, 1 = local clear history, 2 = remote server wipe
+        assertTrue(ShowDeletedMessages.isLocalDialogWipeMode(0));
+        assertTrue(ShowDeletedMessages.isLocalDialogWipeMode(1));
+        assertFalse(ShowDeletedMessages.isLocalDialogWipeMode(2));
+
+        assertTrue(ShowDeletedMessages.isRemoteDialogWipeMode(2));
+        assertFalse(ShowDeletedMessages.isRemoteDialogWipeMode(0));
+        assertFalse(ShowDeletedMessages.isRemoteDialogWipeMode(1));
+    }
+
+    @Test
+    public void deletedMessagesConfigSnapshotPreservesNewBehaviorToggles() {
+        DeletedMessagesConfig.Snapshot snap = new DeletedMessagesConfig.Snapshot(
+                true,
+                true,
+                true,
+                true,
+                true,
+                DeletedMessagesConfig.DEFAULT_BADGE_PARTS,
+                DeletedMessagesConfig.COLOR_RED,
+                30,
+                Collections.singletonMap(-100555L, "Muted Chat"));
+        assertTrue(snap.archiveEnabled);
+        assertTrue(snap.ignoreBots);
+        assertTrue(snap.ignoreOwnMessages);
+        assertTrue(snap.saveMediaFiles);
+        assertTrue(snap.highlightBubble);
+        assertEquals(DeletedMessagesConfig.DEFAULT_BADGE_PARTS, snap.badgeParts);
+        assertEquals(DeletedMessagesConfig.COLOR_RED, snap.colorPreset);
+        assertEquals(30, snap.ttlDays);
+        assertTrue(snap.isDialogExcluded(-100555L));
+        assertFalse(snap.isDialogExcluded(123L));
+    }
+
+    @Test
+    public void deletedMediaVaultEnforcesCapsSanitizesExtensionsAndDetectsTypes() throws Exception {
+        // Extension sanitization & type classification
+        assertEquals(".jpg", DeletedMediaVault.extractSafeExtension("photo_123.JPG"));
+        assertEquals(".ogg", DeletedMediaVault.extractSafeExtension("/cache/voice.ogg"));
+        assertEquals("", DeletedMediaVault.extractSafeExtension("no_ext"));
+        assertEquals("", DeletedMediaVault.extractSafeExtension("evil.exe/../../x"));
+        assertEquals("", DeletedMediaVault.extractSafeExtension("too.verylongextension"));
+
+        assertTrue(DeletedMediaVault.isImageFile("/a/b/pic.jpeg"));
+        assertTrue(DeletedMediaVault.isImageFile("/a/b/pic.webp"));
+        assertFalse(DeletedMediaVault.isImageFile("/a/b/voice.ogg"));
+
+        assertTrue(DeletedMediaVault.isAudioFile("/a/b/voice.ogg"));
+        assertTrue(DeletedMediaVault.isAudioFile("/a/b/song.mp3"));
+        assertFalse(DeletedMediaVault.isAudioFile("/a/b/pic.jpg"));
+
+        assertEquals("image/jpeg", DeletedMediaVault.guessMimeType("a.jpg"));
+        assertEquals("audio/ogg", DeletedMediaVault.guessMimeType("voice.ogg"));
+        assertEquals("video/mp4", DeletedMediaVault.guessMimeType("clip.mp4"));
+        assertEquals("application/pdf", DeletedMediaVault.guessMimeType("doc.pdf"));
+        assertEquals("application/octet-stream", DeletedMediaVault.guessMimeType("bin.unknown"));
+
+        // Bounded copy + dedup + per-file cap + total vault cap
+        File tmpRoot = Files.createTempDirectory("televip_media_vault_test").toFile();
+        File vaultDir = new File(tmpRoot, "deletedMedia");
+        try {
+            File srcSmall = new File(tmpRoot, "photo.jpg");
+            byte[] payload1 = new byte[120];
+            Arrays.fill(payload1, (byte) 0x5A);
+            try (FileOutputStream fos = new FileOutputStream(srcSmall)) {
+                fos.write(payload1);
+            }
+
+            // Copy succeeds within limits
+            String saved1 = DeletedMediaVault.backupFileToDir(vaultDir, 0, -1001L, 10, srcSmall, 200L, 300L);
+            assertFalse(saved1.isEmpty());
+            File savedFile1 = new File(saved1);
+            assertTrue(savedFile1.isFile());
+            assertEquals(120L, savedFile1.length());
+            assertEquals("acc0_-1001_10.jpg", savedFile1.getName());
+
+            // Deduplication reuses identical existing file
+            String savedDup = DeletedMediaVault.backupFileToDir(vaultDir, 0, -1001L, 10, srcSmall, 200L, 300L);
+            assertEquals(saved1, savedDup);
+
+            // Second file fits inside 300B total cap (120 + 120 = 240 <= 300)
+            String saved2 = DeletedMediaVault.backupFileToDir(vaultDir, 0, -1001L, 11, srcSmall, 200L, 300L);
+            assertFalse(saved2.isEmpty());
+
+            // Third file exceeds 300B total cap (240 + 120 = 360 > 300) -> rejected cleanly
+            String rejectedTotal = DeletedMediaVault.backupFileToDir(vaultDir, 0, -1001L, 12, srcSmall, 200L, 300L);
+            assertEquals("", rejectedTotal);
+
+            // File exceeding per-file cap (250 > 200) -> rejected cleanly
+            File srcTooBig = new File(tmpRoot, "big.mp4");
+            try (FileOutputStream fos = new FileOutputStream(srcTooBig)) {
+                fos.write(new byte[250]);
+            }
+            String rejectedPerFile = DeletedMediaVault.backupFileToDir(vaultDir, 0, -1001L, 13, srcTooBig, 200L, 1000L);
+            assertEquals("", rejectedPerFile);
+        } finally {
+            File[] children = vaultDir.listFiles();
+            if (children != null) {
+                for (File f : children) //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+            }
+            //noinspection ResultOfMethodCallIgnored
+            vaultDir.delete();
+            File[] rootChildren = tmpRoot.listFiles();
+            if (rootChildren != null) {
+                for (File f : rootChildren) //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+            }
+            //noinspection ResultOfMethodCallIgnored
+            tmpRoot.delete();
         }
     }
 }
