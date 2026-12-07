@@ -417,9 +417,6 @@ public class MutualContactBadge {
         }
 
         Method dispatchDraw = findNonFrameworkMethod(containerCls, "dispatchDraw", Canvas.class);
-        if (dispatchDraw == null) {
-            dispatchDraw = ReflectHelper.findMethodInHierarchy(containerCls, "dispatchDraw", Canvas.class);
-        }
         if (dispatchDraw == null) return false;
 
         if (HOOKED_DRAW_METHODS.add(dispatchDraw)) {

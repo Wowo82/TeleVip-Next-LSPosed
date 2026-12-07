@@ -31,7 +31,6 @@ public class Keys {
     public static final String ShowDeletedChannels = "ShowDeletedChannels";
     public static final String DeletedMessageInfo = "DeletedMessageInfo";
     public static final String DeletedTabArchive = "DeletedTabArchive";
-    public static final String DeletedTabSettings = "DeletedTabSettings";
     public static final String DeletedSearchHint = "DeletedSearchHint";
     public static final String DeletedFilterAll = "DeletedFilterAll";
     public static final String DeletedArchiveEmpty = "DeletedArchiveEmpty";
@@ -42,14 +41,8 @@ public class Keys {
     public static final String DeletedMediaLabel = "DeletedMediaLabel";
     public static final String DeletedNoText = "DeletedNoText";
     public static final String DeletedStatsFormat = "DeletedStatsFormat";
-    public static final String DeletedExportJson = "DeletedExportJson";
-    public static final String DeletedImportJson = "DeletedImportJson";
     public static final String DeletedRestoreChat = "DeletedRestoreChat";
-    public static final String DeletedExportSuccess = "DeletedExportSuccess";
     public static final String DeletedExportFailed = "DeletedExportFailed";
-    public static final String DeletedImportHint = "DeletedImportHint";
-    public static final String DeletedImportChooseFile = "DeletedImportChooseFile";
-    public static final String DeletedImportSuccess = "DeletedImportSuccess";
     public static final String DeletedImportFailed = "DeletedImportFailed";
     public static final String DeletedRestoredCount = "DeletedRestoredCount";
     public static final String DeletedNothingToRestore = "DeletedNothingToRestore";
@@ -71,8 +64,6 @@ public class Keys {
     public static final String DeletedAddExcludedChat = "DeletedAddExcludedChat";
     public static final String DeletedNoExcludedChats = "DeletedNoExcludedChats";
     public static final String DeletedClearThisChat = "DeletedClearThisChat";
-    public static final String DeletedClearArchiveOnly = "DeletedClearArchiveOnly";
-    public static final String DeletedClearArchiveConfirm = "DeletedClearArchiveConfirm";
     public static final String DeletedLoadMore = "DeletedLoadMore";
     public static final String DeletedSaveMedia = "DeletedSaveMedia";
     public static final String DeletedSaveMediaDesc = "DeletedSaveMediaDesc";

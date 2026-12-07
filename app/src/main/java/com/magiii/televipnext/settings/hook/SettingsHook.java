@@ -148,7 +148,9 @@ public class SettingsHook {
 
                                 int targetIdx = -1;
                                 for (int i = 0; i < arrayList.size(); i++) {
-                                    UItem item = new UItem(arrayList.get(i));
+                                    Object rawElem = arrayList.get(i);
+                                    if (rawElem == null || (UItemClass != null && !UItemClass.isInstance(rawElem))) continue;
+                                    UItem item = new UItem(rawElem);
                                     if (item.getText() != null && item.getSubtext() != null) {
                                         targetIdx = i;
                                         break;
@@ -156,7 +158,9 @@ public class SettingsHook {
                                 }
                                 if (targetIdx < 0) {
                                     for (int i = 0; i < arrayList.size(); i++) {
-                                        UItem item = new UItem(arrayList.get(i));
+                                        Object rawElem = arrayList.get(i);
+                                        if (rawElem == null || (UItemClass != null && !UItemClass.isInstance(rawElem))) continue;
+                                        UItem item = new UItem(rawElem);
                                         if (item.getText() != null) {
                                             targetIdx = i;
                                             break;
@@ -432,13 +436,48 @@ public class SettingsHook {
                         }
                     }
                     if (!hasOtherFields && intFields.size() == 2) {
-                        result.add(new SectionListInfo((ArrayList<Object>) rawList, secClass, intFields.get(0), intFields.get(1)));
+                        Field[] ordered = orderSectionFields(intFields.get(0), intFields.get(1), rawList, secClass);
+                        result.add(new SectionListInfo((ArrayList<Object>) rawList, secClass, ordered[0], ordered[1]));
                     }
                 }
             }
         } catch (Throwable ignored) {
         }
         return result;
+    }
+
+    /**
+     * Resolves {@code (startField, endField)} on {@code UniversalAdapter$Section} reliably across
+     * both unobfuscated builds (where DEX alphabetical order places {@code "end"} before {@code "start"})
+     * and R8-obfuscated builds (via live invariant {@code start <= end} or open trailing {@code end == -1}).
+     */
+    private static Field[] orderSectionFields(Field f0, Field f1, List<?> rawList, Class<?> secClass) {
+        String n0 = f0.getName();
+        String n1 = f1.getName();
+        if ("start".equals(n0) || "end".equals(n1)) {
+            return new Field[]{f0, f1};
+        }
+        if ("start".equals(n1) || "end".equals(n0)) {
+            return new Field[]{f1, f0};
+        }
+        int f0IsStartVotes = 0;
+        int f1IsStartVotes = 0;
+        for (Object elem : rawList) {
+            if (elem == null || !secClass.isInstance(elem)) continue;
+            try {
+                int v0 = f0.getInt(elem);
+                int v1 = f1.getInt(elem);
+                if (v0 >= 0 && v1 == -1) {
+                    f0IsStartVotes += 2;
+                } else if (v1 >= 0 && v0 == -1) {
+                    f1IsStartVotes += 2;
+                } else if (v0 >= 0 && v1 >= 0 && v0 != v1) {
+                    if (v0 < v1) f0IsStartVotes++;
+                    else f1IsStartVotes++;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return f1IsStartVotes > f0IsStartVotes ? new Field[]{f1, f0} : new Field[]{f0, f1};
     }
 
     private static int snapToCardStart(

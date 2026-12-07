@@ -48,10 +48,64 @@ public final class LocalDialogCatalog {
     private static volatile boolean getDialogsScanned;
     private static volatile Method cachedLsaSizeMethod;
     private static volatile Method cachedLsaValueAtMethod;
+    private static volatile Method cachedLsaGetMethod;
     private static volatile Class<?> cachedDialogFolderClass;
     private static volatile boolean dialogFolderClassScanned;
 
     private LocalDialogCatalog() {}
+
+    /**
+     * Checks whether {@code dialogId} already exists in {@code MessagesController#dialogs_dict}
+     * for {@code account} in O(log N) time without iterating or resolving titles/usernames.
+     */
+    public static boolean hasDialog(int account, long dialogId) {
+        if (dialogId == 0L) return false;
+        try {
+            MessagesController mcWrap = MessagesController.getInstance(account);
+            Object mc = mcWrap != null ? mcWrap.getMessagesControllerObject() : null;
+            if (mc == null) return false;
+            Field dictField = resolveDialogsDictField(mc.getClass());
+            if (dictField == null) return false;
+            Object dict = dictField.get(mc);
+            if (dict == null) return false;
+            Method getM = resolveLsaGetMethod(dict.getClass());
+            if (getM != null) {
+                return getM.invoke(dict, dialogId) != null;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static Method resolveLsaGetMethod(Class<?> lsaCls) {
+        Method cached = cachedLsaGetMethod;
+        if (cached != null && cached.getDeclaringClass().isAssignableFrom(lsaCls)) return cached;
+        Method named = ReflectHelper.findMethodInHierarchy(lsaCls, "get", false, long.class);
+        if (named != null && named.getReturnType() == Object.class) {
+            cachedLsaGetMethod = named;
+            return named;
+        }
+        String mapped = Obfuscate.getMethodName("LongSparseArray", "get");
+        if (mapped != null && !mapped.isEmpty()) {
+            Method m = ReflectHelper.findMethodInHierarchy(lsaCls, mapped, false, long.class);
+            if (m != null && m.getReturnType() == Object.class) {
+                cachedLsaGetMethod = m;
+                return m;
+            }
+        }
+        for (Class<?> cur = lsaCls; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+            for (Method m : cur.getDeclaredMethods()) {
+                if (!Modifier.isStatic(m.getModifiers())
+                        && m.getParameterTypes().length == 1
+                        && m.getParameterTypes()[0] == long.class
+                        && m.getReturnType() == Object.class) {
+                    m.setAccessible(true);
+                    cachedLsaGetMethod = m;
+                    return m;
+                }
+            }
+        }
+        return null;
+    }
 
     /**
      * Lists locally cached Telegram dialogs (channels, groups, and private chats) from
@@ -170,13 +224,6 @@ public final class LocalDialogCatalog {
                     String title = readMappedString(chat, "TLRPC$Chat", "title");
                     if (title != null && !title.trim().isEmpty()) return title.trim();
                 }
-                if (id < 0L) {
-                    Object user = mc.getUser(abs);
-                    if (user != null) {
-                        String name = formatUserName(user);
-                        if (name != null) return name;
-                    }
-                }
             }
         } catch (Throwable ignored) {}
         return null;
@@ -190,10 +237,6 @@ public final class LocalDialogCatalog {
             long abs = normalizePeerId(id);
             boolean isUser = id > 0L;
             Object entity = isUser ? mc.getUser(id) : mc.getChat(abs);
-            if (entity == null && abs > 0L) {
-                entity = mc.getUser(abs);
-                if (entity != null) isUser = true;
-            }
             if (entity == null) return null;
             String un = isUser
                     ? readMappedString(entity, "TLRPC$User", "username")

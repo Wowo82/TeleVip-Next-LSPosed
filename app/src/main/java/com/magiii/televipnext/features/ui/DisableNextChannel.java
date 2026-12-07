@@ -1,5 +1,6 @@
 package com.magiii.televipnext.features.ui;
 
+import android.content.Context;
 import android.view.View;
 
 import com.magiii.televipnext.Class.ClassLoad;
@@ -14,6 +15,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Prevents pulling up at the bottom of a channel to jump to the next unread or recommended channel.
@@ -28,6 +30,7 @@ public class DisableNextChannel {
     public static boolean isEnable = false;
 
     private static volatile Method cachedVisAnimSetMethod;
+    private static final AtomicBoolean scrollHookInstalled = new AtomicBoolean(false);
 
     public static void init() {
         try {
@@ -57,63 +60,16 @@ public class DisableNextChannel {
             Class<?> lmClass = ClassLoad.getClass(ClassNames.CHAT_LAYOUT_MANAGER,
                     chatActClass.getClassLoader(), false);
             if (lmClass != null && pullingDownOffsetField != null) {
-                String scrollName = Obfuscate.getMethodName(
-                        "ChatActivity$ChatLayoutManager", "scrollVerticallyBy");
-                String outerFieldName = Obfuscate.getFieldName(
-                        "ChatActivity$ChatLayoutManager", "this$0");
-                Method scrollMethod = findScrollVerticallyByMethod(lmClass, scrollName);
-                final Field outerField = findOuterChatActivityField(lmClass, chatActClass, outerFieldName);
-
-                if (scrollMethod != null && outerField != null) {
-                    HMethod.hookMethod(scrollMethod, new BaseMethodHook() {
-                        @Override
-                        protected void afterMethod(MethodHookParam param) {
-                            if (ConfigManager.disableNextChannel == null
-                                    || !ConfigManager.disableNextChannel.isEnable()) {
-                                return;
-                            }
-                            Object layoutManager = param.thisObject;
-                            if (layoutManager == null) return;
-                            try {
-                                Object chatActivity = outerField.get(layoutManager);
-                                if (chatActivity == null) return;
-                                boolean isTopic = isTopicField != null && isTopicField.getBoolean(chatActivity);
-                                if (!shouldBlockPullUp(true, isTopic)) return;
-
-                                float offset = pullingDownOffsetField.getFloat(chatActivity);
-                                if (!shouldResetOffset(offset)) return;
-
-                                pullingDownOffsetField.setFloat(chatActivity, 0f);
-
-                                if (chatListViewField != null) {
-                                    Object lv = chatListViewField.get(chatActivity);
-                                    if (lv instanceof View) {
-                                        ((View) lv).setOverScrollMode(View.OVER_SCROLL_ALWAYS);
-                                    }
-                                }
-
-                                if (visAnimField != null && visAnimSetMethodName != null) {
-                                    Object anim = visAnimField.get(chatActivity);
-                                    if (anim != null) {
-                                        Method setM = cachedVisAnimSetMethod;
-                                        if (setM == null || !setM.getDeclaringClass().isInstance(anim)) {
-                                            setM = findBoolAnimatorSetValueMethod(anim.getClass(), visAnimSetMethodName);
-                                            if (setM != null) {
-                                                cachedVisAnimSetMethod = setM;
-                                            }
-                                        }
-                                        if (setM != null) {
-                                            setM.invoke(anim, Boolean.FALSE, Boolean.FALSE);
-                                        }
-                                    }
-                                }
-                            } catch (Throwable t) {
-                                Logger.e(t);
-                            }
-                        }
-                    });
-                    hookedPrimary = true;
-                }
+                hookedPrimary = installScrollHook(
+                        lmClass, chatActClass, pullingDownOffsetField, chatListViewField,
+                        isTopicField, visAnimField, visAnimSetMethodName);
+            } else if (pullingDownOffsetField != null) {
+                // Unobfuscated clients do not run AutoMappingResolver for the synthetic
+                // ChatActivity$ChatLayoutManager key; resolve the anonymous layout manager
+                // subclass dynamically on the first ChatActivity#createView.
+                hookedPrimary = installLazyDirectLayoutManagerHook(
+                        chatActClass, pullingDownOffsetField, chatListViewField,
+                        isTopicField, visAnimField, visAnimSetMethodName);
             }
 
             // Secondary belt-and-suspenders guard on ChatActivity#animateToNextChat()V when resolved
@@ -149,6 +105,116 @@ public class DisableNextChannel {
         } catch (Throwable e) {
             Logger.e(e);
         }
+    }
+
+    private static boolean installScrollHook(
+            Class<?> lmClass,
+            Class<?> chatActClass,
+            Field pullingDownOffsetField,
+            Field chatListViewField,
+            Field isTopicField,
+            Field visAnimField,
+            String visAnimSetMethodName) {
+        if (lmClass == null || pullingDownOffsetField == null) return false;
+        String scrollName = Obfuscate.getMethodName(
+                "ChatActivity$ChatLayoutManager", "scrollVerticallyBy");
+        String outerFieldName = Obfuscate.getFieldName(
+                "ChatActivity$ChatLayoutManager", "this$0");
+        Method scrollMethod = findScrollVerticallyByMethod(lmClass, scrollName);
+        if (scrollMethod == null && !"scrollVerticallyBy".equals(scrollName)) {
+            scrollMethod = findScrollVerticallyByMethod(lmClass, "scrollVerticallyBy");
+        }
+        final Field outerField = findOuterChatActivityField(lmClass, chatActClass, outerFieldName);
+        if (scrollMethod == null || outerField == null) return false;
+        if (!scrollHookInstalled.compareAndSet(false, true)) return true;
+
+        HMethod.hookMethod(scrollMethod, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (ConfigManager.disableNextChannel == null
+                        || !ConfigManager.disableNextChannel.isEnable()) {
+                    return;
+                }
+                Object layoutManager = param.thisObject;
+                if (layoutManager == null) return;
+                try {
+                    Object chatActivity = outerField.get(layoutManager);
+                    if (chatActivity == null) return;
+                    boolean isTopic = isTopicField != null && isTopicField.getBoolean(chatActivity);
+                    if (!shouldBlockPullUp(true, isTopic)) return;
+
+                    float offset = pullingDownOffsetField.getFloat(chatActivity);
+                    if (!shouldResetOffset(offset)) return;
+
+                    pullingDownOffsetField.setFloat(chatActivity, 0f);
+
+                    if (chatListViewField != null) {
+                        Object lv = chatListViewField.get(chatActivity);
+                        if (lv instanceof View) {
+                            ((View) lv).setOverScrollMode(View.OVER_SCROLL_ALWAYS);
+                        }
+                    }
+
+                    if (visAnimField != null && visAnimSetMethodName != null) {
+                        Object anim = visAnimField.get(chatActivity);
+                        if (anim != null) {
+                            Method setM = cachedVisAnimSetMethod;
+                            if (setM == null || !setM.getDeclaringClass().isInstance(anim)) {
+                                setM = findBoolAnimatorSetValueMethod(anim.getClass(), visAnimSetMethodName);
+                                if (setM != null) {
+                                    cachedVisAnimSetMethod = setM;
+                                }
+                            }
+                            if (setM != null) {
+                                setM.invoke(anim, Boolean.FALSE, Boolean.FALSE);
+                            }
+                        }
+                    }
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
+            }
+        });
+        return true;
+    }
+
+    private static boolean installLazyDirectLayoutManagerHook(
+            Class<?> chatActClass,
+            Field pullingDownOffsetField,
+            Field chatListViewField,
+            Field isTopicField,
+            Field visAnimField,
+            String visAnimSetMethodName) {
+        Field lmField = findField(chatActClass, "chatLayoutManager", null);
+        String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
+        Method createView = ReflectHelper.findMethodInHierarchy(chatActClass, createViewName, Context.class);
+        if (createView == null && !"createView".equals(createViewName)) {
+            createView = ReflectHelper.findMethodInHierarchy(chatActClass, "createView", Context.class);
+        }
+        if (createView == null || (lmField == null && chatListViewField == null)) return false;
+
+        HMethod.hookMethod(createView, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (scrollHookInstalled.get() || param.thisObject == null) return;
+                try {
+                    Object lm = lmField != null ? lmField.get(param.thisObject) : null;
+                    if (lm == null && chatListViewField != null) {
+                        Object lv = chatListViewField.get(param.thisObject);
+                        if (lv != null) {
+                            Method getLm = ReflectHelper.findMethodInHierarchy(lv.getClass(), "getLayoutManager", false);
+                            if (getLm != null) lm = getLm.invoke(lv);
+                        }
+                    }
+                    if (lm != null) {
+                        installScrollHook(
+                                lm.getClass(), chatActClass, pullingDownOffsetField,
+                                chatListViewField, isTopicField, visAnimField, visAnimSetMethodName);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+        return true;
     }
 
     static boolean shouldBlockPullUp(boolean enabled, boolean isTopic) {

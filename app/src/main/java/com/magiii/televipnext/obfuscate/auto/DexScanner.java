@@ -207,8 +207,9 @@ public class DexScanner {
                     int dst = (unit >> 8) & 0xF;
                     if (fName != null) regToField.put(dst, fName);
                     else regToField.remove(dst);
-                } else if ((op >= 0x0a && op <= 0x0c) || (op >= 0x12 && op <= 0x19)
-                        || (op >= 0x53 && op <= 0x58 && op != 0x56)) {
+                } else if ((op >= 0x0a && op <= 0x0c) || (op >= 0x13 && op <= 0x19)) {
+                    regToField.remove((unit >> 8) & 0xFF);
+                } else if (op == 0x12 || (op >= 0x53 && op <= 0x58 && op != 0x56)) {
                     regToField.remove((unit >> 8) & 0xF);
                 } else if (op == 0x2b && k + 2 < insnsSize) { // packed-switch
                     TlSwitchInfo info = parsePackedSwitch(dex, insnsOff, insnsSize, k, regToField.get((unit >> 8) & 0xFF));

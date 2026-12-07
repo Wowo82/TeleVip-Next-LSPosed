@@ -349,6 +349,10 @@ public final class UiChatPickerPage {
     }
 
     private void renderDirectLookup(String rawQuery) {
+        if (activeResolve != null) {
+            activeResolve.cancel();
+            activeResolve = null;
+        }
         directCard.removeAllViews();
         directCard.setVisibility(View.GONE);
         if (rawQuery.isEmpty()) return;
@@ -418,19 +422,35 @@ public final class UiChatPickerPage {
         activeResolve = TelegramChannelClient.resolveChannel(normUn, false, ch -> {
             activeResolve = null;
             if (closed || !sheet.dialog.isShowing()) return;
-            row.setEnabled(true);
             if (ch != null && ch.channelId > 0L) {
+                row.setEnabled(true);
                 long did = -ch.channelId;
                 commitDirectSelection(new DialogInfo(
                         did,
                         resolveChatDisplayName(did, "@" + ch.username),
                         ch.username,
                         LocalDialogCatalog.inferChatType(did)));
-            } else {
-                statusTv.setTextColor(p.light ? ERROR_COLOR_LIGHT : ERROR_COLOR_DARK);
-                statusTv.setText(Translator.get(Keys.FilterShadowBanNotFound));
-                statusTv.setVisibility(View.VISIBLE);
+                return;
             }
+            activeResolve = TelegramChannelClient.resolveUser(
+                    com.magiii.televipnext.virtuals.messenger.UserConfig.getSelectedAccount(),
+                    normUn, false, user -> {
+                        activeResolve = null;
+                        if (closed || !sheet.dialog.isShowing()) return;
+                        row.setEnabled(true);
+                        if (user != null && user.userId > 0L) {
+                            long did = user.userId;
+                            commitDirectSelection(new DialogInfo(
+                                    did,
+                                    resolveChatDisplayName(did, "@" + user.username),
+                                    user.username,
+                                    LocalDialogCatalog.ChatType.PRIVATE));
+                        } else {
+                            statusTv.setTextColor(p.light ? ERROR_COLOR_LIGHT : ERROR_COLOR_DARK);
+                            statusTv.setText(Translator.get(Keys.FilterShadowBanNotFound));
+                            statusTv.setVisibility(View.VISIBLE);
+                        }
+                    });
         });
     }
 

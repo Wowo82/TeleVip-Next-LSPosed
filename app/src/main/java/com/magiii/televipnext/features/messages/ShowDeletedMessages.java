@@ -293,7 +293,7 @@ public class ShowDeletedMessages {
                 }
                 markInMemoryChannelMessages(messagesController, channelId, ids);
                 if (ids != null && !ids.isEmpty()) {
-                    MessageTimeModifier.refreshVisibleDeletedMessages(-channelId, ids);
+                    MessageTimeModifier.refreshVisibleDeletedMessages(account, -channelId, ids);
                 }
             }
             MessageStorage.markMessagesDeleted(ms, -channelId, ids);
@@ -363,7 +363,7 @@ public class ShowDeletedMessages {
 
             if (!keepIds.isEmpty()) {
                 if (!immediateRefreshIds.isEmpty()) {
-                    MessageTimeModifier.refreshVisibleDeletedMessages(0L, immediateRefreshIds);
+                    MessageTimeModifier.refreshVisibleDeletedMessages(account, 0L, immediateRefreshIds);
                 }
                 MessageStorage.markMessagesDeleted(ms, 0, keepIds, privOn, grpOn);
             }
@@ -495,7 +495,7 @@ public class ShowDeletedMessages {
                                     if (!shouldKeepChannelUpdate(mc, channelId)) {
                                         return;
                                     }
-                                    param.setResult(null);
+                                    setBlockedStorageDeleteResult(param);
                                     ArrayList<Integer> intIds = extractPositiveIds(ids);
                                     if (!intIds.isEmpty()) {
                                         DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
@@ -512,7 +512,7 @@ public class ShowDeletedMessages {
                                 if (!privOn && !grpOn) {
                                     return;
                                 }
-                                param.setResult(null);
+                                setBlockedStorageDeleteResult(param);
                                 ArrayList<Integer> intIds = extractPositiveIds(ids);
                                 if (!intIds.isEmpty()) {
                                     MessageStorage.markMessagesDeleted(ms, 0L, intIds, privOn, grpOn);
@@ -899,6 +899,16 @@ public class ShowDeletedMessages {
             }
         }
         return null;
+    }
+
+    private static void setBlockedStorageDeleteResult(BaseMethodHook.MethodHookParam param) {
+        if (param.method instanceof Method
+                && ((Method) param.method).getReturnType() != void.class
+                && ArrayList.class.isAssignableFrom(((Method) param.method).getReturnType())) {
+            param.setResult(new ArrayList<>());
+        } else {
+            param.setResult(null);
+        }
     }
 
     private static void hookMarkMessagesAsDeletedMaxId(Class<?> msClass) {

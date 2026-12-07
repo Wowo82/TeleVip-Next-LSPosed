@@ -16,6 +16,7 @@ import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -324,6 +325,7 @@ public final class VaultBackupCodec {
                 byte[] buf = new byte[COPY_BUF_BYTES];
 
                 for (DeletedEntry e : safeDel) {
+                    if (packedMedia + 1 >= MAX_ZIP_ENTRIES) break;
                     if (e == null || e.mediaPath.isEmpty()) continue;
                     File mf = new File(e.mediaPath);
                     if (!mf.isFile()) continue;
@@ -387,8 +389,15 @@ public final class VaultBackupCodec {
                             && isSafeZipEntryPath(entry.getName())
                             && ZIP_MANIFEST_ENTRY.equals(entry.getName())) {
                         manifestJson = readUtf8StreamBounded(zis, MAX_JSON_BYTES);
-                        zis.closeEntry();
+                        if (manifestJson == null) {
+                            // Exceeded MAX_JSON_BYTES: abort immediately without closeEntry() draining the stream
+                            return BackupSummary.invalid(false);
+                        }
                         break;
+                    }
+                    // Bound skip budget so a malformed/zip-bomb entry before vault.json cannot stall forever
+                    if (!skipEntryBounded(zis, VaultMediaStore.MAX_FILE_BYTES)) {
+                        return BackupSummary.invalid(false);
                     }
                     zis.closeEntry();
                 }
@@ -502,11 +511,14 @@ public final class VaultBackupCodec {
                     }
                     String name = entry.getName();
                     if (!isSafeZipEntryPath(name)) {
-                        zis.closeEntry();
-                        continue;
+                        return ImportBundle.invalid();
                     }
                     if (ZIP_MANIFEST_ENTRY.equals(name)) {
                         manifestJson = readUtf8StreamBounded(zis, MAX_JSON_BYTES);
+                        if (manifestJson == null) {
+                            // Abort without closeEntry() so an oversized manifest is never drained
+                            return ImportBundle.invalid();
+                        }
                     } else if (stagingDir != null && name.startsWith(ZIP_MEDIA_PREFIX)) {
                         String baseName = name.substring(ZIP_MEDIA_PREFIX.length());
                         String safeName = VaultMediaStore.sanitizeMediaBasename(baseName);
@@ -515,10 +527,16 @@ public final class VaultBackupCodec {
                                     stagingDir, safeName, zis,
                                     VaultMediaStore.MAX_FILE_BYTES,
                                     VaultMediaStore.MAX_TOTAL_MEDIA_BYTES);
-                            if (staged != null) {
-                                stagedMedia.put(safeName, staged);
+                            if (staged == null) {
+                                // Cap exceeded or invalid media entry: abort without draining zip-bomb stream
+                                return ImportBundle.invalid();
                             }
+                            stagedMedia.put(safeName, staged);
+                        } else if (!skipEntryBounded(zis, VaultMediaStore.MAX_FILE_BYTES)) {
+                            return ImportBundle.invalid();
                         }
+                    } else if (!skipEntryBounded(zis, VaultMediaStore.MAX_FILE_BYTES)) {
+                        return ImportBundle.invalid();
                     }
                     zis.closeEntry();
                 }
@@ -547,40 +565,56 @@ public final class VaultBackupCodec {
                         parsed.accountState);
             }
 
-            // Atomically commit only referenced media files into mediaDir (respecting total cap)
-            Map<String, String> committedByStagedPath = new HashMap<>();
+            // Atomically commit only referenced media files into mediaDir, namespaced strictly to
+            // targetAccount (so importing Account 0's backup into Account 1 never overwrites or shares
+            // Account 0's physical files on disk).
+            Map<String, File> committedSourceByStagedPath = new HashMap<>();
             List<DeletedEntry> committedDeleted = new ArrayList<>(parsed.deletedEntries.size());
             long currentMediaBytes = VaultMediaStore.computeDirBytes(mediaDir);
+            int committedCount = 0;
 
             for (DeletedEntry e : parsed.deletedEntries) {
                 if (e.mediaPath.isEmpty()) {
                     committedDeleted.add(e);
                     continue;
                 }
-                String alreadyMoved = committedByStagedPath.get(e.mediaPath);
-                if (alreadyMoved != null) {
-                    committedDeleted.add(e.withMediaPath(alreadyMoved));
-                    continue;
-                }
                 File stagedFile = new File(e.mediaPath);
-                if (!stagedFile.isFile()) {
+                File priorCommitted = committedSourceByStagedPath.get(e.mediaPath);
+                File srcFile = stagedFile.isFile() ? stagedFile : priorCommitted;
+                if (srcFile == null || !srcFile.isFile()) {
                     committedDeleted.add(e.withMediaPath(""));
                     continue;
                 }
-                File finalDst = new File(mediaDir, stagedFile.getName());
+
+                String targetName = buildTargetMediaBasename(
+                        targetAccount, e.dialogId, e.msgId, srcFile.getName());
+                if (targetName == null) {
+                    committedDeleted.add(e.withMediaPath(""));
+                    continue;
+                }
+                File finalDst = new File(mediaDir, targetName);
                 long existingDstBytes = finalDst.isFile() ? finalDst.length() : 0L;
-                long incomingBytes = stagedFile.length();
+                long incomingBytes = srcFile.length();
                 if (currentMediaBytes - existingDstBytes + incomingBytes > VaultMediaStore.MAX_TOTAL_MEDIA_BYTES) {
                     committedDeleted.add(e.withMediaPath(""));
                     continue;
                 }
-                if (finalDst.exists()) {
-                    //noinspection ResultOfMethodCallIgnored
-                    finalDst.delete();
+
+                boolean placed;
+                if (priorCommitted == null && srcFile == stagedFile) {
+                    placed = moveAtomically(stagedFile, finalDst);
+                    if (placed) {
+                        committedSourceByStagedPath.put(e.mediaPath, finalDst);
+                    }
+                } else if (finalDst.equals(priorCommitted)) {
+                    placed = true;
+                } else {
+                    placed = copyFileAtomically(srcFile, finalDst);
                 }
-                if (stagedFile.renameTo(finalDst)) {
+
+                if (placed) {
                     currentMediaBytes = currentMediaBytes - existingDstBytes + incomingBytes;
-                    committedByStagedPath.put(e.mediaPath, finalDst.getAbsolutePath());
+                    committedCount++;
                     committedDeleted.add(e.withMediaPath(finalDst.getAbsolutePath()));
                 } else {
                     committedDeleted.add(e.withMediaPath(""));
@@ -591,7 +625,7 @@ public final class VaultBackupCodec {
                     true,
                     committedDeleted,
                     parsed.editedRecords,
-                    committedByStagedPath.size(),
+                    committedCount,
                     parsed.ownerUserId,
                     parsed.ownerLabel,
                     parsed.accountState);
@@ -624,6 +658,10 @@ public final class VaultBackupCodec {
 
         String format = getString(root, "format", "");
         if (!FORMAT_ID.equals(format)) {
+            return ImportBundle.invalid();
+        }
+        int version = getInt(root, "version", 0);
+        if (version <= 0 || version > SCHEMA_VERSION) {
             return ImportBundle.invalid();
         }
         JsonElement modulesEl = root.get("modules");
@@ -896,6 +934,60 @@ public final class VaultBackupCodec {
         if (name == null || name.isEmpty() || name.length() > 256) return false;
         if (name.startsWith("/") || name.startsWith("\\")) return false;
         if (name.contains("\\") || name.contains("..") || name.indexOf('\0') >= 0) return false;
+        return true;
+    }
+
+    static String buildTargetMediaBasename(int targetAccount, long dialogId, int msgId, String sourceName) {
+        String ext = VaultMediaStore.extractSafeExtension(sourceName);
+        if (dialogId != 0L && msgId > 0) {
+            return VaultMediaStore.sanitizeMediaBasename("acc" + targetAccount + "_" + dialogId + "_" + msgId + ext);
+        }
+        String safe = VaultMediaStore.sanitizeMediaBasename(sourceName);
+        if (safe == null) return null;
+        String stripped = safe.replaceFirst("^acc\\d+_", "");
+        return VaultMediaStore.sanitizeMediaBasename("acc" + targetAccount + "_" + stripped);
+    }
+
+    private static boolean moveAtomically(File src, File dst) {
+        if (src.renameTo(dst)) return true;
+        if (dst.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dst.delete();
+        }
+        return src.renameTo(dst);
+    }
+
+    private static boolean copyFileAtomically(File src, File dst) {
+        File tmp = new File(dst.getParentFile(), dst.getName() + ".copy.tmp");
+        try (InputStream in = new FileInputStream(src);
+             OutputStream out = new FileOutputStream(tmp)) {
+            byte[] buf = new byte[COPY_BUF_BYTES];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+            }
+            out.flush();
+        } catch (Throwable ignored) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            return false;
+        }
+        if (moveAtomically(tmp, dst)) return true;
+        //noinspection ResultOfMethodCallIgnored
+        tmp.delete();
+        return false;
+    }
+
+    private static boolean skipEntryBounded(InputStream in, long maxBytes) throws IOException {
+        byte[] buf = new byte[8192];
+        long skipped = 0L;
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            skipped += n;
+            if (skipped > maxBytes) {
+                return false;
+            }
+        }
         return true;
     }
 

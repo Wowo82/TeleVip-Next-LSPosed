@@ -18,8 +18,6 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.ActionBar.Theme;
-import com.magiii.televipnext.virtuals.messenger.MessageObject;
-import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
@@ -259,15 +257,39 @@ final class DeletedBubbleHighlighter {
         }
     }
 
+    private static volatile Field cachedMessageOwnerField;
+    private static volatile Field cachedMessageFlagsField;
+    private static volatile long lastThemeCheckMs;
+    private static volatile boolean cachedLightTheme = true;
+
     private static boolean isCellDeleted(View cell) {
         Method m = cachedGetMsgObjMethod;
         if (m == null || cell == null) return false;
         try {
             Object msgObj = m.invoke(cell);
             if (msgObj == null) return false;
-            TLRPC.Message owner = new MessageObject(msgObj).getMessageOwner();
-            return owner != null && owner.get_Message() != null
-                    && (owner.getFlags() & ShowDeletedMessages.FLAG_DELETED) != 0;
+            Field ownerField = cachedMessageOwnerField;
+            if (ownerField == null) {
+                String ownerName = Obfuscate.getFieldName("MessageObject", "messageOwner");
+                ownerField = ReflectHelper.findFieldIfExists(msgObj.getClass(), ownerName);
+                if (ownerField != null) {
+                    ownerField.setAccessible(true);
+                    cachedMessageOwnerField = ownerField;
+                }
+            }
+            if (ownerField == null) return false;
+            Object rawMsg = ownerField.get(msgObj);
+            if (rawMsg == null) return false;
+            Field flagsField = cachedMessageFlagsField;
+            if (flagsField == null || !flagsField.getDeclaringClass().isInstance(rawMsg)) {
+                String flagsName = Obfuscate.getFieldName("TLRPC$Message", "flags");
+                flagsField = ReflectHelper.findFieldIfExists(rawMsg.getClass(), flagsName);
+                if (flagsField != null) {
+                    flagsField.setAccessible(true);
+                    cachedMessageFlagsField = flagsField;
+                }
+            }
+            return flagsField != null && (flagsField.getInt(rawMsg) & ShowDeletedMessages.FLAG_DELETED) != 0;
         } catch (Throwable ignored) {
             return false;
         }
@@ -290,11 +312,17 @@ final class DeletedBubbleHighlighter {
     }
 
     private static boolean isLightThemeSafe() {
-        try {
-            return Theme.isLight();
-        } catch (Throwable ignored) {
-            return true;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastThemeCheckMs < 500L) {
+            return cachedLightTheme;
         }
+        lastThemeCheckMs = now;
+        try {
+            cachedLightTheme = Theme.isLight();
+        } catch (Throwable ignored) {
+            cachedLightTheme = true;
+        }
+        return cachedLightTheme;
     }
 
     private static int dp(Context ctx, float v) {

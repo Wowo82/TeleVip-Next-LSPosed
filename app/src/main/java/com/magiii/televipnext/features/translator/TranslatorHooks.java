@@ -373,11 +373,11 @@ public final class TranslatorHooks {
 
     private static long extractInputPeerDialogId(Object inputPeer) {
         if (inputPeer == null) return 0L;
-        long cid = readLongField(inputPeer, "channel_id", 0L);
+        long cid = readMappedLongField(inputPeer, "TLRPC$InputPeer", "channel_id", 0L);
         if (cid != 0L) return -Math.abs(cid);
-        long gid = readLongField(inputPeer, "chat_id", 0L);
+        long gid = readMappedLongField(inputPeer, "TLRPC$InputPeer", "chat_id", 0L);
         if (gid != 0L) return -Math.abs(gid);
-        long uid = readLongField(inputPeer, "user_id", 0L);
+        long uid = readMappedLongField(inputPeer, "TLRPC$InputPeer", "user_id", 0L);
         if (uid != 0L) return Math.abs(uid);
         // TL_inputPeerSelf has 0 for all ID fields -> resolve active client user ID
         try {
@@ -387,6 +387,18 @@ public final class TranslatorHooks {
             }
         } catch (Throwable ignored) {}
         return 0L;
+    }
+
+    private static long readMappedLongField(Object obj, String classKey, String fieldKey, long def) {
+        String mapped = Obfuscate.getFieldName(classKey, fieldKey);
+        if (mapped != null && !mapped.isEmpty()) {
+            long val = readLongField(obj, mapped, Long.MIN_VALUE);
+            if (val != Long.MIN_VALUE) return val;
+        }
+        if (!fieldKey.equals(mapped)) {
+            return readLongField(obj, fieldKey, def);
+        }
+        return def;
     }
 
     private static void handleRichTranslateRequest(

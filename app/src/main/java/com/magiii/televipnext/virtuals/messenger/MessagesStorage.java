@@ -38,8 +38,10 @@ public class MessagesStorage {
     public static int resolveAccountFromController(Object controllerObj) {
         if (controllerObj == null) return -1;
         Class<?> cls = controllerObj.getClass();
-        Field f = cachedCurrentAccountField;
-        if (cachedCurrentAccountClass != cls) {
+        Field f;
+        if (cachedCurrentAccountClass == cls) {
+            f = cachedCurrentAccountField;
+        } else {
             synchronized (MessagesStorage.class) {
                 if (cachedCurrentAccountClass != cls) {
                     f = findCurrentAccountField(cls);

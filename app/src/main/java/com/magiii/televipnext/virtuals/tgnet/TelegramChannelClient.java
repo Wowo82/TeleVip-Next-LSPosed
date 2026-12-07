@@ -279,7 +279,7 @@ public final class TelegramChannelClient {
         final UserCallback complete = info -> mainHandler.post(() -> {
             if (!done.compareAndSet(false, true)) return;
             mainHandler.removeCallbacks(timeoutTask);
-            if (callback != null) callback.onResult(info != null ? info : localFallback);
+            if (callback != null) callback.onResult(info);
         });
 
         mainHandler.postDelayed(timeoutTask, RESOLVE_TIMEOUT_MS);
@@ -287,13 +287,19 @@ public final class TelegramChannelClient {
         try {
             Object req = buildResolveUsernameRequest(clean);
             if (req == null) {
-                complete.onResult(null);
+                complete.onResult(localFallback);
                 return handle;
             }
             Object delegate = RequestDelegate.run((response, error) -> {
                 if (done.get()) return;
-                if (error != null || response == null) {
-                    complete.onResult(null);
+                if (error != null) {
+                    String errText = extractTlErrorText(error);
+                    JoinOutcome cls = classifyJoinError(errText);
+                    complete.onResult(cls == JoinOutcome.FAILED_TRANSIENT ? localFallback : null);
+                    return;
+                }
+                if (response == null) {
+                    complete.onResult(localFallback);
                     return;
                 }
                 UserInfo info = extractAndCacheUserFromResolvedPeer(account, response, clean);
@@ -301,13 +307,13 @@ public final class TelegramChannelClient {
             });
             int reqId = sendMtprotoRequest(connMgr, req, delegate);
             if (reqId < 0) {
-                complete.onResult(null);
+                complete.onResult(localFallback);
             } else {
                 activeReqId.set(reqId);
             }
         } catch (Throwable t) {
             Logger.e(t);
-            complete.onResult(null);
+            complete.onResult(localFallback);
         }
         return handle;
     }
@@ -659,17 +665,35 @@ public final class TelegramChannelClient {
         } catch (Throwable ignored) {}
         try {
             MessagesStorage msWrap = MessagesStorage.getInstance(account);
-            Object ms = msWrap != null ? msWrap.getMessagesStorage() : null;
+            Object ms = msWrap != null ? msWrap.getMessagesStorageObject() : null;
             if (ms != null && users != null && !users.isEmpty()) {
                 ArrayList<Object> userArray = new ArrayList<>(users);
-                Method putBoth = ReflectHelper.findMethodExactIfExists(
-                        ms.getClass(), "putUsersAndChats", ArrayList.class, ArrayList.class, boolean.class, boolean.class);
+                Method putBoth = findPutUsersAndChatsMethod(ms.getClass());
                 if (putBoth != null) {
                     putBoth.setAccessible(true);
                     putBoth.invoke(ms, userArray, null, Boolean.FALSE, Boolean.TRUE);
                 }
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static Method findPutUsersAndChatsMethod(Class<?> msCls) {
+        if (msCls == null) return null;
+        Method named = ReflectHelper.findMethodExactIfExists(
+                msCls, "putUsersAndChats", ArrayList.class, ArrayList.class, boolean.class, boolean.class);
+        if (named != null) return named;
+        Method single = null;
+        for (Method m : msCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length == 4
+                    && pt[0] == ArrayList.class && pt[1] == ArrayList.class
+                    && pt[2] == boolean.class && pt[3] == boolean.class) {
+                if (single != null) return null;
+                single = m;
+            }
+        }
+        return single;
     }
 
     private static Object getSendMessagesHelperInstance(int account) {
@@ -1092,7 +1116,17 @@ public final class TelegramChannelClient {
     }
 
     private static Method findGetUserOrChatMethod(Class<?> mcCls) {
-        Method named = ReflectHelper.findMethodExactIfExists(mcCls, "getUserOrChat", String.class);
+        String mapped = Obfuscate.getMethodName("MessagesController", "getUserOrChat");
+        if (mapped != null && !mapped.isEmpty()) {
+            Method m = ReflectHelper.findMethodExactIfExists(mcCls, mapped, String.class);
+            if (m != null) {
+                m.setAccessible(true);
+                return m;
+            }
+        }
+        Method named = !"getUserOrChat".equals(mapped)
+                ? ReflectHelper.findMethodExactIfExists(mcCls, "getUserOrChat", String.class)
+                : null;
         if (named != null) {
             named.setAccessible(true);
             return named;
@@ -1192,7 +1226,20 @@ public final class TelegramChannelClient {
     private static String extractTlErrorText(Object error) {
         if (error == null) return "";
         try {
-            Field textF = ReflectHelper.findFieldIfExists(error.getClass(), "text");
+            Field textF = findMappedField(error.getClass(), "TLRPC$TL_error", "text");
+            if (textF == null) {
+                Field singleStr = null;
+                for (Field f : error.getClass().getDeclaredFields()) {
+                    if (!Modifier.isStatic(f.getModifiers()) && f.getType() == String.class) {
+                        if (singleStr != null) {
+                            singleStr = null;
+                            break;
+                        }
+                        singleStr = f;
+                    }
+                }
+                textF = singleStr;
+            }
             if (textF != null) {
                 textF.setAccessible(true);
                 Object v = textF.get(error);

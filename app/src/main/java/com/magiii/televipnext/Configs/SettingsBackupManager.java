@@ -13,6 +13,7 @@ import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
+import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
@@ -21,7 +22,6 @@ import com.magiii.televipnext.features.ui.HideNewChatButton;
 import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.vault.VaultPaths;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -89,6 +89,7 @@ public final class SettingsBackupManager {
                 cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
                 cv.put(MediaStore.Downloads.MIME_TYPE, "application/json");
                 cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                cv.put(MediaStore.Downloads.IS_PENDING, 1);
                 ContentResolver cr = ctx.getContentResolver();
                 Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                 if (uri != null) {
@@ -98,6 +99,9 @@ public final class SettingsBackupManager {
                             os.write(bytes);
                             os.flush();
                             wrote = true;
+                            ContentValues done = new ContentValues();
+                            done.put(MediaStore.Downloads.IS_PENDING, 0);
+                            try { cr.update(uri, done, null, null); } catch (Throwable ignored) {}
                             return "Downloads/" + fileName;
                         }
                     } finally {
@@ -110,10 +114,8 @@ public final class SettingsBackupManager {
         }
 
         try {
-            File vaultDir = VaultPaths.getVaultDir();
-            File baseDir = vaultDir != null && vaultDir.getParentFile() != null
-                    ? vaultDir.getParentFile()
-                    : ctx.getExternalFilesDir(null);
+            File baseDir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (baseDir == null) baseDir = ctx.getExternalFilesDir(null);
             if (baseDir == null) return null;
             if (!baseDir.exists()) {
                 //noinspection ResultOfMethodCallIgnored
@@ -124,7 +126,7 @@ public final class SettingsBackupManager {
                 fos.write(bytes);
                 fos.flush();
             }
-            return outFile.getName();
+            return "Downloads/" + outFile.getName();
         } catch (Throwable t) {
             Logger.e(t);
             return null;
@@ -133,6 +135,7 @@ public final class SettingsBackupManager {
 
     private static void reloadAllInMemoryConfigs() {
         safeRun(DeletedMessagesConfig::invalidateCache);
+        safeRun(MessageTimeModifier::refreshAllVisibleDeletedCells);
         safeRun(MessageFilterConfig::reloadFromPrefs);
         safeRun(TranslatorConfig::reloadFromPrefs);
         safeRun(Translator::reloadFromPrefs);

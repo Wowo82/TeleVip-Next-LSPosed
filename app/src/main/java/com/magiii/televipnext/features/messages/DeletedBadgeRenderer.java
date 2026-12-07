@@ -74,35 +74,43 @@ public final class DeletedBadgeRenderer {
      */
     public static final class TrashIconSpan extends ReplacementSpan {
 
+        private static final Path SHARED_HANDLE_PATH = new Path();
+        private static final Path SHARED_BIN_PATH = new Path();
+        private static final Paint.FontMetrics CACHED_FM = new Paint.FontMetrics();
+
+        static {
+            // Clean minimalist handle arch on top of the lid (24x24 viewport)
+            SHARED_HANDLE_PATH.moveTo(9.0f, 6.2f);
+            SHARED_HANDLE_PATH.lineTo(9.0f, 4.4f);
+            SHARED_HANDLE_PATH.quadTo(9.0f, 3.2f, 10.2f, 3.2f);
+            SHARED_HANDLE_PATH.lineTo(13.8f, 3.2f);
+            SHARED_HANDLE_PATH.quadTo(15.0f, 3.2f, 15.0f, 4.4f);
+            SHARED_HANDLE_PATH.lineTo(15.0f, 6.2f);
+
+            // Wide tapered rounded bin body for crisp separation at 11-12sp
+            SHARED_BIN_PATH.moveTo(5.6f, 6.2f);
+            SHARED_BIN_PATH.lineTo(6.5f, 18.8f);
+            SHARED_BIN_PATH.quadTo(6.65f, 20.6f, 8.4f, 20.6f);
+            SHARED_BIN_PATH.lineTo(15.6f, 20.6f);
+            SHARED_BIN_PATH.quadTo(17.35f, 20.6f, 17.5f, 18.8f);
+            SHARED_BIN_PATH.lineTo(18.4f, 6.2f);
+        }
+
+        private static final Paint SHARED_STROKE_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        static {
+            SHARED_STROKE_PAINT.setStyle(Paint.Style.STROKE);
+            SHARED_STROKE_PAINT.setStrokeCap(Paint.Cap.ROUND);
+            SHARED_STROKE_PAINT.setStrokeJoin(Paint.Join.ROUND);
+            SHARED_STROKE_PAINT.setStrokeWidth(2.1f); // in 24x24 viewport
+        }
+
         private final int tintColor;
         private final boolean trailingGap;
-        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path binPath = new Path();
-        private final Path handlePath = new Path();
 
         public TrashIconSpan(int tintColor, boolean trailingGap) {
             this.tintColor = tintColor;
             this.trailingGap = trailingGap;
-
-            strokePaint.setStyle(Paint.Style.STROKE);
-            strokePaint.setStrokeCap(Paint.Cap.ROUND);
-            strokePaint.setStrokeJoin(Paint.Join.ROUND);
-
-            // Clean minimalist handle arch on top of the lid (24x24 viewport)
-            handlePath.moveTo(9.0f, 6.2f);
-            handlePath.lineTo(9.0f, 4.4f);
-            handlePath.quadTo(9.0f, 3.2f, 10.2f, 3.2f);
-            handlePath.lineTo(13.8f, 3.2f);
-            handlePath.quadTo(15.0f, 3.2f, 15.0f, 4.4f);
-            handlePath.lineTo(15.0f, 6.2f);
-
-            // Wide tapered rounded bin body for crisp separation at 11-12sp
-            binPath.moveTo(5.6f, 6.2f);
-            binPath.lineTo(6.5f, 18.8f);
-            binPath.quadTo(6.65f, 20.6f, 8.4f, 20.6f);
-            binPath.lineTo(15.6f, 20.6f);
-            binPath.quadTo(17.35f, 20.6f, 17.5f, 18.8f);
-            binPath.lineTo(18.4f, 6.2f);
         }
 
         private float iconSizePx(Paint paint) {
@@ -112,11 +120,7 @@ public final class DeletedBadgeRenderer {
         @Override
         public int getSize(Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
             if (fm != null && paint != null) {
-                Paint.FontMetricsInt pfm = paint.getFontMetricsInt();
-                fm.ascent = pfm.ascent;
-                fm.descent = pfm.descent;
-                fm.top = pfm.top;
-                fm.bottom = pfm.bottom;
+                paint.getFontMetricsInt(fm);
             }
             float size = iconSizePx(paint);
             float gap = trailingGap ? size * 0.24f : 0f;
@@ -128,15 +132,14 @@ public final class DeletedBadgeRenderer {
                          float x, int top, int y, int bottom, Paint paint) {
             if (canvas == null || paint == null) return;
             float size = iconSizePx(paint);
-            Paint.FontMetrics metrics = paint.getFontMetrics();
-            float textCenterY = y + (metrics.ascent + metrics.descent) * 0.5f;
+            paint.getFontMetrics(CACHED_FM);
+            float textCenterY = y + (CACHED_FM.ascent + CACHED_FM.descent) * 0.5f;
             float iconTop = textCenterY - size * 0.5f + size * 0.03f;
 
             // Match ForegroundColorSpan opacity directly: never dim tintColor by
             // Android's default semi-transparent TextView/chat_timePaint alpha.
             int finalColor = tintColor != 0 ? tintColor : paint.getColor();
-            strokePaint.setColor(finalColor);
-            strokePaint.setStrokeWidth(2.1f); // in 24x24 viewport
+            SHARED_STROKE_PAINT.setColor(finalColor);
 
             canvas.save();
             canvas.translate(Math.round(x), Math.round(iconTop));
@@ -144,15 +147,15 @@ public final class DeletedBadgeRenderer {
             canvas.scale(scale, scale);
 
             // Handle + lid line
-            canvas.drawPath(handlePath, strokePaint);
-            canvas.drawLine(3.8f, 6.2f, 20.2f, 6.2f, strokePaint);
+            canvas.drawPath(SHARED_HANDLE_PATH, SHARED_STROKE_PAINT);
+            canvas.drawLine(3.8f, 6.2f, 20.2f, 6.2f, SHARED_STROKE_PAINT);
 
             // Tapered body
-            canvas.drawPath(binPath, strokePaint);
+            canvas.drawPath(SHARED_BIN_PATH, SHARED_STROKE_PAINT);
 
             // Two crisp vertical interior ribs with wide spacing for 11-12sp clarity
-            canvas.drawLine(10.0f, 10.2f, 10.0f, 16.8f, strokePaint);
-            canvas.drawLine(14.0f, 10.2f, 14.0f, 16.8f, strokePaint);
+            canvas.drawLine(10.0f, 10.2f, 10.0f, 16.8f, SHARED_STROKE_PAINT);
+            canvas.drawLine(14.0f, 10.2f, 14.0f, 16.8f, SHARED_STROKE_PAINT);
 
             canvas.restore();
         }

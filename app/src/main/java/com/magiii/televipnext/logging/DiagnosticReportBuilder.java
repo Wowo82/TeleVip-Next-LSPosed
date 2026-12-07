@@ -34,6 +34,7 @@ import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.obfuscate.struct.ClientObfuscationData;
 import com.magiii.televipnext.obfuscate.struct.ResolverRegistry;
+import com.magiii.televipnext.settings.ui.ChristmasTheme;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.ActionBar.Theme;
 import com.magiii.televipnext.xposed.XposedCompat;
@@ -623,7 +624,7 @@ public final class DiagnosticReportBuilder {
                 int styleId = ConfigPreferences.getInt(Keys.UiStyle);
                 if (styleId == 1) styleName = "LiquidGlass";
                 else if (styleId == 2) styleName = "NeonAurora";
-                christmas = ConfigPreferences.getBoolean(Keys.ChristmasMode);
+                christmas = ChristmasTheme.isActive();
             }
         } catch (Throwable ignored) {}
 

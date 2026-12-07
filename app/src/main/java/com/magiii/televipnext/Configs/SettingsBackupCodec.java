@@ -406,7 +406,7 @@ public final class SettingsBackupCodec {
     // =========================================================================
 
     public static ParseResult parseFromJson(String rawJson) {
-        if (rawJson == null || rawJson.trim().isEmpty()) {
+        if (rawJson == null || rawJson.length() > MAX_JSON_BYTES || rawJson.trim().isEmpty()) {
             return ParseResult.invalid(false, false);
         }
         String trimmed = stripUtf8Bom(rawJson).trim();
@@ -550,13 +550,23 @@ public final class SettingsBackupCodec {
             writes.put(Keys.MessageFiltersData, COMPACT_GSON.toJson(nextFilters));
             applied++;
         } else if (resetFirst) {
-            // Reset app-wide filter options & global rules, while keeping account-scoped shadowBans & whitelistedChats!
+            // Reset app-wide filter options & global rules, while keeping account-scoped
+            // shadowBans, whitelistedChats, and chat-only rules intact!
             MessageFilterConfig.State resetFilters = new MessageFilterConfig.State();
             resetFilters.shadowBans = copyShadowBans(existingFilters.shadowBans);
             resetFilters.whitelistedChats = copyChatRefs(existingFilters.whitelistedChats);
+            if (existingFilters.rules != null) {
+                for (MessageFilterConfig.FilterRule r : existingFilters.rules) {
+                    if (r != null && isChatOnlyRule(r)) {
+                        resetFilters.rules.add(r.copy());
+                    }
+                }
+            }
             resetFilters.normalize();
             writes.put(Keys.MessageFilters, false);
-            if (!resetFilters.shadowBans.isEmpty() || !resetFilters.whitelistedChats.isEmpty()) {
+            if (!resetFilters.shadowBans.isEmpty()
+                    || !resetFilters.whitelistedChats.isEmpty()
+                    || !resetFilters.rules.isEmpty()) {
                 writes.put(Keys.MessageFiltersData, COMPACT_GSON.toJson(resetFilters));
             } else {
                 removals.add(Keys.MessageFiltersData);
@@ -728,9 +738,11 @@ public final class SettingsBackupCodec {
         next.whitelistedChats = copyChatRefs(existing.whitelistedChats);
 
         Set<String> seenRuleKeys = new LinkedHashSet<>();
-        if (!resetFirst && existing.rules != null) {
+        if (existing.rules != null) {
             for (MessageFilterConfig.FilterRule r : existing.rules) {
                 if (r == null) continue;
+                // In Reset & Apply mode, preserve account-scoped chat-only rules untouched
+                if (resetFirst && !isChatOnlyRule(r)) continue;
                 MessageFilterConfig.FilterRule c = r.copy();
                 c.ensureDefaults();
                 if (!c.isStructurallyValid()) continue;
@@ -789,6 +801,12 @@ public final class SettingsBackupCodec {
         s.openaiApiKey = getString(obj, "openai_api_key", "");
         s.normalize();
         return s;
+    }
+
+    private static boolean isChatOnlyRule(MessageFilterConfig.FilterRule r) {
+        return r != null
+                && (r.chatScopeMask & MessageFilterConfig.SCOPE_ALL) == MessageFilterConfig.SCOPE_NONE
+                && r.hasIncludedChats();
     }
 
     private static List<MessageFilterConfig.ShadowBanEntry> copyShadowBans(

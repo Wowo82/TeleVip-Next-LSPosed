@@ -98,7 +98,7 @@ public class SaveEditsHistory {
 
                             int account = UserConfig.getSelectedAccount();
                             VaultDatabase db = VaultDatabase.getInstance();
-                            if (db == null || !db.hasEditHistory(account, dialogId, msgId)) return;
+                            if (db == null || !db.hasEditHistoryFast(account, dialogId, msgId)) return;
 
                             List<ArrayList<?>> allLists = new ArrayList<>();
                             if (param.args != null) {

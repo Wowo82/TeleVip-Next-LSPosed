@@ -39,9 +39,12 @@ public class NotificationCenter {
     public static int resolveAccountFromObject(Object ncInstance) {
         if (ncInstance == null) return -1;
         Class<?> cls = ncInstance.getClass();
-        Field accField = cachedCurrentAccountField;
-        Field arrField = cachedInstanceArrayField;
-        if (cachedAccountLookupClass != cls) {
+        Field accField;
+        Field arrField;
+        if (cachedAccountLookupClass == cls) {
+            accField = cachedCurrentAccountField;
+            arrField = cachedInstanceArrayField;
+        } else {
             synchronized (NotificationCenter.class) {
                 if (cachedAccountLookupClass != cls) {
                     accField = findAccountIntField(cls);

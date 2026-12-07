@@ -116,15 +116,21 @@ public class MessagesController {
     public MessagesStorage getMessagesStorage() {
         if (messagesController != null) {
             try {
+                Class<?> cls = messagesController.getClass();
                 String mName = Obfuscate.getMethodName("MessagesController", "getMessagesStorage");
-                if (mName != null && ReflectHelper.findMethodExactIfExists(messagesController.getClass(), mName) != null) {
-                    Object ms = ReflectHelper.callMethod(messagesController, mName);
-                    if (ms != null) return new MessagesStorage(ms);
+                if (mName != null && !mName.isEmpty()) {
+                    java.lang.reflect.Method m = ReflectHelper.findMethodInHierarchy(cls, mName, false);
+                    if (m != null) {
+                        Object ms = m.invoke(messagesController);
+                        if (ms != null) return new MessagesStorage(ms);
+                    }
                 }
-                if (!"getMessagesStorage".equals(mName)
-                        && ReflectHelper.findMethodExactIfExists(messagesController.getClass(), "getMessagesStorage") != null) {
-                    Object ms = ReflectHelper.callMethod(messagesController, "getMessagesStorage");
-                    if (ms != null) return new MessagesStorage(ms);
+                if (!"getMessagesStorage".equals(mName)) {
+                    java.lang.reflect.Method m = ReflectHelper.findMethodInHierarchy(cls, "getMessagesStorage", false);
+                    if (m != null) {
+                        Object ms = m.invoke(messagesController);
+                        if (ms != null) return new MessagesStorage(ms);
+                    }
                 }
             } catch (Throwable ignored) {}
         }

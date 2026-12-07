@@ -300,4 +300,36 @@ public class SettingsBackupCodecTest {
         assertEquals(Boolean.TRUE, bomRes.flatSettings.get(Keys.HideTyping));
         assertNull(bomRes.flatSettings.get(Keys.UiStyle));
     }
+
+    @Test
+    public void resetAndApplyPreservesAccountScopedChatOnlyFilterRules() {
+        MessageFilterConfig.State curFilters = new MessageFilterConfig.State();
+        curFilters.enabled = true;
+
+        MessageFilterConfig.FilterRule globalRule = new MessageFilterConfig.FilterRule("global_spam");
+        globalRule.chatScopeMask = MessageFilterConfig.SCOPE_GROUPS;
+        curFilters.rules.add(globalRule);
+
+        MessageFilterConfig.FilterRule chatOnlyRule = new MessageFilterConfig.FilterRule("personal_rule");
+        chatOnlyRule.chatScopeMask = MessageFilterConfig.SCOPE_NONE;
+        chatOnlyRule.includedChats.add(new MessageFilterConfig.ChatRef(-100555L, "My Chat"));
+        curFilters.rules.add(chatOnlyRule);
+
+        Map<String, Object> curPrefs = new LinkedHashMap<>();
+        curPrefs.put(Keys.MessageFilters, true);
+        curPrefs.put(Keys.MessageFiltersData, GSON.toJson(curFilters));
+
+        SettingsBackupCodec.ParseResult incoming = SettingsBackupCodec.parseFromJson(
+                "{\"format\":\"televip_settings\",\"version\":1,\"settings\":{\"HideTyping\":true}}");
+        assertTrue(incoming.validFormat);
+
+        SettingsBackupCodec.ApplyPlan plan = SettingsBackupCodec.buildApplyPlan(incoming, curPrefs, true);
+        MessageFilterConfig.State after = GSON.fromJson(
+                (String) plan.valuesToWrite.get(Keys.MessageFiltersData),
+                MessageFilterConfig.State.class);
+        assertEquals(1, after.rules.size());
+        assertEquals("personal_rule", after.rules.get(0).pattern);
+        assertEquals(1, after.rules.get(0).includedChats.size());
+        assertEquals(-100555L, after.rules.get(0).includedChats.get(0).id);
+    }
 }

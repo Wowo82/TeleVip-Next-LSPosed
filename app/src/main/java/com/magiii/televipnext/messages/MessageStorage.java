@@ -87,7 +87,7 @@ public class MessageStorage {
             Map<Long, ArrayList<Integer>> disallowedByDialog = null;
             Set<Long> disallowedChannels = null;
             Map<Long, ArrayList<Integer>> markedByDialog = new HashMap<>();
-            List<VaultModels.DeletedEntry> entriesToArchive = cfg.archiveEnabled ? new ArrayList<>() : null;
+            List<PendingArchive> entriesToArchive = cfg.archiveEnabled ? new ArrayList<>() : null;
             Set<String> archivedKeys = cfg.archiveEnabled ? new HashSet<>() : null;
             final boolean needDeserialize = cfg.archiveEnabled || cfg.ignoreBots;
 
@@ -98,11 +98,16 @@ public class MessageStorage {
                 for (int i = 0; i < 2; ++i) {
                     final String table = i == 0 ? "messages_v2" : "messages_topics";
                     final boolean isTopics = (i == 1);
-                    String query = (isTopics
-                            ? "SELECT data,mid,uid FROM messages_topics WHERE "
-                            : "SELECT data,mid,uid,is_channel FROM messages_v2 WHERE ")
-                            + (dialogId == 0 ? "is_channel" : "uid") + " = " + dialogId
-                            + " AND mid IN (" + joinedIds + ");";
+                    String query;
+                    if (isTopics) {
+                        query = "SELECT data,mid,uid FROM messages_topics WHERE "
+                                + (dialogId == 0 ? "uid > 0" : ("uid = " + dialogId))
+                                + " AND mid IN (" + joinedIds + ");";
+                    } else {
+                        query = "SELECT data,mid,uid,is_channel FROM messages_v2 WHERE "
+                                + (dialogId == 0 ? "is_channel = 0" : ("uid = " + dialogId))
+                                + " AND mid IN (" + joinedIds + ");";
+                    }
                     String update = "UPDATE " + table + " SET data = ? WHERE uid = ? AND mid = ?";
                     List<long[]> disallowedRows = null;
 
@@ -185,16 +190,17 @@ public class MessageStorage {
 
                                 if (shouldArchiveRow) {
                                     VaultModels.DeletedEntry entry = buildArchiveEntry(
-                                            account, lastDialogId, mid, flags, isChannelRow, nowMs, rawTlMsg, rawBytes,
-                                            cfg.saveMediaFiles);
+                                            account, lastDialogId, mid, flags, isChannelRow, nowMs, rawTlMsg, rawBytes);
                                     if (entry != null) {
-                                        entriesToArchive.add(entry);
+                                        entriesToArchive.add(new PendingArchive(entry, cfg.saveMediaFiles ? rawTlMsg : null));
                                     }
                                 }
                             } finally {
                                 data.reuse();
                             }
                         }
+                    } catch (Throwable e) {
+                        if (!isTopics) Logger.e(e);
                     } finally {
                         if (cursor != null) {
                             try { cursor.dispose(); } catch (Throwable ignored) {}
@@ -230,21 +236,14 @@ public class MessageStorage {
             }
 
             if (entriesToArchive != null && !entriesToArchive.isEmpty()) {
-                final List<VaultModels.DeletedEntry> toSave = entriesToArchive;
-                Handlers.STORAGE.post(() -> {
-                    VaultDatabase vaultDb = VaultDatabase.getInstance();
-                    if (vaultDb == null) return;
-                    for (VaultModels.DeletedEntry entry : toSave) {
-                        vaultDb.saveDeletedEntrySync(entry);
-                    }
-                });
+                persistPendingArchivesAsync(entriesToArchive);
             }
 
             if (!markedByDialog.isEmpty()) {
                 final Map<Long, ArrayList<Integer>> liveRefreshMap = markedByDialog;
                 Handlers.MAIN.post(() -> {
                     for (Map.Entry<Long, ArrayList<Integer>> e : liveRefreshMap.entrySet()) {
-                        MessageTimeModifier.refreshVisibleDeletedMessages(e.getKey(), e.getValue());
+                        MessageTimeModifier.refreshVisibleDeletedMessages(account, e.getKey(), e.getValue());
                     }
                 });
             }
@@ -294,7 +293,7 @@ public class MessageStorage {
             ArrayList<Integer> markedIds = new ArrayList<>();
             ArrayList<Integer> disallowedIds = null;
             boolean sawChannelRow = false;
-            List<VaultModels.DeletedEntry> entriesToArchive = cfg.archiveEnabled ? new ArrayList<>() : null;
+            List<PendingArchive> entriesToArchive = cfg.archiveEnabled ? new ArrayList<>() : null;
             Set<Integer> archivedMids = cfg.archiveEnabled ? new HashSet<>() : null;
             final boolean needDeserialize = cfg.archiveEnabled || cfg.ignoreBots;
             final String maxClause = maxId > 0 ? (" AND mid <= " + maxId) : "";
@@ -374,10 +373,9 @@ public class MessageStorage {
 
                                 if (shouldArchiveRow) {
                                     VaultModels.DeletedEntry entry = buildArchiveEntry(
-                                            account, dialogId, mid, flags, isChannelRow, nowMs, rawTlMsg, rawBytes,
-                                            cfg.saveMediaFiles);
+                                            account, dialogId, mid, flags, isChannelRow, nowMs, rawTlMsg, rawBytes);
                                     if (entry != null) {
-                                        entriesToArchive.add(entry);
+                                        entriesToArchive.add(new PendingArchive(entry, cfg.saveMediaFiles ? rawTlMsg : null));
                                     }
                                 }
                             } finally {
@@ -421,14 +419,7 @@ public class MessageStorage {
             }
 
             if (entriesToArchive != null && !entriesToArchive.isEmpty()) {
-                final List<VaultModels.DeletedEntry> toSave = entriesToArchive;
-                Handlers.STORAGE.post(() -> {
-                    VaultDatabase vaultDb = VaultDatabase.getInstance();
-                    if (vaultDb == null) return;
-                    for (VaultModels.DeletedEntry entry : toSave) {
-                        vaultDb.saveDeletedEntrySync(entry);
-                    }
-                });
+                persistPendingArchivesAsync(entriesToArchive);
             }
 
             final long resolvedChannelId = (sawChannelRow && dialogId < 0L) ? -dialogId : 0L;
@@ -436,7 +427,7 @@ public class MessageStorage {
                 final ArrayList<Integer> finalMarked = markedIds;
                 Handlers.MAIN.post(() -> {
                     markInMemoryDialogMessages(account, dialogId, resolvedChannelId, finalMarked);
-                    MessageTimeModifier.refreshVisibleDeletedMessages(dialogId, finalMarked);
+                    MessageTimeModifier.refreshVisibleDeletedMessages(account, dialogId, finalMarked);
                 });
             }
 
@@ -903,6 +894,38 @@ public class MessageStorage {
         }
     }
 
+    private static final class PendingArchive {
+        final VaultModels.DeletedEntry entry;
+        final Object rawTlMsgForMedia;
+
+        PendingArchive(VaultModels.DeletedEntry entry, Object rawTlMsgForMedia) {
+            this.entry = entry;
+            this.rawTlMsgForMedia = rawTlMsgForMedia;
+        }
+    }
+
+    private static void persistPendingArchivesAsync(final List<PendingArchive> items) {
+        if (items == null || items.isEmpty()) return;
+        Handlers.STORAGE.post(() -> {
+            VaultDatabase vaultDb = VaultDatabase.getInstance();
+            if (vaultDb == null) return;
+            List<VaultModels.DeletedEntry> resolved = new ArrayList<>(items.size());
+            for (PendingArchive item : items) {
+                if (item == null || item.entry == null) continue;
+                VaultModels.DeletedEntry toSave = item.entry;
+                if (item.rawTlMsgForMedia != null) {
+                    String mediaPath = VaultMediaStore.backupMediaForMessage(
+                            toSave.account, toSave.dialogId, toSave.msgId, item.rawTlMsgForMedia);
+                    if (mediaPath != null && !mediaPath.isEmpty()) {
+                        toSave = toSave.withMediaPath(mediaPath);
+                    }
+                }
+                resolved.add(toSave);
+            }
+            vaultDb.saveDeletedEntriesBatchSync(resolved);
+        });
+    }
+
     private static VaultModels.DeletedEntry buildArchiveEntry(
             int account,
             long dialogId,
@@ -911,8 +934,7 @@ public class MessageStorage {
             boolean isChannel,
             long deletedAtMs,
             Object rawTlMsg,
-            byte[] rawBytes,
-            boolean saveMediaFiles) {
+            byte[] rawBytes) {
         long senderId = resolveSenderId(account, dialogId, flags, rawTlMsg);
         String senderName = resolvePeerTitleForAccount(account, senderId);
         String dialogTitle = resolvePeerTitleForAccount(account, dialogId);
@@ -931,10 +953,6 @@ public class MessageStorage {
             mediaSummary = describeMessageMedia(rawTlMsg);
         }
 
-        String mediaPath = (saveMediaFiles && rawTlMsg != null)
-                ? VaultMediaStore.backupMediaForMessage(account, dialogId, mid, rawTlMsg)
-                : "";
-
         return new VaultModels.DeletedEntry(
                 account,
                 dialogId,
@@ -948,7 +966,7 @@ public class MessageStorage {
                 deletedAtMs,
                 isChannel,
                 rawBytes,
-                mediaPath);
+                "");
     }
 
     /**

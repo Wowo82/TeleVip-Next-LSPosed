@@ -459,7 +459,7 @@ final class BugReportSheet {
         if (!sending.compareAndSet(false, true)) return;
         setSendingState(true);
 
-        final int account = UserConfig.getSelectedAccount();
+        final int account = safeSelectedAccount();
         final String fullReport = DiagnosticReportBuilder.buildFullReport(snapshot, includeFeatures, includeLogs);
         final String caption = DiagnosticReportBuilder.buildAttachmentCaption(snapshot, includeFeatures, includeLogs);
 
@@ -485,7 +485,7 @@ final class BugReportSheet {
                         return;
                     }
                     final long botUserId = userInfo.userId;
-                    boolean alreadyStarted = hasExistingDialog(botUserId);
+                    boolean alreadyStarted = LocalDialogCatalog.hasDialog(account, botUserId);
                     Runnable dispatchDocument = () -> {
                         pendingDispatchRunnable = null;
                         if (isInactive()) {
@@ -518,16 +518,12 @@ final class BugReportSheet {
         });
     }
 
-    private static boolean hasExistingDialog(long dialogId) {
-        if (dialogId == 0L) return false;
+    private static int safeSelectedAccount() {
         try {
-            for (LocalDialogCatalog.DialogInfo info : LocalDialogCatalog.listDialogs()) {
-                if (info != null && info.dialogId == dialogId) {
-                    return true;
-                }
-            }
-        } catch (Throwable ignored) {}
-        return false;
+            return UserConfig.getSelectedAccount();
+        } catch (Throwable ignored) {
+            return 0;
+        }
     }
 
     private void openBotChat(long botUserId) {

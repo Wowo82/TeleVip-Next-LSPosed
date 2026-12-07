@@ -52,7 +52,6 @@ import com.magiii.televipnext.vault.VaultBackupCodec;
 import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.vault.VaultMediaStore;
 import com.magiii.televipnext.vault.VaultModels;
-import com.magiii.televipnext.vault.VaultPaths;
 import com.magiii.televipnext.virtuals.ActionBar.Theme;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
@@ -1188,62 +1187,74 @@ public final class VaultSheet {
         int dangerFg = p.light ? DANGER_LIGHT : DANGER_DARK;
 
         dangerCard.addView(buildActionRow(activity, p, mediumTf, rtl,
-                Translator.get(Keys.ClearDeletedMessages), p.textPrimary, () ->
-                        new UiDialog.Builder(activity)
-                                .setTitle(Translator.get(Keys.ClearDeletedMessages))
-                                .setMessage(Translator.get(Keys.ClearDeletedConfirm))
-                                .setPositiveButton(Translator.get(Keys.ClearAction), () ->
-                                        MessageStorage.clearAllDeletedMessages(
-                                                MessagesStorage.getInstance(account), count -> {
-                                                    if (dismissed.get()) return;
-                                                    String msg = count > 0
-                                                            ? String.format(Locale.getDefault(), Translator.get(Keys.ClearedDeletedCount), count)
-                                                            : Translator.get(Keys.NoDeletedMessages);
-                                                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
-                                                    onVaultMutated.run();
-                                                }))
-                                .setNegativeButton(Translator.get(Keys.Cancel), null)
-                                .show()));
+                Translator.get(Keys.ClearDeletedMessages), p.textPrimary, () -> {
+                    if (ioBusy.get()) return;
+                    new UiDialog.Builder(activity)
+                            .setTitle(Translator.get(Keys.ClearDeletedMessages))
+                            .setMessage(Translator.get(Keys.ClearDeletedConfirm))
+                            .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
+                                if (ioBusy.get()) return;
+                                MessageStorage.clearAllDeletedMessages(
+                                        MessagesStorage.getInstance(account), count -> {
+                                            if (dismissed.get()) return;
+                                            String msg = count > 0
+                                                    ? String.format(Locale.getDefault(), Translator.get(Keys.ClearedDeletedCount), count)
+                                                    : Translator.get(Keys.NoDeletedMessages);
+                                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                                            onVaultMutated.run();
+                                        });
+                            })
+                            .setNegativeButton(Translator.get(Keys.Cancel), null)
+                            .show();
+                }));
         dangerCard.addView(CreditsSheet.createDivider(activity, p));
 
         dangerCard.addView(buildActionRow(activity, p, mediumTf, rtl,
-                Translator.get(Keys.VaultClearEdited), p.textPrimary, () ->
-                        new UiDialog.Builder(activity)
-                                .setTitle(Translator.get(Keys.VaultClearEdited))
-                                .setMessage(Translator.get(Keys.VaultClearEditedConfirm))
-                                .setPositiveButton(Translator.get(Keys.ClearAction), () ->
-                                        MessageStorage.getStorage().post(() -> {
-                                            VaultDatabase db = VaultDatabase.getInstance();
-                                            int removed = db != null ? db.clearEditedForAccount(account) : 0;
-                                            mainHandler.post(() -> {
-                                                if (dismissed.get()) return;
-                                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                                        String.format(Locale.getDefault(), Translator.get(Keys.VaultClearedCount), removed));
-                                                onVaultMutated.run();
-                                            });
-                                        }))
-                                .setNegativeButton(Translator.get(Keys.Cancel), null)
-                                .show()));
+                Translator.get(Keys.VaultClearEdited), p.textPrimary, () -> {
+                    if (ioBusy.get()) return;
+                    new UiDialog.Builder(activity)
+                            .setTitle(Translator.get(Keys.VaultClearEdited))
+                            .setMessage(Translator.get(Keys.VaultClearEditedConfirm))
+                            .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
+                                if (ioBusy.get()) return;
+                                MessageStorage.getStorage().post(() -> {
+                                    VaultDatabase db = VaultDatabase.getInstance();
+                                    int removed = db != null ? db.clearEditedForAccount(account) : 0;
+                                    mainHandler.post(() -> {
+                                        if (dismissed.get()) return;
+                                        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                                String.format(Locale.getDefault(), Translator.get(Keys.VaultClearedCount), removed));
+                                        onVaultMutated.run();
+                                    });
+                                });
+                            })
+                            .setNegativeButton(Translator.get(Keys.Cancel), null)
+                            .show();
+                }));
         dangerCard.addView(CreditsSheet.createDivider(activity, p));
 
         dangerCard.addView(buildActionRow(activity, p, mediumTf, rtl,
-                Translator.get(Keys.VaultClearAll), dangerFg, () ->
-                        new UiDialog.Builder(activity)
-                                .setTitle(Translator.get(Keys.VaultClearAll))
-                                .setMessage(Translator.get(Keys.VaultClearAllConfirm))
-                                .setPositiveButton(Translator.get(Keys.ClearAction), () ->
-                                        MessageStorage.getStorage().post(() -> {
-                                            VaultDatabase db = VaultDatabase.getInstance();
-                                            int removed = db != null ? db.clearAllForAccount(account) : 0;
-                                            mainHandler.post(() -> {
-                                                if (dismissed.get()) return;
-                                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                                        String.format(Locale.getDefault(), Translator.get(Keys.VaultClearedCount), removed));
-                                                onVaultMutated.run();
-                                            });
-                                        }))
-                                .setNegativeButton(Translator.get(Keys.Cancel), null)
-                                .show()));
+                Translator.get(Keys.VaultClearAll), dangerFg, () -> {
+                    if (ioBusy.get()) return;
+                    new UiDialog.Builder(activity)
+                            .setTitle(Translator.get(Keys.VaultClearAll))
+                            .setMessage(Translator.get(Keys.VaultClearAllConfirm))
+                            .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
+                                if (ioBusy.get()) return;
+                                MessageStorage.getStorage().post(() -> {
+                                    VaultDatabase db = VaultDatabase.getInstance();
+                                    int removed = db != null ? db.clearAllForAccount(account) : 0;
+                                    mainHandler.post(() -> {
+                                        if (dismissed.get()) return;
+                                        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                                String.format(Locale.getDefault(), Translator.get(Keys.VaultClearedCount), removed));
+                                        onVaultMutated.run();
+                                    });
+                                });
+                            })
+                            .setNegativeButton(Translator.get(Keys.Cancel), null)
+                            .show();
+                }));
         parent.addView(dangerCard, dgLp);
 
         // Reload stats helper
@@ -1405,6 +1416,7 @@ public final class VaultSheet {
                 cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
                 cv.put(MediaStore.Downloads.MIME_TYPE, "application/zip");
                 cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                cv.put(MediaStore.Downloads.IS_PENDING, 1);
                 ContentResolver cr = ctx.getContentResolver();
                 Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                 if (uri != null) {
@@ -1415,6 +1427,9 @@ public final class VaultSheet {
                                     os, deletedList, editedList, includeMedia,
                                     accountState, ownerUserId, ownerLabel);
                             wrote = true;
+                            ContentValues done = new ContentValues();
+                            done.put(MediaStore.Downloads.IS_PENDING, 0);
+                            try { cr.update(uri, done, null, null); } catch (Throwable ignored) {}
                             return new ExportWriteOutcome("Downloads/" + fileName, res);
                         }
                     } finally {
@@ -1426,8 +1441,13 @@ public final class VaultSheet {
             } catch (Throwable ignored) {}
         }
         try {
-            File baseDir = VaultPaths.getVaultDir();
+            File baseDir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (baseDir == null) baseDir = ctx.getExternalFilesDir(null);
             if (baseDir == null) return null;
+            if (!baseDir.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                baseDir.mkdirs();
+            }
             File outFile = new File(baseDir, fileName);
             VaultBackupCodec.ExportResult res;
             try (FileOutputStream fos = new FileOutputStream(outFile)) {
@@ -1435,7 +1455,7 @@ public final class VaultSheet {
                         fos, deletedList, editedList, includeMedia,
                         accountState, ownerUserId, ownerLabel);
             }
-            return new ExportWriteOutcome(outFile.getName(), res);
+            return new ExportWriteOutcome("Downloads/" + outFile.getName(), res);
         } catch (Throwable t) {
             Logger.e(t);
             return null;
@@ -1457,64 +1477,76 @@ public final class VaultSheet {
             return;
         }
         MessageStorage.getStorage().post(() -> {
-            VaultBackupCodec.BackupSummary summary = null;
-            try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
-                if (is != null) {
-                    summary = VaultBackupCodec.inspectFromStream(is);
+            boolean handedOff = false;
+            try {
+                VaultBackupCodec.BackupSummary summary = null;
+                try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
+                    if (is != null) {
+                        summary = VaultBackupCodec.inspectFromStream(is);
+                    }
+                } catch (Throwable t) {
+                    Logger.e(t);
                 }
+
+                if (summary == null || !summary.validFormat || summary.totalEntries() == 0) {
+                    String errMsg = (summary != null && summary.isSettingsBackup)
+                            ? Translator.get(Keys.VaultImportWrongSettingsFile)
+                            : Translator.get(Keys.DeletedImportFailed);
+                    handedOff = true;
+                    postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder, errMsg, onDone, null);
+                    return;
+                }
+
+                VaultAccountStateBridge.OwnerInfo currentOwner = VaultAccountStateBridge.resolveOwnerInfo(account);
+                if (summary.ownerUserId > 0L
+                        && currentOwner.userId > 0L
+                        && summary.ownerUserId != currentOwner.userId) {
+                    final String backupOwnerStr = !summary.ownerLabel.isEmpty()
+                            ? (summary.ownerLabel + " (ID " + summary.ownerUserId + ")")
+                            : ("ID " + summary.ownerUserId);
+                    final String currentOwnerStr = currentOwner.formattedSummary();
+                    handedOff = true;
+                    mainHandler.post(() -> {
+                        if (dismissed.get() || activity.isFinishing()) {
+                            if (onDone != null) onDone.run();
+                            return;
+                        }
+                        final AtomicBoolean confirmed = new AtomicBoolean(false);
+                        android.app.Dialog dlg = new UiDialog.Builder(activity)
+                                .setTitle(Translator.get(Keys.VaultAccountMismatchTitle))
+                                .setMessage(String.format(Locale.getDefault(),
+                                        Translator.get(Keys.VaultAccountMismatchMsg),
+                                        backupOwnerStr, currentOwnerStr))
+                                .setPositiveButton(Translator.get(Keys.VaultImportAnyway), () -> {
+                                    confirmed.set(true);
+                                    MessageStorage.getStorage().post(() -> executeVaultImport(
+                                            activity, uri, account, mainHandler, dismissed,
+                                            toastView, hideToastHolder, onDone, onImported));
+                                })
+                                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                                .show();
+                        if (dlg != null) {
+                            dlg.setOnDismissListener(d -> mainHandler.post(() -> {
+                                if (!confirmed.get() && onDone != null) onDone.run();
+                            }));
+                        } else if (onDone != null) {
+                            onDone.run();
+                        }
+                    });
+                    return;
+                }
+
+                handedOff = true;
+                executeVaultImport(
+                        activity, uri, account, mainHandler, dismissed,
+                        toastView, hideToastHolder, onDone, onImported);
             } catch (Throwable t) {
                 Logger.e(t);
+                if (!handedOff) {
+                    postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder,
+                            Translator.get(Keys.DeletedImportFailed), onDone, null);
+                }
             }
-
-            if (summary == null || !summary.validFormat || summary.totalEntries() == 0) {
-                String errMsg = (summary != null && summary.isSettingsBackup)
-                        ? Translator.get(Keys.VaultImportWrongSettingsFile)
-                        : Translator.get(Keys.DeletedImportFailed);
-                postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder, errMsg, onDone, null);
-                return;
-            }
-
-            VaultAccountStateBridge.OwnerInfo currentOwner = VaultAccountStateBridge.resolveOwnerInfo(account);
-            if (summary.ownerUserId > 0L
-                    && currentOwner.userId > 0L
-                    && summary.ownerUserId != currentOwner.userId) {
-                final String backupOwnerStr = !summary.ownerLabel.isEmpty()
-                        ? (summary.ownerLabel + " (ID " + summary.ownerUserId + ")")
-                        : ("ID " + summary.ownerUserId);
-                final String currentOwnerStr = currentOwner.formattedSummary();
-                mainHandler.post(() -> {
-                    if (dismissed.get() || activity.isFinishing()) {
-                        if (onDone != null) onDone.run();
-                        return;
-                    }
-                    final AtomicBoolean confirmed = new AtomicBoolean(false);
-                    android.app.Dialog dlg = new UiDialog.Builder(activity)
-                            .setTitle(Translator.get(Keys.VaultAccountMismatchTitle))
-                            .setMessage(String.format(Locale.getDefault(),
-                                    Translator.get(Keys.VaultAccountMismatchMsg),
-                                    backupOwnerStr, currentOwnerStr))
-                            .setPositiveButton(Translator.get(Keys.VaultImportAnyway), () -> {
-                                confirmed.set(true);
-                                MessageStorage.getStorage().post(() -> executeVaultImport(
-                                        activity, uri, account, mainHandler, dismissed,
-                                        toastView, hideToastHolder, onDone, onImported));
-                            })
-                            .setNegativeButton(Translator.get(Keys.Cancel), null)
-                            .show();
-                    if (dlg != null) {
-                        dlg.setOnDismissListener(d -> mainHandler.post(() -> {
-                            if (!confirmed.get() && onDone != null) onDone.run();
-                        }));
-                    } else if (onDone != null) {
-                        onDone.run();
-                    }
-                });
-                return;
-            }
-
-            executeVaultImport(
-                    activity, uri, account, mainHandler, dismissed,
-                    toastView, hideToastHolder, onDone, onImported);
         });
     }
 
@@ -1528,67 +1560,68 @@ public final class VaultSheet {
             final Runnable[] hideToastHolder,
             final Runnable onDone,
             final Runnable onImported) {
-        VaultBackupCodec.ImportBundle bundle = null;
-        try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
-            if (is != null) {
-                bundle = VaultBackupCodec.importFromStream(is, account, VaultMediaStore.getMediaDir());
+        boolean notified = false;
+        try {
+            VaultBackupCodec.ImportBundle bundle = null;
+            try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
+                if (is != null) {
+                    bundle = VaultBackupCodec.importFromStream(is, account, VaultMediaStore.getMediaDir());
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
             }
+
+            if (bundle == null || !bundle.validFormat || bundle.totalEntries() == 0) {
+                notified = true;
+                postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder,
+                        Translator.get(Keys.DeletedImportFailed), onDone, null);
+                return;
+            }
+
+            VaultDatabase db = VaultDatabase.getInstance();
+            int delSaved = db != null ? db.saveDeletedEntriesBatchSync(bundle.deletedEntries) : 0;
+            int editSaved = db != null ? db.saveImportedEditRecordsBatchSync(bundle.editedRecords) : 0;
+
+            VaultAccountStateBridge.ApplyOutcome accOutcome =
+                    VaultAccountStateBridge.applyForAccount(account, bundle.accountState);
+
+            StringBuilder msgSb = new StringBuilder();
+            msgSb.append(String.format(Locale.getDefault(),
+                    Translator.get(Keys.VaultImportSuccess),
+                    delSaved, editSaved, bundle.mediaRestoredCount));
+            if (accOutcome.itemsApplied > 0) {
+                msgSb.append(" \u00B7 ").append(String.format(Locale.getDefault(),
+                        Translator.get(Keys.VaultAccountStateCount), accOutcome.itemsApplied));
+            }
+
+            final String finalMsg = msgSb.toString();
+            final boolean suggestRestart = accOutcome.needsRestart;
+            notified = true;
+            mainHandler.post(() -> {
+                if (onDone != null) onDone.run();
+                if (!dismissed.get()) {
+                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, finalMsg);
+                    if (onImported != null) onImported.run();
+                } else if (!activity.isFinishing()) {
+                    Toast.makeText(activity, finalMsg, Toast.LENGTH_SHORT).show();
+                }
+                if (suggestRestart && !activity.isFinishing()) {
+                    new UiDialog.Builder(activity)
+                            .setTitle(Translator.get(Keys.RestartRequired))
+                            .setMessage(Translator.get(Keys.RestartRequiredPromptMessage))
+                            .setPositiveButton(Translator.get(Keys.RestartApp),
+                                    () -> RestartTrampolineActivity.restartHost(activity))
+                            .setNegativeButton(Translator.get(Keys.RestartLater), null)
+                            .show();
+                }
+            });
         } catch (Throwable t) {
             Logger.e(t);
-        }
-
-        if (bundle == null || !bundle.validFormat || bundle.totalEntries() == 0) {
-            postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder,
-                    Translator.get(Keys.DeletedImportFailed), onDone, null);
-            return;
-        }
-
-        VaultDatabase db = VaultDatabase.getInstance();
-        int delSaved = 0;
-        int editSaved = 0;
-        if (db != null) {
-            for (VaultModels.DeletedEntry e : bundle.deletedEntries) {
-                db.saveDeletedEntrySync(e);
-                delSaved++;
-            }
-            for (VaultModels.EditedRecord r : bundle.editedRecords) {
-                db.saveImportedEditRecordSync(r);
-                editSaved++;
+            if (!notified) {
+                postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder,
+                        Translator.get(Keys.DeletedImportFailed), onDone, null);
             }
         }
-
-        VaultAccountStateBridge.ApplyOutcome accOutcome =
-                VaultAccountStateBridge.applyForAccount(account, bundle.accountState);
-
-        StringBuilder msgSb = new StringBuilder();
-        msgSb.append(String.format(Locale.getDefault(),
-                Translator.get(Keys.VaultImportSuccess),
-                delSaved, editSaved, bundle.mediaRestoredCount));
-        if (accOutcome.itemsApplied > 0) {
-            msgSb.append(" \u00B7 ").append(String.format(Locale.getDefault(),
-                    Translator.get(Keys.VaultAccountStateCount), accOutcome.itemsApplied));
-        }
-
-        final String finalMsg = msgSb.toString();
-        final boolean suggestRestart = accOutcome.needsRestart;
-        mainHandler.post(() -> {
-            if (onDone != null) onDone.run();
-            if (!dismissed.get()) {
-                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, finalMsg);
-                if (onImported != null) onImported.run();
-            } else if (!activity.isFinishing()) {
-                Toast.makeText(activity, finalMsg, Toast.LENGTH_SHORT).show();
-            }
-            if (suggestRestart && !activity.isFinishing()) {
-                new UiDialog.Builder(activity)
-                        .setTitle(Translator.get(Keys.RestartRequired))
-                        .setMessage(Translator.get(Keys.RestartRequiredPromptMessage))
-                        .setPositiveButton(Translator.get(Keys.RestartApp),
-                                () -> RestartTrampolineActivity.restartHost(activity))
-                        .setNegativeButton(Translator.get(Keys.RestartLater), null)
-                        .show();
-            }
-        });
     }
 
     private static void postFeedback(

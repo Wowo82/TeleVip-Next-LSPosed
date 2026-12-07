@@ -44,11 +44,13 @@ public final class DiagnosticLogBuffer {
     private static final Pattern BOT_TOKEN_PATTERN =
             Pattern.compile("\\b\\d{6,12}:[A-Za-z0-9_-]{25,}\\b");
     private static final Pattern OPENAI_KEY_PATTERN =
-            Pattern.compile("\\bsk-[A-Za-z0-9_-]{16,}\\b");
+            Pattern.compile("\\b(?:sk|gsk)-[A-Za-z0-9_-]{16,}\\b|\\bAIza[0-9A-Za-z_-]{20,}\\b");
     private static final Pattern BEARER_TOKEN_PATTERN =
-            Pattern.compile("(?i)(Bearer\\s+)[A-Za-z0-9._-]{16,}");
+            Pattern.compile("(?i)((?:Bearer|DeepL-Auth-Key)\\s+)[A-Za-z0-9._:-]{12,}");
+    private static final Pattern QUERY_SECRET_PATTERN =
+            Pattern.compile("(?i)([?&](?:api_?key|key|token|secret)=)[^&\\s]+");
     private static final Pattern PHONE_PATTERN =
-            Pattern.compile("(?<![\\w+])\\+\\d{7,15}\\b");
+            Pattern.compile("(?<![\\w+])\\+(?:\\d[\\s().-]*){7,14}\\d\\b");
 
     private static final class LogEntry {
         final String firstTimestamp; // yyyy-MM-dd HH:mm:ss
@@ -97,6 +99,7 @@ public final class DiagnosticLogBuffer {
     private static final long SESSION_START_MS = System.currentTimeMillis();
 
     private final Object lock = new Object();
+    private final Object fileLock = new Object();
     private final ArrayDeque<LogEntry> entries = new ArrayDeque<>();
     private final ArrayDeque<String> breadcrumbs = new ArrayDeque<>();
     private final File explicitFile;
@@ -236,11 +239,17 @@ public final class DiagnosticLogBuffer {
         if (asyncPersistence) {
             Handler h = tryGetStorageHandler();
             if (h != null) {
-                h.post(() -> deleteQuietly(target));
+                h.post(() -> {
+                    synchronized (fileLock) {
+                        deleteQuietly(target);
+                    }
+                });
                 return;
             }
         }
-        deleteQuietly(target);
+        synchronized (fileLock) {
+            deleteQuietly(target);
+        }
     }
 
     /** Flushes current buffer contents immediately to disk (primarily for tests / shutdown). */
@@ -248,6 +257,7 @@ public final class DiagnosticLogBuffer {
         List<String> snapshot;
         File target;
         synchronized (lock) {
+            ensureLoadedLocked();
             flushScheduled = false;
             target = resolveLogFile();
             if (target == null) return;
@@ -256,12 +266,13 @@ public final class DiagnosticLogBuffer {
         writeSnapshotToFile(target, snapshot);
     }
 
-    /** Redacts bot tokens, API keys, bearer credentials, and international phone numbers. */
+    /** Redacts bot tokens, API keys, bearer/DeepL credentials, URL secrets, and international phone numbers. */
     public static String sanitize(String input) {
         if (input == null || input.isEmpty()) return "";
         String out = BOT_TOKEN_PATTERN.matcher(input).replaceAll("[REDACTED_TOKEN]");
         out = OPENAI_KEY_PATTERN.matcher(out).replaceAll("[REDACTED_KEY]");
         out = BEARER_TOKEN_PATTERN.matcher(out).replaceAll("$1[REDACTED]");
+        out = QUERY_SECRET_PATTERN.matcher(out).replaceAll("$1[REDACTED]");
         out = PHONE_PATTERN.matcher(out).replaceAll("[REDACTED_PHONE]");
         return out;
     }
@@ -379,7 +390,12 @@ public final class DiagnosticLogBuffer {
         File file = resolveLogFile();
         if (file == null) return;
         loadedFromDisk = true;
-        if (!file.isFile() || file.length() <= 0L) return;
+        if (!file.isFile() || file.length() <= 0L) {
+            if (!entries.isEmpty()) {
+                scheduleFlushLocked();
+            }
+            return;
+        }
 
         List<LogEntry> loaded = readEntriesFromFile(file);
         if (loaded.isEmpty()) return;
@@ -465,38 +481,42 @@ public final class DiagnosticLogBuffer {
         return out;
     }
 
-    private static void writeSnapshotToFile(File target, List<String> snapshot) {
-        try {
-            File parent = target.getParentFile();
-            if (parent != null && !parent.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                parent.mkdirs();
-            }
-            if (snapshot.isEmpty()) {
-                deleteQuietly(target);
-                return;
-            }
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < snapshot.size(); i++) {
-                if (i > 0) sb.append('\n');
-                sb.append(snapshot.get(i));
-            }
-            sb.append('\n');
+    private void writeSnapshotToFile(File target, List<String> snapshot) {
+        synchronized (fileLock) {
+            try {
+                File parent = target.getParentFile();
+                if (parent != null && !parent.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    parent.mkdirs();
+                }
+                if (snapshot.isEmpty()) {
+                    deleteQuietly(target);
+                    return;
+                }
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < snapshot.size(); i++) {
+                    if (i > 0) sb.append('\n');
+                    sb.append(snapshot.get(i));
+                }
+                sb.append('\n');
 
-            File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
-            try (FileOutputStream fos = new FileOutputStream(tmp)) {
-                fos.write(sb.toString().getBytes(StandardCharsets.UTF_8));
-                fos.flush();
-            }
-            if (target.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                target.delete();
-            }
-            if (!tmp.renameTo(target)) {
-                //noinspection ResultOfMethodCallIgnored
-                tmp.delete();
-            }
-        } catch (Throwable ignored) {}
+                File tmp = new File(parent, target.getName() + "." + Thread.currentThread().getId() + ".tmp");
+                try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                    fos.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+                    fos.flush();
+                }
+                if (!tmp.renameTo(target)) {
+                    if (target.exists()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        target.delete();
+                    }
+                    if (!tmp.renameTo(target)) {
+                        //noinspection ResultOfMethodCallIgnored
+                        tmp.delete();
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
     }
 
     private static void deleteQuietly(File file) {

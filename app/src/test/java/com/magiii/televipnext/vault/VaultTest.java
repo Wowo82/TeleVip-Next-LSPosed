@@ -299,6 +299,64 @@ public class VaultTest {
                 new ByteArrayInputStream(settingsJson.getBytes(StandardCharsets.UTF_8)));
         assertFalse(wrong.validFormat);
         assertTrue(wrong.isSettingsBackup);
+
+        // Unsupported future schema version rejected cleanly
+        String futureVault = "{\"format\":\"televip_vault\",\"version\":99,\"modules\":{}}";
+        assertFalse(VaultBackupCodec.parseFromJson(futureVault, 0, null).validFormat);
+        assertFalse(VaultBackupCodec.inspectFromStream(
+                new ByteArrayInputStream(futureVault.getBytes(StandardCharsets.UTF_8))).validFormat);
+    }
+
+    @Test
+    public void crossAccountZipImportNamespacesMediaAndProtectsOtherAccountFiles() throws Exception {
+        File tmpRoot = Files.createTempDirectory("televip_vault_cross_acc_test").toFile();
+        File srcMediaDir = new File(tmpRoot, "src_media");
+        File sharedMediaDir = new File(tmpRoot, "shared_media");
+        assertTrue(srcMediaDir.mkdirs());
+        assertTrue(sharedMediaDir.mkdirs());
+
+        try {
+            // Account 0 already owns acc0_-1001_55.jpg in shared media dir
+            File existingAcc0 = new File(sharedMediaDir, "acc0_-1001_55.jpg");
+            byte[] acc0Bytes = "ACCOUNT_0_ORIGINAL_MEDIA".getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream fos = new FileOutputStream(existingAcc0)) {
+                fos.write(acc0Bytes);
+            }
+
+            // Export a ZIP originally from Account 0 with the same dialog/msgId
+            File incomingSrc = new File(srcMediaDir, "acc0_-1001_55.jpg");
+            byte[] importedBytes = "IMPORTED_BACKUP_MEDIA".getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream fos = new FileOutputStream(incomingSrc)) {
+                fos.write(importedBytes);
+            }
+
+            DeletedEntry exportedEntry = new DeletedEntry(
+                    0, -1001L, 55, 111L, "Sender", "Chat",
+                    "hello", "[Photo]", 1_700_000_000L, 1_700_000_100_000L,
+                    true, null, incomingSrc.getAbsolutePath());
+
+            ByteArrayOutputStream zipOut = new ByteArrayOutputStream();
+            VaultBackupCodec.exportToZip(zipOut, Collections.singletonList(exportedEntry), Collections.emptyList(), true);
+
+            // Import into Account 1 in the shared media dir
+            VaultBackupCodec.ImportBundle bundle = VaultBackupCodec.importFromStream(
+                    new ByteArrayInputStream(zipOut.toByteArray()), 1, sharedMediaDir);
+            assertTrue(bundle.validFormat);
+            assertEquals(1, bundle.mediaRestoredCount);
+
+            DeletedEntry restored = bundle.deletedEntries.get(0);
+            assertEquals(1, restored.account);
+            File restoredFile = new File(restored.mediaPath);
+            assertTrue(restoredFile.isFile());
+            assertEquals("acc1_-1001_55.jpg", restoredFile.getName());
+            assertArrayEquals(importedBytes, Files.readAllBytes(restoredFile.toPath()));
+
+            // Account 0's file MUST remain completely untouched!
+            assertTrue(existingAcc0.isFile());
+            assertArrayEquals(acc0Bytes, Files.readAllBytes(existingAcc0.toPath()));
+        } finally {
+            deleteRecursively(tmpRoot);
+        }
     }
 
     private static void deleteRecursively(File f) {

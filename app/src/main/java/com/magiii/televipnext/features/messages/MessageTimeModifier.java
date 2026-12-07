@@ -316,12 +316,17 @@ public class MessageTimeModifier {
 
     /**
      * Immediately updates any visible attached {@code ChatMessageCell}s whose message IDs were just
-     * deleted so the deleted badge appears live without scrolling or re-entering the chat.
+     * deleted on {@code account} so the deleted badge appears live without scrolling or re-entering.
      */
-    public static void refreshVisibleDeletedMessages(final long dialogId, Collection<Integer> msgIds) {
+    public static void refreshVisibleDeletedMessages(final int account, final long dialogId, Collection<Integer> msgIds) {
         if (msgIds == null || msgIds.isEmpty() || ACTIVE_CELLS.isEmpty()) return;
         final Set<Integer> targetIds = new HashSet<>(msgIds);
         postOnMain(() -> {
+            if (account >= 0) {
+                try {
+                    if (account != UserConfig.getSelectedAccount()) return;
+                } catch (Throwable ignored) {}
+            }
             List<Map.Entry<Object, PendingBind>> snapshot;
             synchronized (ACTIVE_CELLS) {
                 if (ACTIVE_CELLS.isEmpty()) return;
@@ -341,10 +346,18 @@ public class MessageTimeModifier {
                     if (owner == null || owner.get_Message() == null) continue;
                     int mid = owner.getId();
                     if (!targetIds.contains(mid)) continue;
-                    if (dialogId != 0L) {
+                    long cellChannelId = ShowDeletedMessages.resolveChannelId(owner.get_Message());
+                    if (dialogId == 0L) {
+                        // Non-channel delete (private / basic group): never mutate channel/supergroup cells
+                        if (cellChannelId > 0L) continue;
+                    } else {
                         long cellDid = 0L;
                         try { cellDid = mo.getDialogId(); } catch (Throwable ignored) {}
-                        if (cellDid != 0L && cellDid != dialogId) continue;
+                        if (cellDid != 0L) {
+                            if (cellDid != dialogId) continue;
+                        } else if (dialogId < 0L && cellChannelId != -dialogId) {
+                            continue;
+                        }
                     }
                     owner.setFlags(owner.getFlags() | ShowDeletedMessages.FLAG_DELETED);
                     rebindCellInternal(cellView, pb);

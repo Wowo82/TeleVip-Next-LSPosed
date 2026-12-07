@@ -60,12 +60,21 @@ final class TgnetMappingResolver {
                 if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
                         && "Z".equals(m.paramDescs[1]) && m.getInsnsSize() > 250) {
                     List<String> strWrites = new ArrayList<>();
+                    List<String> longWrites = new ArrayList<>();
                     for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(desc, m.name, m.paramDescs, userDesc)) {
                         if ("Ljava/lang/String;".equals(wf.typeDesc) && !strWrites.contains(wf.name)) {
                             strWrites.add(wf.name);
+                        } else if ("J".equals(wf.typeDesc) && !longWrites.contains(wf.name)) {
+                            longWrites.add(wf.name);
                         }
                     }
                     if (strWrites.size() >= 4) {
+                        if (!longWrites.isEmpty()) {
+                            ctx.addField("TLRPC$User", "id", longWrites.get(0));
+                        }
+                        if (longWrites.size() >= 2) {
+                            ctx.addField("TLRPC$User", "access_hash", longWrites.get(1));
+                        }
                         ctx.addField("TLRPC$User", "first_name", strWrites.get(0));
                         ctx.addField("TLRPC$User", "last_name", strWrites.get(1));
                         ctx.addField("TLRPC$User", "username", strWrites.get(2));
@@ -79,18 +88,30 @@ final class TgnetMappingResolver {
         });
         if (resolved[0]) return;
 
-        // Fallback: serializeToStream always reads phone at index 3
+        // Fallback: serializeToStream always reads id/access_hash and first_name..phone in wire order
         scanner.findClassByPredicate(null, (desc, fields, methods) -> {
             if (!userDesc.equals(scanner.getSuperClass(desc)) && !userDesc.equals(desc)) return false;
             for (DexScanner.MethodInfo m : methods) {
                 if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1 && m.getInsnsSize() > 250) {
                     List<String> strReads = new ArrayList<>();
+                    List<String> longReads = new ArrayList<>();
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, userDesc)) {
                         if ("Ljava/lang/String;".equals(rf.typeDesc) && !strReads.contains(rf.name)) {
                             strReads.add(rf.name);
+                        } else if ("J".equals(rf.typeDesc) && !longReads.contains(rf.name)) {
+                            longReads.add(rf.name);
                         }
                     }
                     if (strReads.size() >= 4) {
+                        if (!longReads.isEmpty()) {
+                            ctx.addField("TLRPC$User", "id", longReads.get(0));
+                        }
+                        if (longReads.size() >= 2) {
+                            ctx.addField("TLRPC$User", "access_hash", longReads.get(1));
+                        }
+                        ctx.addField("TLRPC$User", "first_name", strReads.get(0));
+                        ctx.addField("TLRPC$User", "last_name", strReads.get(1));
+                        ctx.addField("TLRPC$User", "username", strReads.get(2));
                         ctx.addField("TLRPC$User", "phone", strReads.get(3));
                         return true;
                     }
@@ -1036,30 +1057,51 @@ final class TgnetMappingResolver {
         if (chatDesc == null || MappingContext.hasFieldNamed(scanner, chatDesc, "broadcast")) {
             return;
         }
-        final AtomicReference<List<String>> bestHolder = new AtomicReference<>();
+        final AtomicReference<List<String>> bestBools = new AtomicReference<>();
+        final AtomicReference<List<String>> bestLongs = new AtomicReference<>();
+        final AtomicReference<List<String>> bestStrings = new AtomicReference<>();
         scanner.findClassByPredicate(null, chatDesc, (desc, fields, methods) -> {
             for (DexScanner.MethodInfo m : methods) {
                 if (!m.isStatic && "V".equals(m.returnDesc)
                         && m.paramDescs.length == 2 && "Z".equals(m.paramDescs[1])
                         && m.getInsnsSize() > 200) {
                     List<String> bools = new ArrayList<>();
+                    List<String> longs = new ArrayList<>();
+                    List<String> strings = new ArrayList<>();
                     for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(desc, m.name, m.paramDescs, chatDesc)) {
                         if ("Z".equals(wf.typeDesc) && !bools.contains(wf.name)) {
                             bools.add(wf.name);
+                        } else if ("J".equals(wf.typeDesc) && !longs.contains(wf.name)) {
+                            longs.add(wf.name);
+                        } else if ("Ljava/lang/String;".equals(wf.typeDesc) && !strings.contains(wf.name)) {
+                            strings.add(wf.name);
                         }
                     }
-                    List<String> cur = bestHolder.get();
+                    List<String> cur = bestBools.get();
                     if (bools.size() >= 20 && (cur == null || bools.size() > cur.size())) {
-                        bestHolder.set(bools);
+                        bestBools.set(bools);
+                        bestLongs.set(longs);
+                        bestStrings.set(strings);
                     }
                 }
             }
             return false;
         });
-        List<String> bools = bestHolder.get();
+        List<String> bools = bestBools.get();
         if (bools != null && bools.size() > 4) {
             ctx.addField("TLRPC$Chat", "broadcast", bools.get(2));
             ctx.addField("TLRPC$Chat", "megagroup", bools.get(4));
+        }
+        List<String> longs = bestLongs.get();
+        if (longs != null && !longs.isEmpty()) {
+            ctx.addField("TLRPC$Chat", "id", longs.get(0));
+            if (longs.size() >= 2) {
+                ctx.addField("TLRPC$Chat", "access_hash", longs.get(1));
+            }
+        }
+        List<String> strings = bestStrings.get();
+        if (strings != null && strings.size() >= 2) {
+            ctx.addField("TLRPC$Chat", "username", strings.get(1));
         }
     }
 

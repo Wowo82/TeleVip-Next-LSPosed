@@ -24,18 +24,41 @@ public class BugReportDiagnosticsTest {
     public void sanitizeRedactsTokensApiKeysBearerAndPhones() {
         String raw = "token=123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ12345 "
                 + "key=sk-proj1234567890abcdef auth=Bearer eyJhbGciOiJIUzI1NiJ9.payload "
-                + "phone=+84912345678 normal=12345";
+                + "deepl=DeepL-Auth-Key 12345678-aaaa-bbbb-cccc-1234567890ab:fx "
+                + "url=https://api.example.com/t?api_key=mySecret123&x=1 "
+                + "phone=+84912345678 fmt=+84 912 345 678 us=+1 (555) 123-4567 normal=12345";
         String clean = DiagnosticLogBuffer.sanitize(raw);
 
         assertFalse(clean.contains("123456789:ABCDEF"));
         assertFalse(clean.contains("sk-proj1234567890abcdef"));
         assertFalse(clean.contains("eyJhbGciOiJIUzI1NiJ9"));
+        assertFalse(clean.contains("12345678-aaaa-bbbb"));
+        assertFalse(clean.contains("mySecret123"));
         assertFalse(clean.contains("+84912345678"));
+        assertFalse(clean.contains("+84 912 345 678"));
+        assertFalse(clean.contains("+1 (555) 123-4567"));
         assertTrue(clean.contains("[REDACTED_TOKEN]"));
         assertTrue(clean.contains("[REDACTED_KEY]"));
         assertTrue(clean.contains("Bearer [REDACTED]"));
+        assertTrue(clean.contains("DeepL-Auth-Key [REDACTED]"));
+        assertTrue(clean.contains("api_key=[REDACTED]&x=1"));
         assertTrue(clean.contains("[REDACTED_PHONE]"));
         assertTrue(clean.contains("normal=12345"));
+    }
+
+    @Test
+    public void flushNowOnUnloadedBufferDoesNotWipePersistedLogs() throws Exception {
+        File logFile = new File(tmp.newFolder(), "recent_errors.log");
+        DiagnosticLogBuffer writer = new DiagnosticLogBuffer(logFile, false);
+        writer.recordAt(1700000000000L, "E", "Persisted crash before restart", null);
+        assertTrue(logFile.isFile());
+
+        // Cold buffer calls flushNow() before ever calling getEntries()/record()
+        DiagnosticLogBuffer cold = new DiagnosticLogBuffer(logFile, false);
+        cold.flushNow();
+        assertTrue(logFile.isFile());
+        assertEquals(1, cold.getEntryCount());
+        assertTrue(cold.getEntries().get(0).contains("Persisted crash before restart"));
     }
 
     @Test

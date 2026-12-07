@@ -137,8 +137,7 @@ public class ConfigPreferences {
                     }
                 }
             }
-            editor.apply();
-            return true;
+            return editor.commit();
         } catch (Throwable t) {
             Logger.e(t);
             return false;

@@ -355,6 +355,9 @@ final class SpoilerRenderer {
         if (spoilersTextViewCtor == null || oldTv == null || field == null || owner == null) {
             return null;
         }
+        if (!field.getType().isAssignableFrom(spoilersTextViewCtor.getDeclaringClass())) {
+            return null;
+        }
         if (!(oldTv.getParent() instanceof ViewGroup)) return null;
         try {
             ViewGroup parent = (ViewGroup) oldTv.getParent();

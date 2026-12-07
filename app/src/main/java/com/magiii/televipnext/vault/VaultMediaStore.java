@@ -134,6 +134,9 @@ public final class VaultMediaStore {
             tmp.delete();
             return "";
         }
+        if (tmp.renameTo(dst)) {
+            return dst.getAbsolutePath();
+        }
         if (dst.exists()) {
             //noinspection ResultOfMethodCallIgnored
             dst.delete();
@@ -192,6 +195,9 @@ public final class VaultMediaStore {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
             return null;
+        }
+        if (tmp.renameTo(dst)) {
+            return dst;
         }
         if (dst.exists()) {
             //noinspection ResultOfMethodCallIgnored
@@ -414,6 +420,7 @@ public final class VaultMediaStore {
                 cv.put(MediaStore.Downloads.DISPLAY_NAME, displayName);
                 cv.put(MediaStore.Downloads.MIME_TYPE, mime);
                 cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                cv.put(MediaStore.Downloads.IS_PENDING, 1);
                 ContentResolver cr = ctx.getContentResolver();
                 Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                 if (uri != null) {
@@ -428,6 +435,9 @@ public final class VaultMediaStore {
                             }
                             out.flush();
                             wrote = true;
+                            ContentValues done = new ContentValues();
+                            done.put(MediaStore.Downloads.IS_PENDING, 0);
+                            try { cr.update(uri, done, null, null); } catch (Throwable ignored) {}
                             return new ExportResult(uri, "Downloads/" + displayName, mime);
                         }
                     } finally {
@@ -439,8 +449,13 @@ public final class VaultMediaStore {
             } catch (Throwable ignored) {}
         }
         try {
-            File baseDir = VaultPaths.getVaultDir();
+            File baseDir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (baseDir == null) baseDir = ctx.getExternalFilesDir(null);
             if (baseDir == null) return null;
+            if (!baseDir.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                baseDir.mkdirs();
+            }
             File outFile = new File(baseDir, displayName);
             try (InputStream in = new FileInputStream(src);
                  OutputStream out = new FileOutputStream(outFile)) {
@@ -451,7 +466,7 @@ public final class VaultMediaStore {
                 }
                 out.flush();
             }
-            return new ExportResult(null, outFile.getName(), mime);
+            return new ExportResult(null, "Downloads/" + outFile.getName(), mime);
         } catch (Throwable ignored) {
             return null;
         }

@@ -2,14 +2,17 @@ package com.magiii.televipnext.settings.ui;
 
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PersistableBundle;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -249,7 +252,7 @@ public final class SettingsBackupSheet {
                 try {
                     SettingsBackupCodec.ExportOutcome outcome =
                             SettingsBackupManager.exportCurrentSettings(includeApiKeys[0]);
-                    copyToClipboard(activity, outcome.json);
+                    copyToClipboard(activity, outcome.json, outcome.includesApiKeys);
                     UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                             String.format(Locale.getDefault(),
                                     Translator.get(Keys.SettingsBackupCopied),
@@ -278,7 +281,7 @@ public final class SettingsBackupSheet {
             pasteJsonBtn.setOnClickListener(v -> {
                 if (ioBusy.get()) return;
                 String clip = readClipboardText(activity);
-                if (!TextUtils.isEmpty(clip)) {
+                if (!TextUtils.isEmpty(clip) && clip.length() <= SettingsBackupCodec.MAX_JSON_BYTES) {
                     SettingsBackupCodec.ParseResult quick = SettingsBackupCodec.parseFromJson(clip);
                     if (quick.validFormat) {
                         showImportPreviewDialog(
@@ -866,11 +869,17 @@ public final class SettingsBackupSheet {
         return card;
     }
 
-    private static void copyToClipboard(Context ctx, String text) {
+    private static void copyToClipboard(Context ctx, String text, boolean sensitive) {
         try {
             ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("TeleVip Settings", text));
+                ClipData clip = ClipData.newPlainText("TeleVip Settings", text);
+                if (sensitive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    PersistableBundle extras = new PersistableBundle();
+                    extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+                    clip.getDescription().setExtras(extras);
+                }
+                cm.setPrimaryClip(clip);
             }
         } catch (Throwable ignored) {}
     }

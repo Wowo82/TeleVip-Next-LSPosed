@@ -1545,7 +1545,9 @@ public final class ProxyScraper {
         try {
             Class<?> cls = ClassLoad.getClass(ClassNames.TL_CONTACTS_RESOLVE_USERNAME, Utils.classLoader, false);
             if (cls == null) return null;
-            Object req = cls.getDeclaredConstructor().newInstance();
+            Object req = ClassLoad.instantiateTlClass(
+                    cls, Obfuscate.getTlDiscriminator(ClassNames.TL_CONTACTS_RESOLVE_USERNAME));
+            if (req == null) return null;
             Field f = findMappedField(cls, "TL_contacts_resolveUsername", "username");
             if (f == null) return null;
             f.set(req, username);
@@ -1606,11 +1608,15 @@ public final class ProxyScraper {
             Class<?> reqCls = ClassLoad.getClass(ClassNames.TL_MESSAGES_GET_HISTORY, Utils.classLoader, false);
             if (inputPeerCls == null || reqCls == null) return null;
 
-            Object inputPeer = inputPeerCls.getDeclaredConstructor().newInstance();
+            Object inputPeer = ClassLoad.instantiateTlClass(
+                    inputPeerCls, Obfuscate.getTlDiscriminator(ClassNames.TL_INPUT_PEER_CHANNEL));
+            if (inputPeer == null) return null;
             if (!writeLongField(inputPeer, "TLRPC$InputPeer", "channel_id", channelId)) return null;
             writeLongField(inputPeer, "TLRPC$InputPeer", "access_hash", accessHash);
 
-            Object req = reqCls.getDeclaredConstructor().newInstance();
+            Object req = ClassLoad.instantiateTlClass(
+                    reqCls, Obfuscate.getTlDiscriminator(ClassNames.TL_MESSAGES_GET_HISTORY));
+            if (req == null) return null;
             Field peerField = findMappedField(reqCls, "TL_messages_getHistory", "peer");
             if (peerField == null) {
                 for (Field f : reqCls.getDeclaredFields()) {
