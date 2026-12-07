@@ -1,14 +1,13 @@
 package com.magiii.televipnext.features.messages;
 
 import android.app.Activity;
-import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
-import com.magiii.televipnext.Database.MessageDatabase;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.calendar.ConverterCalendar;
 import com.magiii.televipnext.language.Keys;
@@ -17,16 +16,21 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.vault.VaultDatabase;
+import com.magiii.televipnext.vault.VaultModels;
 import com.magiii.televipnext.virtuals.SQLite.SQLiteCursor;
 import com.magiii.televipnext.virtuals.SQLite.SQLiteDatabase;
 import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.NativeByteBuffer;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
+import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -35,9 +39,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.magiii.televipnext.xposed.XposedCompat;
-import com.magiii.televipnext.xposed.ReflectHelper;
-
 public class SaveEditsHistory {
 
     private static final int OPTION_EDIT_HISTORY = 8353847;
@@ -45,43 +46,31 @@ public class SaveEditsHistory {
     private static final class PendingEditSnapshot {
         final long dialogId;
         final int msgId;
+        final long senderId;
         final String newText;
         final boolean isChannel;
 
-        PendingEditSnapshot(long dialogId, int msgId, String newText, boolean isChannel) {
+        PendingEditSnapshot(long dialogId, int msgId, long senderId, String newText, boolean isChannel) {
             this.dialogId = dialogId;
             this.msgId = msgId;
+            this.senderId = senderId;
             this.newText = newText;
             this.isChannel = isChannel;
         }
     }
 
     private static final ConcurrentHashMap<String, String> pendingSelfEdits = new ConcurrentHashMap<>();
-    private static MessageDatabase messageDatabase;
     private static volatile long lastMenuDialogId = 0L;
     private static volatile int lastMenuMsgId = 0;
 
     public static boolean isEnable = false;
-
-    private static synchronized MessageDatabase getDatabase() {
-        if (messageDatabase == null) {
-            Context ctx = ApplicationLoaderHook.getApplicationContext();
-            if (ctx == null) {
-                ctx = Utils.getCurrentActivity();
-            }
-            if (ctx != null) {
-                messageDatabase = new MessageDatabase(ctx);
-            }
-        }
-        return messageDatabase;
-    }
 
     public static void init() {
         try {
             if (isEnable) return;
             isEnable = true;
 
-            getDatabase();
+            ShowDeletedMessages.initChatVaultHeaderHook();
 
             Class<?> chatActivityClass = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY);
             if (chatActivityClass != null) {
@@ -105,9 +94,11 @@ public class SaveEditsHistory {
                             if (msgId <= 0) return;
 
                             long dialogId = resolveDialogId(message.get_Message());
-                            long legacyFromId = getLegacyFromId(message);
-                            long dbKey = findExistingDbKey(dialogId, legacyFromId, msgId);
-                            if (dbKey == 0L) return;
+                            if (dialogId == 0L) return;
+
+                            int account = UserConfig.getSelectedAccount();
+                            VaultDatabase db = VaultDatabase.getInstance();
+                            if (db == null || !db.hasEditHistory(account, dialogId, msgId)) return;
 
                             List<ArrayList<?>> allLists = new ArrayList<>();
                             if (param.args != null) {
@@ -151,7 +142,7 @@ public class SaveEditsHistory {
                             }
                             if (options == null || options.contains(OPTION_EDIT_HISTORY)) return;
 
-                            lastMenuDialogId = dbKey;
+                            lastMenuDialogId = dialogId;
                             lastMenuMsgId = msgId;
 
                             items.add(Translator.get(Keys.EditsHistory));
@@ -188,7 +179,7 @@ public class SaveEditsHistory {
                             int option = (Integer) param.args[0];
                             if (option != OPTION_EDIT_HISTORY) return;
 
-                            long dbKey = 0L;
+                            long dialogId = 0L;
                             int msgId = 0;
                             String currentText = null;
                             long currentDateMillis = 0L;
@@ -200,25 +191,25 @@ public class SaveEditsHistory {
                                     TLRPC.Message message = messageObject.getMessageOwner();
                                     if (message != null && message.get_Message() != null && message.getId() > 0) {
                                         msgId = message.getId();
+                                        dialogId = resolveDialogId(message.get_Message());
                                         currentText = getMsgText(message.get_Message());
                                         int editSec = getIntField(message.get_Message(), "edit_date");
                                         if (editSec <= 0) editSec = getMsgDate(message.get_Message());
                                         if (editSec > 0) currentDateMillis = editSec * 1000L;
-                                        dbKey = findExistingDbKey(resolveDialogId(message.get_Message()), getLegacyFromId(message), msgId);
                                     }
                                 }
                             } catch (Throwable ignored) {}
 
-                            if (dbKey == 0L) {
-                                dbKey = lastMenuDialogId;
+                            if (dialogId == 0L) {
+                                dialogId = lastMenuDialogId;
                                 msgId = lastMenuMsgId;
                             }
-                            if (dbKey == 0L || msgId <= 0) return;
+                            if (dialogId == 0L || msgId <= 0) return;
 
-                            MessageDatabase db = getDatabase();
-                            if (db == null || !db.searchMessage(dbKey, msgId)) return;
-
-                            showHistoryDialog(db, dbKey, msgId, currentText, currentDateMillis);
+                            param.setResult(null);
+                            int account = UserConfig.getSelectedAccount();
+                            openEditHistory(Utils.getCurrentActivity(), account, dialogId, msgId,
+                                    currentText, currentDateMillis, null);
                         } catch (Throwable t) {
                             Logger.e(t);
                         }
@@ -243,6 +234,9 @@ public class SaveEditsHistory {
                             ArrayList<Object> updates = (ArrayList<Object>) param.args[0];
                             if (updates == null || updates.isEmpty()) return;
 
+                            MessagesStorage ms = param.thisObject != null
+                                    ? new MessagesController(param.thisObject).getMessagesStorage() : null;
+                            int account = ms != null ? ms.getCurrentAccount() : UserConfig.getSelectedAccount();
                             for (Object update : updates) {
                                 if (update == null) continue;
                                 Object rawNewMsg = extractEditUpdateMessage(update);
@@ -251,8 +245,11 @@ public class SaveEditsHistory {
                                 int msgId = getMsgId(rawNewMsg);
                                 long dialogId = resolveDialogId(rawNewMsg);
                                 String newText = getMsgText(rawNewMsg);
+                                long senderId = resolveSenderId(account, rawNewMsg, dialogId);
                                 if (msgId > 0 && dialogId != 0L) {
-                                    capturePreviousMessageVersion(dialogId, msgId, newText, isChannelMessage(rawNewMsg));
+                                    capturePreviousMessageVersion(
+                                            account, dialogId, msgId, senderId, newText,
+                                            isChannelMessage(rawNewMsg), false);
                                 }
                             }
                         } catch (Throwable t) {
@@ -289,6 +286,9 @@ public class SaveEditsHistory {
                             ArrayList<Object> msgList = new TLRPC.messages_Messages(messagesObj).getMessages();
                             if (msgList == null || msgList.isEmpty()) return;
 
+                            final MessagesStorage messagesStorage = new MessagesStorage(param.thisObject);
+                            final int account = messagesStorage.getCurrentAccount();
+
                             List<PendingEditSnapshot> snapshots = new ArrayList<>(msgList.size());
                             for (Object rawMsg : msgList) {
                                 if (rawMsg == null) continue;
@@ -296,11 +296,11 @@ public class SaveEditsHistory {
                                 long dialogId = resolveDialogId(rawMsg);
                                 if (msgId <= 0 || dialogId == 0L) continue;
                                 snapshots.add(new PendingEditSnapshot(
-                                        dialogId, msgId, getMsgText(rawMsg), isChannelMessage(rawMsg)));
+                                        dialogId, msgId, resolveSenderId(account, rawMsg, dialogId),
+                                        getMsgText(rawMsg), isChannelMessage(rawMsg)));
                             }
                             if (snapshots.isEmpty()) return;
 
-                            final MessagesStorage messagesStorage = new MessagesStorage(param.thisObject);
                             postStorageTask(messagesStorage, () -> {
                                 try {
                                     SQLiteDatabase sqLiteDatabase = messagesStorage.getDatabase();
@@ -309,10 +309,8 @@ public class SaveEditsHistory {
                                         String oldText = readPreviousMessageText(
                                                 sqLiteDatabase, s.dialogId, s.msgId, s.isChannel);
                                         if (oldText != null && !oldText.isEmpty() && !oldText.equals(s.newText)) {
-                                            MessageDatabase db = getDatabase();
-                                            if (db != null) {
-                                                db.addMessage(s.dialogId, s.msgId, oldText);
-                                            }
+                                            persistEditToVault(account, s.dialogId, s.msgId, s.senderId,
+                                                    oldText, s.newText, s.isChannel);
                                         }
                                     }
                                 } catch (Throwable t) {
@@ -363,10 +361,10 @@ public class SaveEditsHistory {
                             }
 
                             if (msgId > 0 && dialogId != 0L && oldText != null && !oldText.isEmpty() && !oldText.equals(newText)) {
-                                MessageDatabase db = getDatabase();
-                                if (db != null) {
-                                    db.addMessage(dialogId, msgId, oldText);
-                                }
+                                int account = UserConfig.getSelectedAccount();
+                                long senderId = resolveSenderId(account, rawOwner, dialogId);
+                                persistEditToVault(account, dialogId, msgId, senderId,
+                                        oldText, newText, isChannelMessage(rawOwner));
                             }
                         } catch (Throwable t) {
                             Logger.e(t);
@@ -400,15 +398,18 @@ public class SaveEditsHistory {
                             long dialogId = resolveDialogId(rawOwner);
                             if (msgId <= 0 || dialogId == 0L) return;
 
+                            int account = UserConfig.getSelectedAccount();
                             boolean isChannel = isChannelMessage(rawOwner);
                             String ownerTextBefore = getMsgText(rawOwner);
 
+                            param.setObjectExtra("editAccount", account);
                             param.setObjectExtra("editDialogId", dialogId);
                             param.setObjectExtra("editMsgId", msgId);
                             param.setObjectExtra("editRawOwner", rawOwner);
+                            param.setObjectExtra("editIsChannel", isChannel);
                             param.setObjectExtra("editPreOwnerText", ownerTextBefore);
 
-                            final MessagesStorage ms = MessagesStorage.getInstance(UserConfig.getSelectedAccount());
+                            final MessagesStorage ms = MessagesStorage.getInstance(account);
                             if (ms != null) {
                                 postStorageTask(ms, () -> {
                                     try {
@@ -419,7 +420,7 @@ public class SaveEditsHistory {
                                             if (pendingSelfEdits.size() > 64) {
                                                 pendingSelfEdits.clear();
                                             }
-                                            pendingSelfEdits.put(dialogId + ":" + msgId, best);
+                                            pendingSelfEdits.put(account + ":" + dialogId + ":" + msgId, best);
                                         }
                                     } catch (Throwable t) {
                                         Logger.e(t);
@@ -429,7 +430,7 @@ public class SaveEditsHistory {
                                 if (pendingSelfEdits.size() > 64) {
                                     pendingSelfEdits.clear();
                                 }
-                                pendingSelfEdits.put(dialogId + ":" + msgId, ownerTextBefore);
+                                pendingSelfEdits.put(account + ":" + dialogId + ":" + msgId, ownerTextBefore);
                             }
                         } catch (Throwable t) {
                             Logger.e(t);
@@ -442,29 +443,31 @@ public class SaveEditsHistory {
                             if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
                                 return;
                             }
+                            Object accObj = param.getObjectExtra("editAccount");
                             Object didObj = param.getObjectExtra("editDialogId");
                             Object midObj = param.getObjectExtra("editMsgId");
                             Object rawOwner = param.getObjectExtra("editRawOwner");
                             if (!(didObj instanceof Long) || !(midObj instanceof Integer) || rawOwner == null) {
                                 return;
                             }
+                            int account = accObj instanceof Integer ? (Integer) accObj : UserConfig.getSelectedAccount();
                             long dialogId = (Long) didObj;
                             int msgId = (Integer) midObj;
+                            boolean isChannel = Boolean.TRUE.equals(param.getObjectExtra("editIsChannel"));
                             String preOwnerText = param.getObjectExtra("editPreOwnerText") instanceof String
                                     ? (String) param.getObjectExtra("editPreOwnerText") : null;
                             String ownerTextAfter = getMsgText(rawOwner);
-                            String key = dialogId + ":" + msgId;
+                            long senderId = resolveSenderId(account, rawOwner, dialogId);
+                            String key = account + ":" + dialogId + ":" + msgId;
 
-                            MessagesStorage ms = MessagesStorage.getInstance(UserConfig.getSelectedAccount());
+                            MessagesStorage ms = MessagesStorage.getInstance(account);
                             Runnable commitTask = () -> {
                                 String captured = pendingSelfEdits.get(key);
                                 String oldText = !TextUtils.isEmpty(captured) ? captured : preOwnerText;
                                 if (!TextUtils.isEmpty(oldText) && ownerTextAfter != null && !oldText.equals(ownerTextAfter)) {
                                     pendingSelfEdits.remove(key);
-                                    MessageDatabase db = getDatabase();
-                                    if (db != null) {
-                                        db.addMessage(dialogId, msgId, oldText);
-                                    }
+                                    persistEditToVault(account, dialogId, msgId, senderId,
+                                            oldText, ownerTextAfter, isChannel);
                                 }
                             };
                             if (ms != null) {
@@ -500,7 +503,9 @@ public class SaveEditsHistory {
                                 long dialogId = resolveInputPeerDialogId(peer);
                                 boolean isChannel = peer != null && getInputPeerLong(peer, "channel_id") != 0L;
                                 if (msgId > 0 && dialogId != 0L) {
-                                    capturePreviousMessageVersion(dialogId, msgId, newText, isChannel, true);
+                                    int account = UserConfig.getSelectedAccount();
+                                    long selfId = resolveClientUserId(account);
+                                    capturePreviousMessageVersion(account, dialogId, msgId, selfId, newText, isChannel, true);
                                 }
                             }
                         } catch (Throwable t) {
@@ -514,14 +519,126 @@ public class SaveEditsHistory {
         }
     }
 
-    private static void capturePreviousMessageVersion(long dialogId, int msgId, String newText, boolean isChannel) {
-        capturePreviousMessageVersion(dialogId, msgId, newText, isChannel, false);
+    /**
+     * Loads the stored edit timeline from {@link VaultDatabase} on the background storage queue
+     * and presents {@link EditHistorySheet} on the main thread (shared by in-chat menu & VaultSheet).
+     */
+    public static void openEditHistory(
+            final Activity activity,
+            final int account,
+            final long dialogId,
+            final int msgId,
+            final String liveCurrentText,
+            final long liveCurrentDateMillis,
+            final Runnable onJump) {
+        if (activity == null || activity.isFinishing() || dialogId == 0L || msgId <= 0) return;
+        final Handler mainHandler = new Handler(Looper.getMainLooper());
+        MessageStorage.getStorage().post(() -> {
+            VaultDatabase db = VaultDatabase.getInstance();
+            if (db == null) return;
+            List<VaultModels.EditedRecord> records = db.getEditVersions(account, dialogId, msgId);
+            final List<EditHistorySheet.VersionEntry> entries = buildVersionEntries(
+                    records, liveCurrentText, liveCurrentDateMillis);
+            if (entries.isEmpty()) return;
+
+            String title = Translator.get(Keys.EditsHistory);
+            if (TextUtils.isEmpty(title)) title = "Edits History";
+            final String finalTitle = title;
+
+            mainHandler.post(() -> {
+                if (activity.isFinishing()) return;
+                try {
+                    EditHistorySheet.show(activity, finalTitle, msgId, entries, onJump);
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
+            });
+        });
     }
 
-    private static void capturePreviousMessageVersion(long dialogId, int msgId, String newText, boolean isChannel, boolean checkPendingFirst) {
+    /**
+     * Pure-Java timeline builder turning ordered {@link VaultModels.EditedRecord} transitions into
+     * chronological {@link EditHistorySheet.VersionEntry} items for display & diffing.
+     */
+    public static List<EditHistorySheet.VersionEntry> buildVersionEntries(
+            List<VaultModels.EditedRecord> records,
+            String liveCurrentText,
+            long liveCurrentDateMillis) {
+        List<EditHistorySheet.VersionEntry> entries = new ArrayList<>();
+        if (records == null || records.isEmpty()) {
+            if (liveCurrentText != null && !liveCurrentText.isEmpty()) {
+                entries.add(new EditHistorySheet.VersionEntry(
+                        1, liveCurrentText, formatHistoryDate(liveCurrentDateMillis), true));
+            }
+            return entries;
+        }
+
+        for (int i = 0; i < records.size(); i++) {
+            VaultModels.EditedRecord r = records.get(i);
+            if (r == null || r.oldText.isEmpty()) continue;
+            entries.add(new EditHistorySheet.VersionEntry(
+                    entries.size() + 1, r.oldText, formatHistoryDate(r.editedAtMs), false));
+        }
+
+        VaultModels.EditedRecord last = records.get(records.size() - 1);
+        String resolvedCurrent = (liveCurrentText != null && !liveCurrentText.isEmpty())
+                ? liveCurrentText
+                : (last != null ? last.currentText : "");
+        long resolvedDate = (liveCurrentText != null && !liveCurrentText.isEmpty() && liveCurrentDateMillis > 0L)
+                ? liveCurrentDateMillis
+                : (last != null ? last.editedAtMs : 0L);
+
+        if (resolvedCurrent != null && !resolvedCurrent.isEmpty()
+                && (entries.isEmpty() || !resolvedCurrent.equals(entries.get(entries.size() - 1).text))) {
+            entries.add(new EditHistorySheet.VersionEntry(
+                    entries.size() + 1, resolvedCurrent, formatHistoryDate(resolvedDate), true));
+        }
+        return entries;
+    }
+
+    public static String formatHistoryDate(long millis) {
+        if (millis <= 0L) return "";
+        try {
+            String formatted = ConverterCalendar.formatDate(millis);
+            if (formatted != null && !formatted.trim().isEmpty()) {
+                return formatted.trim();
+            }
+        } catch (Throwable ignored) {}
+        boolean seconds = false;
+        try {
+            seconds = MessageTimeModifier.isSecondsEnabled();
+        } catch (Throwable ignored) {}
+        String pattern = seconds ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd HH:mm";
+        return new SimpleDateFormat(pattern, Locale.getDefault()).format(new Date(millis));
+    }
+
+    private static void persistEditToVault(
+            int account,
+            long dialogId,
+            int msgId,
+            long senderId,
+            String oldText,
+            String currentText,
+            boolean isChannel) {
+        VaultDatabase db = VaultDatabase.getInstance();
+        if (db == null) return;
+        String senderName = MessageStorage.resolvePeerTitleForAccount(account, senderId);
+        String dialogTitle = MessageStorage.resolvePeerTitleForAccount(account, dialogId);
+        db.recordEditAsync(account, dialogId, msgId, senderId, senderName, dialogTitle,
+                oldText, currentText, isChannel);
+    }
+
+    private static void capturePreviousMessageVersion(
+            int account,
+            long dialogId,
+            int msgId,
+            long senderId,
+            String newText,
+            boolean isChannel,
+            boolean checkPendingFirst) {
         final MessagesStorage messagesStorage;
         try {
-            messagesStorage = MessagesStorage.getInstance(UserConfig.getSelectedAccount());
+            messagesStorage = MessagesStorage.getInstance(account);
         } catch (Throwable t) {
             Logger.e(t);
             return;
@@ -530,17 +647,14 @@ public class SaveEditsHistory {
 
         Runnable task = () -> {
             try {
-                String oldText = checkPendingFirst ? pendingSelfEdits.remove(dialogId + ":" + msgId) : null;
+                String oldText = checkPendingFirst ? pendingSelfEdits.remove(account + ":" + dialogId + ":" + msgId) : null;
                 if (TextUtils.isEmpty(oldText)) {
                     SQLiteDatabase sqLiteDatabase = messagesStorage.getDatabase();
                     if (sqLiteDatabase == null) return;
                     oldText = readPreviousMessageText(sqLiteDatabase, dialogId, msgId, isChannel);
                 }
                 if (oldText != null && !oldText.isEmpty() && !oldText.equals(newText)) {
-                    MessageDatabase db = getDatabase();
-                    if (db != null) {
-                        db.addMessage(dialogId, msgId, oldText);
-                    }
+                    persistEditToVault(account, dialogId, msgId, senderId, oldText, newText, isChannel);
                 }
             } catch (Throwable t) {
                 Logger.e(t);
@@ -614,58 +728,6 @@ public class SaveEditsHistory {
         return peerId != null && getPeerLong(peerId, "channel_id") != 0L;
     }
 
-    private static void showHistoryDialog(MessageDatabase db, long dbKey, int msgId, String currentText, long currentDateMillis) {
-        Activity activity = Utils.getCurrentActivity();
-        if (activity == null) return;
-
-        int maxMsgCount = db.getMaxMessageCount(dbKey, msgId);
-        List<EditHistorySheet.VersionEntry> entries = new ArrayList<>();
-
-        if (maxMsgCount > 0) {
-            for (int i = 1; i <= maxMsgCount; i++) {
-                String msg = db.getMessage(dbKey, msgId, i);
-                if (msg == null) continue;
-                long messageDate = db.getMessageDate(dbKey, msgId, i);
-                entries.add(new EditHistorySheet.VersionEntry(i, msg, formatHistoryDate(messageDate), false));
-            }
-        }
-        if (entries.isEmpty()) {
-            String saved = db.getMessage(dbKey, msgId);
-            if (saved != null) {
-                long messageDate = db.getMessageDate(dbKey, msgId, 1);
-                entries.add(new EditHistorySheet.VersionEntry(1, saved, formatHistoryDate(messageDate), false));
-            }
-        }
-
-        if (!TextUtils.isEmpty(currentText)
-                && (entries.isEmpty() || !currentText.equals(entries.get(entries.size() - 1).text))) {
-            entries.add(new EditHistorySheet.VersionEntry(entries.size() + 1, currentText, formatHistoryDate(currentDateMillis), true));
-        }
-
-        if (entries.isEmpty()) return;
-
-        String title = Translator.get(Keys.EditsHistory);
-        if (TextUtils.isEmpty(title)) title = "Edits History";
-
-        try {
-            EditHistorySheet.show(activity, title, msgId, entries);
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-    }
-
-    private static String formatHistoryDate(long millis) {
-        if (millis <= 0L) return "";
-        String formatted = ConverterCalendar.formatDate(millis);
-        if (!TextUtils.isEmpty(formatted)) {
-            return formatted.trim();
-        }
-        String pattern = MessageTimeModifier.isSecondsEnabled()
-                ? "yyyy-MM-dd HH:mm:ss"
-                : "yyyy-MM-dd HH:mm";
-        return new SimpleDateFormat(pattern, Locale.getDefault()).format(new Date(millis));
-    }
-
     private static Object extractSelectedMessageObject(BaseMethodHook.MethodHookParam param) {
         if (param.args != null && param.args.length > 0 && param.args[0] != null) {
             Class<?> moClass = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
@@ -679,16 +741,6 @@ public class SaveEditsHistory {
         } catch (Throwable ignored) {
             return null;
         }
-    }
-
-    private static long findExistingDbKey(long dialogId, long legacyFromId, int msgId) {
-        MessageDatabase db = getDatabase();
-        if (db == null || msgId <= 0) return 0L;
-        if (dialogId != 0L && db.searchMessage(dialogId, msgId)) return dialogId;
-        if (legacyFromId != 0L && legacyFromId != dialogId && db.searchMessage(legacyFromId, msgId)) {
-            return legacyFromId;
-        }
-        return 0L;
     }
 
     private static long resolveDialogId(Object rawMsg) {
@@ -713,11 +765,37 @@ public class SaveEditsHistory {
         return 0L;
     }
 
-    private static long getLegacyFromId(TLRPC.Message message) {
+    private static long resolveSenderId(int account, Object rawMsg, long dialogId) {
+        if (rawMsg != null) {
+            try {
+                Object fromPeer = getMappedObjectField(rawMsg, "TLRPC$Message", "from_id");
+                if (fromPeer != null) {
+                    long uid = getPeerLong(fromPeer, "user_id");
+                    if (uid != 0L) return uid;
+                    long cid = getPeerLong(fromPeer, "channel_id");
+                    if (cid != 0L) return -cid;
+                    long gid = getPeerLong(fromPeer, "chat_id");
+                    if (gid != 0L) return -gid;
+                }
+            } catch (Throwable ignored) {}
+            int flags = getMappedIntField(rawMsg, "TLRPC$Message", "flags");
+            if ((flags & 2) != 0) {
+                long selfId = resolveClientUserId(account);
+                if (selfId != 0L) return selfId;
+            }
+        }
+        return dialogId > 0L ? dialogId : 0L;
+    }
+
+    private static long resolveClientUserId(int account) {
         try {
-            TLRPC.Peer from = message.getFrom_id();
-            if (from != null) {
-                return getDialogId(from);
+            UserConfig uc = UserConfig.getInstance(account);
+            if (uc != null && uc.get_UserConfig() != null) {
+                String mName = Obfuscate.getMethodName("UserConfig", "getClientUserId");
+                if (mName != null && !"getClientUserId".equals(mName)) {
+                    return (long) ReflectHelper.callMethod(uc.get_UserConfig(), mName);
+                }
+                return uc.getClientUserId();
             }
         } catch (Throwable ignored) {}
         return 0L;
@@ -856,34 +934,8 @@ public class SaveEditsHistory {
         long uid = getInputPeerLong(inputPeer, "user_id");
         if (uid != 0L) return uid;
         if (inputPeer.getClass().getSimpleName().contains("Self")) {
-            try {
-                UserConfig uc = UserConfig.getInstance(UserConfig.getSelectedAccount());
-                if (uc != null && uc.get_UserConfig() != null) {
-                    String mName = Obfuscate.getMethodName("UserConfig", "getClientUserId");
-                    if (mName != null && !"getClientUserId".equals(mName)) {
-                        return (long) ReflectHelper.callMethod(uc.get_UserConfig(), mName);
-                    }
-                    return uc.getClientUserId();
-                }
-            } catch (Throwable ignored) {}
+            return resolveClientUserId(UserConfig.getSelectedAccount());
         }
         return 0L;
     }
-
-    private static long getDialogId(TLRPC.Peer peer) {
-        long user_id = peer.getUser_id();
-        long chat_id = peer.getChat_id();
-        long channel_id = peer.getChannel_id();
-        long dialogId = 0;
-
-        if (user_id != 0) {
-            dialogId = user_id;
-        } else if (chat_id != 0) {
-            dialogId = chat_id;
-        } else if (channel_id != 0) {
-            dialogId = channel_id;
-        }
-        return dialogId;
-    }
-
 }

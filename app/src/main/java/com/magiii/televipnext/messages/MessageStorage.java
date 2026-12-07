@@ -7,8 +7,9 @@ import android.os.Process;
 import android.text.TextUtils;
 import android.util.SparseArray;
 
-import com.magiii.televipnext.Database.DeletedMediaVault;
-import com.magiii.televipnext.Database.DeletedMessageDatabase;
+import com.magiii.televipnext.vault.VaultDatabase;
+import com.magiii.televipnext.vault.VaultMediaStore;
+import com.magiii.televipnext.vault.VaultModels;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
@@ -86,7 +87,7 @@ public class MessageStorage {
             Map<Long, ArrayList<Integer>> disallowedByDialog = null;
             Set<Long> disallowedChannels = null;
             Map<Long, ArrayList<Integer>> markedByDialog = new HashMap<>();
-            List<DeletedMessageDatabase.DeletedEntry> entriesToArchive = cfg.archiveEnabled ? new ArrayList<>() : null;
+            List<VaultModels.DeletedEntry> entriesToArchive = cfg.archiveEnabled ? new ArrayList<>() : null;
             Set<String> archivedKeys = cfg.archiveEnabled ? new HashSet<>() : null;
             final boolean needDeserialize = cfg.archiveEnabled || cfg.ignoreBots;
 
@@ -177,13 +178,13 @@ public class MessageStorage {
                                 state.bindInteger(3, mid);
                                 state.step();
 
-                                DeletedMessageDatabase.putTimestampCache(account, lastDialogId, mid, nowMs, isChannelRow);
+                                VaultDatabase.putTimestampCache(account, lastDialogId, mid, nowMs, isChannelRow);
                                 ArrayList<Integer> mkList = markedByDialog
                                         .computeIfAbsent(lastDialogId, k -> new ArrayList<>());
                                 if (!mkList.contains(mid)) mkList.add(mid);
 
                                 if (shouldArchiveRow) {
-                                    DeletedMessageDatabase.DeletedEntry entry = buildArchiveEntry(
+                                    VaultModels.DeletedEntry entry = buildArchiveEntry(
                                             account, lastDialogId, mid, flags, isChannelRow, nowMs, rawTlMsg, rawBytes,
                                             cfg.saveMediaFiles);
                                     if (entry != null) {
@@ -229,12 +230,12 @@ public class MessageStorage {
             }
 
             if (entriesToArchive != null && !entriesToArchive.isEmpty()) {
-                final List<DeletedMessageDatabase.DeletedEntry> toSave = entriesToArchive;
+                final List<VaultModels.DeletedEntry> toSave = entriesToArchive;
                 Handlers.STORAGE.post(() -> {
-                    DeletedMessageDatabase archiveDb = DeletedMessageDatabase.getInstance();
-                    if (archiveDb == null) return;
-                    for (DeletedMessageDatabase.DeletedEntry entry : toSave) {
-                        archiveDb.saveEntrySync(entry);
+                    VaultDatabase vaultDb = VaultDatabase.getInstance();
+                    if (vaultDb == null) return;
+                    for (VaultModels.DeletedEntry entry : toSave) {
+                        vaultDb.saveDeletedEntrySync(entry);
                     }
                 });
             }
@@ -293,7 +294,7 @@ public class MessageStorage {
             ArrayList<Integer> markedIds = new ArrayList<>();
             ArrayList<Integer> disallowedIds = null;
             boolean sawChannelRow = false;
-            List<DeletedMessageDatabase.DeletedEntry> entriesToArchive = cfg.archiveEnabled ? new ArrayList<>() : null;
+            List<VaultModels.DeletedEntry> entriesToArchive = cfg.archiveEnabled ? new ArrayList<>() : null;
             Set<Integer> archivedMids = cfg.archiveEnabled ? new HashSet<>() : null;
             final boolean needDeserialize = cfg.archiveEnabled || cfg.ignoreBots;
             final String maxClause = maxId > 0 ? (" AND mid <= " + maxId) : "";
@@ -368,11 +369,11 @@ public class MessageStorage {
                                 state.bindInteger(3, mid);
                                 state.step();
 
-                                DeletedMessageDatabase.putTimestampCache(account, dialogId, mid, nowMs, isChannelRow);
+                                VaultDatabase.putTimestampCache(account, dialogId, mid, nowMs, isChannelRow);
                                 if (!markedIds.contains(mid)) markedIds.add(mid);
 
                                 if (shouldArchiveRow) {
-                                    DeletedMessageDatabase.DeletedEntry entry = buildArchiveEntry(
+                                    VaultModels.DeletedEntry entry = buildArchiveEntry(
                                             account, dialogId, mid, flags, isChannelRow, nowMs, rawTlMsg, rawBytes,
                                             cfg.saveMediaFiles);
                                     if (entry != null) {
@@ -420,12 +421,12 @@ public class MessageStorage {
             }
 
             if (entriesToArchive != null && !entriesToArchive.isEmpty()) {
-                final List<DeletedMessageDatabase.DeletedEntry> toSave = entriesToArchive;
+                final List<VaultModels.DeletedEntry> toSave = entriesToArchive;
                 Handlers.STORAGE.post(() -> {
-                    DeletedMessageDatabase archiveDb = DeletedMessageDatabase.getInstance();
-                    if (archiveDb == null) return;
-                    for (DeletedMessageDatabase.DeletedEntry entry : toSave) {
-                        archiveDb.saveEntrySync(entry);
+                    VaultDatabase vaultDb = VaultDatabase.getInstance();
+                    if (vaultDb == null) return;
+                    for (VaultModels.DeletedEntry entry : toSave) {
+                        vaultDb.saveDeletedEntrySync(entry);
                     }
                 });
             }
@@ -462,9 +463,9 @@ public class MessageStorage {
         final int account = messagesStorage.getCurrentAccount();
         final boolean isChannel = channelId > 0L;
         Handlers.STORAGE.post(() -> {
-            DeletedMessageDatabase archiveDb = DeletedMessageDatabase.getInstance();
-            if (archiveDb != null) {
-                archiveDb.deleteEntry(account, dialogId, msgId, isChannel);
+            VaultDatabase vaultDb = VaultDatabase.getInstance();
+            if (vaultDb != null) {
+                vaultDb.deleteDeletedEntry(account, dialogId, msgId, isChannel);
             }
         });
 
@@ -592,9 +593,9 @@ public class MessageStorage {
 
             int archiveRemoved = 0;
             try {
-                DeletedMessageDatabase archiveDb = DeletedMessageDatabase.getInstance();
-                if (archiveDb != null) {
-                    archiveRemoved = archiveDb.deleteDialogEntries(account, dialogId);
+                VaultDatabase vaultDb = VaultDatabase.getInstance();
+                if (vaultDb != null) {
+                    archiveRemoved = vaultDb.deleteDeletedDialogEntries(account, dialogId);
                 }
             } catch (Throwable ignored) {}
 
@@ -707,9 +708,9 @@ public class MessageStorage {
 
             int archiveCleared = 0;
             try {
-                DeletedMessageDatabase archiveDb = DeletedMessageDatabase.getInstance();
-                if (archiveDb != null) {
-                    archiveCleared = archiveDb.clearAccount(account);
+                VaultDatabase vaultDb = VaultDatabase.getInstance();
+                if (vaultDb != null) {
+                    archiveCleared = vaultDb.clearDeletedForAccount(account);
                 }
             } catch (Throwable ignored) {}
 
@@ -745,9 +746,9 @@ public class MessageStorage {
         }
         final int account = messagesStorage.getCurrentAccount();
         Handlers.STORAGE.post(() -> {
-            DeletedMessageDatabase archiveDb = DeletedMessageDatabase.getInstance();
-            final List<DeletedMessageDatabase.DeletedEntry> entries = archiveDb != null
-                    ? archiveDb.listEntriesWithRawData(account, filterDialogId, 2000)
+            VaultDatabase vaultDb = VaultDatabase.getInstance();
+            final List<VaultModels.DeletedEntry> entries = vaultDb != null
+                    ? vaultDb.listDeletedEntriesWithRawData(account, filterDialogId, 2000)
                     : null;
             if (entries == null || entries.isEmpty()) {
                 if (callback != null) Handlers.MAIN.post(() -> callback.onComplete(0));
@@ -770,7 +771,7 @@ public class MessageStorage {
                         if (callback != null) Handlers.MAIN.post(() -> callback.onComplete(0));
                         return;
                     }
-                    for (DeletedMessageDatabase.DeletedEntry entry : entries) {
+                    for (VaultModels.DeletedEntry entry : entries) {
                         if (entry == null || entry.rawData == null || entry.rawData.length < 8
                                 || entry.dialogId == 0L || entry.msgId <= 0) {
                             continue;
@@ -902,7 +903,7 @@ public class MessageStorage {
         }
     }
 
-    private static DeletedMessageDatabase.DeletedEntry buildArchiveEntry(
+    private static VaultModels.DeletedEntry buildArchiveEntry(
             int account,
             long dialogId,
             int mid,
@@ -931,10 +932,10 @@ public class MessageStorage {
         }
 
         String mediaPath = (saveMediaFiles && rawTlMsg != null)
-                ? DeletedMediaVault.backupMediaForMessage(account, dialogId, mid, rawTlMsg)
+                ? VaultMediaStore.backupMediaForMessage(account, dialogId, mid, rawTlMsg)
                 : "";
 
-        return new DeletedMessageDatabase.DeletedEntry(
+        return new VaultModels.DeletedEntry(
                 account,
                 dialogId,
                 mid,

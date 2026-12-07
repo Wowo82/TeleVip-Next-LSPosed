@@ -20,8 +20,9 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.Database.DeletedMediaVault;
-import com.magiii.televipnext.Database.DeletedMessageDatabase;
+import com.magiii.televipnext.vault.VaultDatabase;
+import com.magiii.televipnext.vault.VaultMediaStore;
+import com.magiii.televipnext.vault.VaultModels;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -68,15 +69,15 @@ public final class DeletedMessageDetailsSheet {
 
         final Handler mainHandler = new Handler(Looper.getMainLooper());
         MessageStorage.getStorage().post(() -> {
-            DeletedMessageDatabase.DeletedEntry dbEntry = null;
+            VaultModels.DeletedEntry dbEntry = null;
             try {
-                DeletedMessageDatabase db = DeletedMessageDatabase.getInstance();
+                VaultDatabase db = VaultDatabase.getInstance();
                 if (db != null) {
-                    dbEntry = db.getEntry(account, dialogId, msgId, channelId > 0L);
+                    dbEntry = db.getDeletedEntry(account, dialogId, msgId, channelId > 0L);
                 }
             } catch (Throwable ignored) {}
 
-            final DeletedMessageDatabase.DeletedEntry resolved = mergeWithFallback(
+            final VaultModels.DeletedEntry resolved = mergeWithFallback(
                     dbEntry, account, dialogId, channelId, msgId,
                     fallbackSenderId, fallbackText, fallbackMedia, fallbackSentAtSec);
 
@@ -88,13 +89,13 @@ public final class DeletedMessageDetailsSheet {
         });
     }
 
-    public static void showEntry(Context ctx, DeletedMessageDatabase.DeletedEntry entry, Runnable onDeleted) {
+    public static void showEntry(Context ctx, VaultModels.DeletedEntry entry, Runnable onDeleted) {
         showEntry(ctx, entry, onDeleted, null);
     }
 
     public static void showEntry(
             Context ctx,
-            DeletedMessageDatabase.DeletedEntry entry,
+            VaultModels.DeletedEntry entry,
             Runnable onDeleted,
             Runnable onJump) {
         if (entry == null) return;
@@ -104,8 +105,8 @@ public final class DeletedMessageDetailsSheet {
         presentSheetInternal(activity, entry, chId, onDeleted, onJump);
     }
 
-    private static DeletedMessageDatabase.DeletedEntry mergeWithFallback(
-            DeletedMessageDatabase.DeletedEntry dbEntry,
+    private static VaultModels.DeletedEntry mergeWithFallback(
+            VaultModels.DeletedEntry dbEntry,
             int account,
             long dialogId,
             long channelId,
@@ -132,11 +133,11 @@ public final class DeletedMessageDetailsSheet {
         long deletedAtMs = dbEntry != null ? dbEntry.deletedAtMs : 0L;
         boolean isChannel = dbEntry != null ? dbEntry.isChannel : (channelId > 0L);
         if (deletedAtMs <= 0L) {
-            deletedAtMs = DeletedMessageDatabase.getCachedDeletedAtMs(account, effDialogId, msgId, isChannel);
+            deletedAtMs = VaultDatabase.getCachedDeletedAtMs(account, effDialogId, msgId, isChannel);
         }
         String mediaPath = dbEntry != null ? dbEntry.mediaPath : "";
 
-        return new DeletedMessageDatabase.DeletedEntry(
+        return new VaultModels.DeletedEntry(
                 account, effDialogId, msgId, effSenderId, senderName, dialogTitle,
                 text, media, sentAtSec, deletedAtMs, isChannel,
                 dbEntry != null ? dbEntry.rawData : null,
@@ -145,7 +146,7 @@ public final class DeletedMessageDetailsSheet {
 
     private static void presentSheetInternal(
             final Activity activity,
-            final DeletedMessageDatabase.DeletedEntry entry,
+            final VaultModels.DeletedEntry entry,
             final long channelId,
             final Runnable onDeleted,
             final Runnable onJump) {
@@ -219,7 +220,7 @@ public final class DeletedMessageDetailsSheet {
             content.addView(metaCard, matchWrap());
 
             // 2. Saved Media Preview / Audio Player Card (when locally backed up in Vault)
-            if (DeletedMediaVault.hasSavedFile(entry.mediaPath)) {
+            if (VaultMediaStore.hasSavedFile(entry.mediaPath)) {
                 LinearLayout mediaCard = buildSavedMediaCard(
                         activity, p, mediumTf, rtl, entry.mediaPath,
                         mainHandler, dismissed, toastView, hideToast, activePlayer, progressTicker);
@@ -365,7 +366,7 @@ public final class DeletedMessageDetailsSheet {
         card.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
 
         // Inline sampled image preview
-        if (DeletedMediaVault.isImageFile(mediaPath)) {
+        if (VaultMediaStore.isImageFile(mediaPath)) {
             final ImageView iv = new ImageView(activity);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             iv.setAdjustViewBounds(true);
@@ -381,7 +382,7 @@ public final class DeletedMessageDetailsSheet {
             card.addView(iv, imgLp);
 
             MessageStorage.getStorage().post(() -> {
-                final Bitmap bmp = DeletedMediaVault.decodeSampledBitmap(mediaPath, MAX_PREVIEW_DIM_PX);
+                final Bitmap bmp = VaultMediaStore.decodeSampledBitmap(mediaPath, MAX_PREVIEW_DIM_PX);
                 if (bmp == null) return;
                 mainHandler.post(() -> {
                     if (dismissed.get() || activity.isFinishing()) {
@@ -392,7 +393,7 @@ public final class DeletedMessageDetailsSheet {
                     iv.setVisibility(View.VISIBLE);
                 });
             });
-        } else if (DeletedMediaVault.isAudioFile(mediaPath)) {
+        } else if (VaultMediaStore.isAudioFile(mediaPath)) {
             // Inline MediaPlayer audio / voice note player
             LinearLayout audioRow = new LinearLayout(activity);
             audioRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -509,7 +510,7 @@ public final class DeletedMessageDetailsSheet {
         savedBadge.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         infoCol.addView(savedBadge, matchWrap());
 
-        String ext = DeletedMediaVault.extractSafeExtension(mediaFile.getName());
+        String ext = VaultMediaStore.extractSafeExtension(mediaFile.getName());
         String extDisplay = ext.isEmpty() ? "" : (ext.substring(1).toUpperCase(Locale.US) + " \u00B7 ");
         TextView sizeTv = new TextView(activity);
         sizeTv.setText(extDisplay + formatSize(mediaFile.length()));
@@ -528,7 +529,7 @@ public final class DeletedMessageDetailsSheet {
         openBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         openBtn.setPadding(dp(activity, 14), dp(activity, 6), dp(activity, 14), dp(activity, 6));
         openBtn.setOnClickListener(v -> MessageStorage.getStorage().post(() -> {
-            final DeletedMediaVault.ExportResult res = DeletedMediaVault.exportToDownloads(activity, mediaFile);
+            final VaultMediaStore.ExportResult res = VaultMediaStore.exportToDownloads(activity, mediaFile);
             mainHandler.post(() -> {
                 if (dismissed.get() || activity.isFinishing()) return;
                 if (res == null) {

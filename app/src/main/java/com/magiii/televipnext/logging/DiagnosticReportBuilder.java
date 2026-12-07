@@ -15,9 +15,8 @@ import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.ConfigItem;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.ConfigPreferences;
-import com.magiii.televipnext.Database.DeletedMediaVault;
-import com.magiii.televipnext.Database.DeletedMessageDatabase;
-import com.magiii.televipnext.Database.MessageDatabase;
+import com.magiii.televipnext.vault.VaultMediaStore;
+import com.magiii.televipnext.vault.VaultPaths;
 import com.magiii.televipnext.features.connections.DownloadSpeed;
 import com.magiii.televipnext.features.connections.ProxyScraperConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
@@ -646,21 +645,15 @@ public final class DiagnosticReportBuilder {
     private static String resolveStorageSummary() {
         List<String> parts = new ArrayList<>();
         try {
-            File delDb = new File(DeletedMessageDatabase.getDatabasePath());
-            if (delDb.isFile() && delDb.length() > 0L) {
-                parts.add("DeletedDB " + formatBytes(delDb.length()));
+            long vaultDbBytes = VaultPaths.getDatabaseFootprintBytes();
+            if (vaultDbBytes > 0L) {
+                parts.add("VaultDB " + formatBytes(vaultDbBytes));
             }
         } catch (Throwable ignored) {}
         try {
-            long mediaBytes = DeletedMediaVault.getTotalMediaBytes();
+            long mediaBytes = VaultMediaStore.getTotalMediaBytes();
             if (mediaBytes > 0L) {
-                parts.add("MediaVault " + formatBytes(mediaBytes));
-            }
-        } catch (Throwable ignored) {}
-        try {
-            File editDb = new File(MessageDatabase.getDataBasePath());
-            if (editDb.isFile() && editDb.length() > 0L) {
-                parts.add("EditsDB " + formatBytes(editDb.length()));
+                parts.add("VaultMedia " + formatBytes(mediaBytes));
             }
         } catch (Throwable ignored) {}
         try {

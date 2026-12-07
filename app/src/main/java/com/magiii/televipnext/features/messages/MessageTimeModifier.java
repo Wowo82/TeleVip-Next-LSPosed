@@ -11,7 +11,7 @@ import android.view.View;
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
-import com.magiii.televipnext.Database.DeletedMessageDatabase;
+import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
@@ -573,7 +573,7 @@ public class MessageTimeModifier {
                 } catch (Throwable ignored) {}
                 boolean isChannel = ShowDeletedMessages.resolveChannelId(message.get_Message()) > 0L;
                 int account = UserConfig.getSelectedAccount();
-                long deletedAtMs = DeletedMessageDatabase.getCachedDeletedAtMs(account, dialogId, msgId, isChannel);
+                long deletedAtMs = VaultDatabase.getCachedDeletedAtMs(account, dialogId, msgId, isChannel);
                 int badgeColor = DeletedMessagesConfig.resolveBadgeColor(cfg.colorPreset);
                 SpannableStringBuilder badge = DeletedBadgeRenderer.buildBadgeSpannable(
                         Translator.get(Keys.Deleted), cfg.badgeParts, deletedAtMs, badgeColor);

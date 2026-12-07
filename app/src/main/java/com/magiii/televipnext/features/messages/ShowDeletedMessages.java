@@ -11,7 +11,8 @@ import android.util.SparseArray;
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
-import com.magiii.televipnext.Database.DeletedMessageDatabase;
+import com.magiii.televipnext.settings.ui.VaultSheet;
+import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
@@ -21,7 +22,6 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.DeletedMessagesSheet;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.ActionBar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.SettingsIconResolver;
@@ -66,6 +66,7 @@ public class ShowDeletedMessages {
     private static volatile boolean fragmentArgsScanned;
     private static boolean hooksInstalled = false;
     private static boolean menuHooksInstalled = false;
+    private static boolean chatVaultHeaderHookInstalled = false;
     private static boolean ttlPrunedOnStartup = false;
 
     private static long lastMenuDialogId = 0L;
@@ -286,7 +287,7 @@ public class ShowDeletedMessages {
                 if (ids != null) {
                     for (Integer id : ids) {
                         if (id != null && id > 0) {
-                            DeletedMessageDatabase.putTimestampCache(account, -channelId, id, nowMs, true);
+                            VaultDatabase.putTimestampCache(account, -channelId, id, nowMs, true);
                         }
                     }
                 }
@@ -346,7 +347,7 @@ public class ShowDeletedMessages {
                 if (keep) {
                     keepIds.add(id);
                     if (optimisticAllowed || verifiedInMem) {
-                        DeletedMessageDatabase.putTimestampCache(account, inMemDialogId, id, nowMs, false);
+                        VaultDatabase.putTimestampCache(account, inMemDialogId, id, nowMs, false);
                         if (msgObj != null) {
                             TLRPC.Message owner = new MessageObject(msgObj).getMessageOwner();
                             if (owner != null) {
@@ -448,14 +449,14 @@ public class ShowDeletedMessages {
         if (!MessageTimeModifier.loaded) {
             MessageTimeModifier.init();
         }
-        DeletedMessageDatabase.warmCacheAsync();
+        VaultDatabase.warmCacheAsync();
         if (!ttlPrunedOnStartup) {
             ttlPrunedOnStartup = true;
             try {
                 final int ttlDays = DeletedMessagesConfig.getTtlDays();
                 if (ttlDays > 0) {
                     MessageStorage.getStorage().post(() -> {
-                        DeletedMessageDatabase db = DeletedMessageDatabase.getInstance();
+                        VaultDatabase db = VaultDatabase.getInstance();
                         if (db != null) db.pruneExpired(ttlDays);
                     });
                 }
@@ -653,7 +654,7 @@ public class ShowDeletedMessages {
         if (!MessageTimeModifier.loaded) {
             MessageTimeModifier.init();
         }
-        DeletedMessageDatabase.warmCacheAsync();
+        VaultDatabase.warmCacheAsync();
         if (menuHooksInstalled) return;
         menuHooksInstalled = true;
 
@@ -817,7 +818,22 @@ public class ShowDeletedMessages {
                 }
             });
 
-            hookChatHeaderVaultShortcut(chatActivityClass);
+            initChatVaultHeaderHook(chatActivityClass);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    /**
+     * Ensures the ChatActivity 3-dot overflow menu exposes the centralized Vault shortcut
+     * even when only Edit History is enabled (or when native anti-delete is active).
+     */
+    public static void initChatVaultHeaderHook() {
+        try {
+            Class<?> chatActivityClass = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY);
+            if (chatActivityClass != null) {
+                initChatVaultHeaderHook(chatActivityClass);
+            }
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -922,24 +938,30 @@ public class ShowDeletedMessages {
         });
     }
 
-    private static void hookChatHeaderVaultShortcut(Class<?> chatActivityClass) {
-        if (chatActivityClass == null) return;
+    private static void initChatVaultHeaderHook(Class<?> chatActivityClass) {
+        if (chatActivityClass == null || chatVaultHeaderHookInstalled) return;
+        chatVaultHeaderHookInstalled = true;
         String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
         Method createViewMethod = ReflectHelper.findMethodInHierarchy(chatActivityClass, createViewName, Context.class);
-        if (createViewMethod == null) return;
+        if (createViewMethod == null) {
+            chatVaultHeaderHookInstalled = false;
+            return;
+        }
 
         HMethod.hookMethod(createViewMethod, new BaseMethodHook() {
             @Override
             protected void afterMethod(MethodHookParam param) {
                 try {
-                    if (!isAnyScopeEnabled()) return;
+                    boolean showVault = isAnyScopeEnabled()
+                            || (ConfigManager.saveEditsHistory != null && ConfigManager.saveEditsHistory.isEnable());
+                    if (!showVault) return;
                     ChatActivity chat = new ChatActivity(param.thisObject);
                     ActionBarMenuItem headerItem = chat.getHeaderItem();
                     if (headerItem.getActionBarMenuItem() != null) {
                         headerItem.lazilyAddSubItem(
                                 ID_CHAT_MENU_VAULT,
-                                resolveDeleteIconResId(null),
-                                Translator.get(Keys.ShowDeletedMessages));
+                                resolveVaultIconResId(),
+                                Translator.get(Keys.VaultTitle));
                     }
                     Object actionBar = chat.getActionBar();
                     if (actionBar == null) return;
@@ -952,6 +974,11 @@ public class ShowDeletedMessages {
                 } catch (Throwable ignored) {}
             }
         });
+    }
+
+    private static int resolveVaultIconResId() {
+        int id = SettingsIconResolver.resolveDrawableId("msg_archive", "msg_saved", "msg_log", "msg_delete");
+        return id != 0 ? id : SettingsIconResolver.getIconSettings();
     }
 
     private static void hookHeaderMenuClick(Class<?> listenerCls) {
@@ -977,7 +1004,7 @@ public class ShowDeletedMessages {
                     String title = dialogId != 0L ? MessageStorage.resolvePeerTitleForAccount(account, dialogId) : "";
                     Activity act = Utils.getCurrentActivity();
                     if (act != null && !act.isFinishing()) {
-                        DeletedMessagesSheet.showForChat(act, dialogId, title, outerChat);
+                        VaultSheet.showForChat(act, dialogId, title, outerChat);
                     }
                 } catch (Throwable t) {
                     Logger.e(t);

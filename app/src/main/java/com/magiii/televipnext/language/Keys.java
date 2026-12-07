@@ -634,4 +634,37 @@ public class Keys {
     public static final String BugReportSaveFailed = "BugReportSaveFailed";
     public static final String BugReportClearLogs = "BugReportClearLogs";
     public static final String BugReportLogsCleared = "BugReportLogsCleared";
+
+    // Centralized Vault
+    public static final String VaultTitle = "VaultTitle";
+    public static final String VaultSubtitle = "VaultSubtitle";
+    public static final String VaultOpenBtn = "VaultOpenBtn";
+    public static final String VaultCardSummaryFormat = "VaultCardSummaryFormat";
+    public static final String VaultTabDeleted = "VaultTabDeleted";
+    public static final String VaultTabEdited = "VaultTabEdited";
+    public static final String VaultTabManage = "VaultTabManage";
+    public static final String VaultEditedStatsFormat = "VaultEditedStatsFormat";
+    public static final String VaultEditedSearchHint = "VaultEditedSearchHint";
+    public static final String VaultEditedEmpty = "VaultEditedEmpty";
+    public static final String VaultEditedEmptyHint = "VaultEditedEmptyHint";
+    public static final String VaultEditCountBadge = "VaultEditCountBadge";
+    public static final String VaultSectionStorage = "VaultSectionStorage";
+    public static final String VaultStorageDb = "VaultStorageDb";
+    public static final String VaultStorageMedia = "VaultStorageMedia";
+    public static final String VaultStorageTotal = "VaultStorageTotal";
+    public static final String VaultSectionBackup = "VaultSectionBackup";
+    public static final String VaultIncludeDeleted = "VaultIncludeDeleted";
+    public static final String VaultIncludeEdited = "VaultIncludeEdited";
+    public static final String VaultIncludeMedia = "VaultIncludeMedia";
+    public static final String VaultIncludeMediaDesc = "VaultIncludeMediaDesc";
+    public static final String VaultExportBtn = "VaultExportBtn";
+    public static final String VaultImportBtn = "VaultImportBtn";
+    public static final String VaultExportEmpty = "VaultExportEmpty";
+    public static final String VaultExportSuccess = "VaultExportSuccess";
+    public static final String VaultImportSuccess = "VaultImportSuccess";
+    public static final String VaultClearEdited = "VaultClearEdited";
+    public static final String VaultClearEditedConfirm = "VaultClearEditedConfirm";
+    public static final String VaultClearAll = "VaultClearAll";
+    public static final String VaultClearAllConfirm = "VaultClearAllConfirm";
+    public static final String VaultClearedCount = "VaultClearedCount";
 }

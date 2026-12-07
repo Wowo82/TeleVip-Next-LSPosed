@@ -1,4 +1,4 @@
-package com.magiii.televipnext.Database;
+package com.magiii.televipnext.vault;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
@@ -10,7 +10,6 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 
-import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.virtuals.messenger.FileLoader;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -24,15 +23,14 @@ import java.util.Collection;
 import java.util.Locale;
 
 /**
- * Local Vault media backup store ({@code TeleVip/deletedMedia/}) with strict per-file (15 MB)
- * and total vault (200 MB) size caps, atomic copies, safe cleanup scoped to the media directory,
- * and MediaStore export for viewing/saving deleted photos, voice notes, videos, and files.
+ * Local Vault media backup store ({@code TeleVip/vault/media/}) with strict per-file (15 MB)
+ * and total vault (200 MB) size caps, atomic copies, safe cleanup scoped strictly to the Vault
+ * media directory, and MediaStore export for viewing/saving backed-up media.
  */
-public final class DeletedMediaVault {
+public final class VaultMediaStore {
 
     public static final long MAX_FILE_BYTES = 15L * 1024L * 1024L;
     public static final long MAX_TOTAL_MEDIA_BYTES = 200L * 1024L * 1024L;
-    private static final String MEDIA_DIR_NAME = "deletedMedia";
     private static final int COPY_BUF_BYTES = 16 * 1024;
 
     public static final class ExportResult {
@@ -47,20 +45,15 @@ public final class DeletedMediaVault {
         }
     }
 
-    private DeletedMediaVault() {}
+    private VaultMediaStore() {}
 
     public static File getMediaDir() {
-        File dir = new File(MessageStorage.getStorageFile(), MEDIA_DIR_NAME);
-        if (!dir.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            dir.mkdirs();
-        }
-        return dir;
+        return VaultPaths.getMediaDir();
     }
 
     /**
      * Resolves any locally cached Telegram media file for {@code rawTlMsg} and copies it into
-     * {@code TeleVip/deletedMedia/} if within size limits. Returns the backup absolute path or {@code ""}.
+     * {@code TeleVip/vault/media/} if within size limits. Returns the backup absolute path or {@code ""}.
      */
     public static String backupMediaForMessage(int account, long dialogId, int msgId, Object rawTlMsg) {
         if (rawTlMsg == null || msgId <= 0) return "";
@@ -153,6 +146,85 @@ public final class DeletedMediaVault {
         return "";
     }
 
+    /**
+     * Restores a single media stream (e.g. from a Vault {@code .zip} backup) into {@code mediaDir}
+     * under a sanitized basename while enforcing per-file and total size caps.
+     */
+    public static File restoreStreamToDir(
+            File mediaDir,
+            String rawFileName,
+            InputStream in,
+            long maxFileBytes,
+            long maxTotalBytes) {
+        if (mediaDir == null || in == null) return null;
+        String safeName = sanitizeMediaBasename(rawFileName);
+        if (safeName == null) return null;
+        if (!mediaDir.exists() && !mediaDir.mkdirs()) return null;
+
+        long existingDirBytes = computeDirBytes(mediaDir);
+        File dst = new File(mediaDir, safeName);
+        long existingDstBytes = dst.isFile() ? dst.length() : 0L;
+        long availableForFile = maxTotalBytes - (existingDirBytes - existingDstBytes);
+        if (availableForFile <= 0L) return null;
+        long effectiveCap = Math.min(maxFileBytes, availableForFile);
+
+        File tmp = new File(mediaDir, safeName + ".restore.tmp");
+        long written = 0L;
+        try (OutputStream out = new FileOutputStream(tmp)) {
+            byte[] buf = new byte[COPY_BUF_BYTES];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                written += n;
+                if (written > effectiveCap) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmp.delete();
+                    return null;
+                }
+                out.write(buf, 0, n);
+            }
+            out.flush();
+        } catch (Throwable ignored) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            return null;
+        }
+        if (written <= 0L) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            return null;
+        }
+        if (dst.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dst.delete();
+        }
+        if (tmp.renameTo(dst)) {
+            return dst;
+        }
+        //noinspection ResultOfMethodCallIgnored
+        tmp.delete();
+        return null;
+    }
+
+    /**
+     * Validates and returns a safe single-segment filename (no path traversal or special characters).
+     */
+    public static String sanitizeMediaBasename(String rawName) {
+        if (rawName == null) return null;
+        String s = rawName.trim();
+        if (s.isEmpty() || s.length() > 128) return null;
+        if (s.equals(".") || s.equals("..") || s.contains("..")) return null;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z')
+                    || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9')
+                    || c == '_' || c == '-' || c == '.';
+            if (!ok) return null;
+        }
+        if (s.startsWith(".")) return null;
+        return s;
+    }
+
     public static String extractSafeExtension(String fileName) {
         if (fileName == null || fileName.isEmpty()) return "";
         int dot = fileName.lastIndexOf('.');
@@ -243,7 +315,7 @@ public final class DeletedMediaVault {
 
     /**
      * Decodes an image file downsampled to fit within {@code maxDimPx} along both axes so UI
-     * previews never blow up memory on high-resolution photos.
+     * previews never exhaust heap memory on high-resolution photos.
      */
     public static Bitmap decodeSampledBitmap(String path, int maxDimPx) {
         if (path == null || path.isEmpty() || maxDimPx <= 0) return null;
@@ -267,12 +339,14 @@ public final class DeletedMediaVault {
     }
 
     /**
-     * Deletes a backed-up media file ONLY if it resides strictly inside {@code TeleVip/deletedMedia/}.
+     * Deletes a backed-up media file ONLY if it resides strictly inside {@code TeleVip/vault/media/}.
      */
     public static void deleteFileSafe(String path) {
         if (path == null || path.isEmpty()) return;
         try {
-            File mediaDir = getMediaDir().getCanonicalFile();
+            File dir = getMediaDir();
+            if (dir == null) return;
+            File mediaDir = dir.getCanonicalFile();
             File target = new File(path).getCanonicalFile();
             String dirPrefix = mediaDir.getPath() + File.separator;
             if (target.getPath().startsWith(dirPrefix) && target.isFile()) {
@@ -287,6 +361,21 @@ public final class DeletedMediaVault {
         for (String p : paths) {
             deleteFileSafe(p);
         }
+    }
+
+    public static void clearAllMediaFiles() {
+        try {
+            File dir = getMediaDir();
+            if (dir == null || !dir.isDirectory()) return;
+            File[] files = dir.listFiles();
+            if (files == null) return;
+            for (File f : files) {
+                if (f != null && f.isFile()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     public static long getTotalMediaBytes() {
@@ -312,7 +401,7 @@ public final class DeletedMediaVault {
 
     /**
      * Exports a backed-up media file into the user's Downloads folder (API 29+ via MediaStore,
-     * returning a shareable {@code content://} Uri for {@code ACTION_VIEW}) or TeleVip's internal
+     * returning a shareable {@code content://} Uri for {@code ACTION_VIEW}) or TeleVip's Vault
      * directory on API 27–28.
      */
     public static ExportResult exportToDownloads(Context ctx, File src) {
@@ -350,7 +439,9 @@ public final class DeletedMediaVault {
             } catch (Throwable ignored) {}
         }
         try {
-            File outFile = new File(MessageStorage.getStorageFile(), displayName);
+            File baseDir = VaultPaths.getVaultDir();
+            if (baseDir == null) return null;
+            File outFile = new File(baseDir, displayName);
             try (InputStream in = new FileInputStream(src);
                  OutputStream out = new FileOutputStream(outFile)) {
                 byte[] buf = new byte[COPY_BUF_BYTES];

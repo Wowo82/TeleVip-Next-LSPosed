@@ -58,15 +58,20 @@ import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.vault.VaultDatabase;
+import com.magiii.televipnext.vault.VaultModels;
 import com.magiii.televipnext.virtuals.ActionBar.Theme;
+import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.messenger.browser.Browser;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class SettingsActivity {
@@ -853,6 +858,28 @@ public class SettingsActivity {
             appearanceCol.addView(styleCard, marginLp(hMargin, 0, hMargin, bMargin));
         }
 
+        // Prominent Centralized Vault card at the top of Tools tab
+        LinearLayout toolsColTop = tabContainers[TAB_TOOLS];
+        if (toolsColTop != null) {
+            indexingTab = TAB_TOOLS;
+            indexingTabTitle = getTabTitle(TAB_TOOLS);
+            indexingSectionTitle = Translator.get(Keys.VaultTitle);
+            LinearLayout vaultCard = buildVaultEntryCard(p);
+            String vaultExtra = Translator.get(Keys.VaultTabDeleted) + " "
+                    + Translator.get(Keys.VaultTabEdited) + " "
+                    + Translator.get(Keys.VaultTabManage) + " "
+                    + Translator.get(Keys.VaultExportBtn) + " "
+                    + Translator.get(Keys.VaultImportBtn) + " "
+                    + Translator.get(Keys.ShowDeletedMessages) + " "
+                    + Translator.get(Keys.EditsHistory)
+                    + " vault archive backup export import zip json deleted edited media restore kho";
+            registerSearchEntry(Keys.VaultTitle, vaultCard,
+                    Translator.get(Keys.VaultTitle),
+                    Translator.get(Keys.VaultSubtitle),
+                    null, vaultExtra);
+            toolsColTop.addView(vaultCard, marginLp(hMargin, 0, hMargin, bMargin));
+        }
+
         // Render feature sections as grouped surface cards styled by the active UiStyle
         for (SectionData sec : featureSections) {
             int tab = resolveTabForSection(sec.headerKey);
@@ -987,6 +1014,99 @@ public class SettingsActivity {
         for (int i = 0; i < actions.size(); i++) {
             card.addView(buildTextItemContainer(actions.get(i), p, i == 0));
         }
+        return card;
+    }
+
+    private LinearLayout buildVaultEntryCard(UiDesign.Palette p) {
+        LinearLayout card = createSurfaceCard(p);
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+        row.setMinimumHeight(dp(60));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        ImageView iconBadge = new ImageView(context);
+        iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                p, Color.rgb(124, 77, 255), dp(9), UiDesign.ICON_VAULT, Color.WHITE));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(34), dp(34));
+
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+
+        TextView titleTv = new TextView(context);
+        titleTv.setText(Translator.get(Keys.VaultTitle));
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(titleTv);
+
+        final TextView subTv = new TextView(context);
+        subTv.setText(Translator.get(Keys.VaultSubtitle));
+        subTv.setTextColor(p.textSecondary);
+        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        subTv.setLineSpacing(dp(2f), 1.0f);
+        subTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(2f);
+        textCol.addView(subTv, subLp);
+
+        TextView openPill = new TextView(context);
+        openPill.setText(Translator.get(Keys.VaultOpenBtn));
+        openPill.setTextColor(p.accentBlue);
+        openPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        openPill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        openPill.setSingleLine(true);
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(p.accentSoft);
+        pillBg.setCornerRadius(dp(10));
+        openPill.setBackground(pillBg);
+        openPill.setPadding(dp(10), dp(4), dp(10), dp(4));
+
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (isRtl) {
+            pillLp.rightMargin = dp(12);
+            iconLp.leftMargin = dp(14);
+            row.addView(openPill, pillLp);
+            row.addView(textCol, textLp);
+            row.addView(iconBadge, iconLp);
+        } else {
+            iconLp.rightMargin = dp(14);
+            pillLp.leftMargin = dp(10);
+            row.addView(iconBadge, iconLp);
+            row.addView(textCol, textLp);
+            row.addView(openPill, pillLp);
+        }
+
+        final Runnable refreshSummary = () -> {
+            final int account = UserConfig.getSelectedAccount();
+            MessageStorage.getStorage().post(() -> {
+                VaultDatabase db = VaultDatabase.getInstance();
+                if (db == null) return;
+                final VaultModels.VaultStats st = db.getStats(account);
+                uiHandler.post(() -> {
+                    if (st.totalItems() > 0) {
+                        subTv.setText(String.format(Locale.getDefault(),
+                                Translator.get(Keys.VaultCardSummaryFormat),
+                                st.deletedCount, st.editedMessageCount, VaultSheet.formatSize(st.totalBytes())));
+                    } else {
+                        subTv.setText(Translator.get(Keys.VaultSubtitle));
+                    }
+                });
+            });
+        };
+        refreshSummary.run();
+
+        row.setOnClickListener(v -> VaultSheet.show(context, p, refreshSummary));
+        card.addView(row);
         return card;
     }
 

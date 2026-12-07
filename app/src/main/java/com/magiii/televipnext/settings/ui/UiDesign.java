@@ -64,6 +64,7 @@ public final class UiDesign {
     public static final int ICON_PREMIUM = 15;
     public static final int ICON_DEVICES = 16;
     public static final int ICON_BUG = 17;
+    public static final int ICON_VAULT = 18;
 
     private UiDesign() {}
 
@@ -2310,6 +2311,23 @@ public final class UiDesign {
                             c.drawLine(16.6f, 10.8f, 19.2f, 9.6f, stroke);
                             c.drawLine(16.6f, 14.0f, 19.6f, 14.0f, stroke);
                             c.drawLine(16.4f, 17.2f, 19.0f, 18.6f, stroke);
+                            break;
+                        }
+                        case ICON_VAULT: {
+                            // Minimalist safe / vault box with center combination dial
+                            stroke.setStrokeWidth(1.9f);
+                            RectF box = new RectF(4.4f, 4.8f, 19.6f, 19.2f);
+                            c.drawRoundRect(box, 3.0f, 3.0f, stroke);
+                            // Bottom feet
+                            c.drawLine(7.2f, 19.2f, 7.2f, 20.6f, stroke);
+                            c.drawLine(16.8f, 19.2f, 16.8f, 20.6f, stroke);
+                            // Combination dial ring + hub + 4 spokes
+                            c.drawCircle(12.2f, 12.0f, 3.4f, stroke);
+                            c.drawCircle(12.2f, 12.0f, 1.1f, fill);
+                            c.drawLine(12.2f, 7.5f, 12.2f, 8.6f, stroke);
+                            c.drawLine(12.2f, 15.4f, 12.2f, 16.5f, stroke);
+                            c.drawLine(7.7f, 12.0f, 8.8f, 12.0f, stroke);
+                            c.drawLine(15.6f, 12.0f, 16.7f, 12.0f, stroke);
                             break;
                         }
                         case ICON_RESTART:

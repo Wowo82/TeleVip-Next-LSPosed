@@ -1,10 +1,12 @@
 package com.magiii.televipnext.features.messages;
 
-import com.magiii.televipnext.Database.DeletedMediaVault;
-import com.magiii.televipnext.Database.DeletedMessageDatabase;
 import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.obfuscate.struct.ClientObfuscationData;
+import com.magiii.televipnext.vault.VaultBackupCodec;
+import com.magiii.televipnext.vault.VaultDatabase;
+import com.magiii.televipnext.vault.VaultMediaStore;
+import com.magiii.televipnext.vault.VaultModels;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.virtuals.messenger.NotificationCenter;
 import com.magiii.televipnext.virtuals.tgnet.NativeByteBuffer;
@@ -245,9 +247,9 @@ public class ShowDeletedMessagesTest {
     }
 
     @Test
-    public void deletedMessageDatabaseJsonRoundtripAndTimestampCacheWork() {
+    public void vaultJsonRoundtripAndTimestampCacheWork() {
         byte[] rawBlob = new byte[]{0x01, 0x02, 0x03, 0x04, 0x00, 0x00, 0x00, (byte) 0x80, 0x7F};
-        DeletedMessageDatabase.DeletedEntry e1 = new DeletedMessageDatabase.DeletedEntry(
+        VaultModels.DeletedEntry e1 = new VaultModels.DeletedEntry(
                 0,
                 -100999888L,
                 42,
@@ -260,7 +262,7 @@ public class ShowDeletedMessagesTest {
                 1_700_000_250_000L,
                 true,
                 rawBlob);
-        DeletedMessageDatabase.DeletedEntry e2 = new DeletedMessageDatabase.DeletedEntry(
+        VaultModels.DeletedEntry e2 = new VaultModels.DeletedEntry(
                 0,
                 12345L,
                 99,
@@ -274,11 +276,13 @@ public class ShowDeletedMessagesTest {
                 false,
                 null);
 
-        String json = DeletedMessageDatabase.exportEntriesToJson(Arrays.asList(e1, e2));
-        List<DeletedMessageDatabase.DeletedEntry> parsed = DeletedMessageDatabase.parseEntriesFromJson(json, 1);
+        String json = VaultBackupCodec.serializeToJson(Arrays.asList(e1, e2), Collections.emptyList(), false);
+        VaultBackupCodec.ImportBundle parsedBundle = VaultBackupCodec.parseFromJson(json, 1, null);
+        assertTrue(parsedBundle.validFormat);
+        List<VaultModels.DeletedEntry> parsed = parsedBundle.deletedEntries;
         assertEquals(2, parsed.size());
 
-        DeletedMessageDatabase.DeletedEntry p1 = parsed.get(0);
+        VaultModels.DeletedEntry p1 = parsed.get(0);
         assertEquals(1, p1.account);
         assertEquals(-100999888L, p1.dialogId);
         assertEquals(42, p1.msgId);
@@ -292,33 +296,33 @@ public class ShowDeletedMessagesTest {
         assertTrue(p1.isChannel);
         assertArrayEquals(rawBlob, p1.rawData);
 
-        DeletedMessageDatabase.DeletedEntry p2 = parsed.get(1);
+        VaultModels.DeletedEntry p2 = parsed.get(1);
         assertEquals(12345L, p2.dialogId);
         assertEquals(99, p2.msgId);
         assertFalse(p2.isChannel);
         assertNull(p2.rawData);
 
-        assertTrue(DeletedMessageDatabase.parseEntriesFromJson("", 0).isEmpty());
-        assertTrue(DeletedMessageDatabase.parseEntriesFromJson("{invalid", 0).isEmpty());
+        assertFalse(VaultBackupCodec.parseFromJson("", 0, null).validFormat);
+        assertFalse(VaultBackupCodec.parseFromJson("{invalid", 0, null).validFormat);
 
         // Lock-free timestamp cache (non-channel fallback + zero cross-channel collision)
-        DeletedMessageDatabase.putTimestampCache(2, 555L, 777, 1_712_345_678_000L, false);
-        assertEquals(1_712_345_678_000L, DeletedMessageDatabase.getCachedDeletedAtMs(2, 555L, 777, false));
-        assertEquals(1_712_345_678_000L, DeletedMessageDatabase.getCachedDeletedAtMs(2, 0L, 777, false));
-        assertEquals(0L, DeletedMessageDatabase.getCachedDeletedAtMs(2, 555L, 888, false));
+        VaultDatabase.putTimestampCache(2, 555L, 777, 1_712_345_678_000L, false);
+        assertEquals(1_712_345_678_000L, VaultDatabase.getCachedDeletedAtMs(2, 555L, 777, false));
+        assertEquals(1_712_345_678_000L, VaultDatabase.getCachedDeletedAtMs(2, 0L, 777, false));
+        assertEquals(0L, VaultDatabase.getCachedDeletedAtMs(2, 555L, 888, false));
 
         // Channel message IDs are per-channel and must never bleed across channels
-        DeletedMessageDatabase.putTimestampCache(2, -100111L, 12, 1_712_999_000_000L, true);
-        assertEquals(1_712_999_000_000L, DeletedMessageDatabase.getCachedDeletedAtMs(2, -100111L, 12, true));
-        assertEquals(0L, DeletedMessageDatabase.getCachedDeletedAtMs(2, -100222L, 12, true));
-        assertEquals(0L, DeletedMessageDatabase.getCachedDeletedAtMs(2, 0L, 12, false));
+        VaultDatabase.putTimestampCache(2, -100111L, 12, 1_712_999_000_000L, true);
+        assertEquals(1_712_999_000_000L, VaultDatabase.getCachedDeletedAtMs(2, -100111L, 12, true));
+        assertEquals(0L, VaultDatabase.getCachedDeletedAtMs(2, -100222L, 12, true));
+        assertEquals(0L, VaultDatabase.getCachedDeletedAtMs(2, 0L, 12, false));
 
         // Safe bounded UTF-8 file stream reader
         try {
             byte[] utf8 = json.getBytes(StandardCharsets.UTF_8);
-            assertEquals(json, DeletedMessageDatabase.readUtf8Stream(new ByteArrayInputStream(utf8), utf8.length + 16));
-            assertNull(DeletedMessageDatabase.readUtf8Stream(new ByteArrayInputStream(utf8), 8));
-            assertNull(DeletedMessageDatabase.readUtf8Stream(null, 1024));
+            assertEquals(json, VaultBackupCodec.readUtf8StreamBounded(new ByteArrayInputStream(utf8), utf8.length + 16));
+            assertNull(VaultBackupCodec.readUtf8StreamBounded(new ByteArrayInputStream(utf8), 8));
+            assertNull(VaultBackupCodec.readUtf8StreamBounded(null, 1024));
         } catch (Exception ex) {
             throw new AssertionError(ex);
         }
@@ -502,31 +506,31 @@ public class ShowDeletedMessagesTest {
     }
 
     @Test
-    public void deletedMediaVaultEnforcesCapsSanitizesExtensionsAndDetectsTypes() throws Exception {
+    public void vaultMediaStoreEnforcesCapsSanitizesExtensionsAndDetectsTypes() throws Exception {
         // Extension sanitization & type classification
-        assertEquals(".jpg", DeletedMediaVault.extractSafeExtension("photo_123.JPG"));
-        assertEquals(".ogg", DeletedMediaVault.extractSafeExtension("/cache/voice.ogg"));
-        assertEquals("", DeletedMediaVault.extractSafeExtension("no_ext"));
-        assertEquals("", DeletedMediaVault.extractSafeExtension("evil.exe/../../x"));
-        assertEquals("", DeletedMediaVault.extractSafeExtension("too.verylongextension"));
+        assertEquals(".jpg", VaultMediaStore.extractSafeExtension("photo_123.JPG"));
+        assertEquals(".ogg", VaultMediaStore.extractSafeExtension("/cache/voice.ogg"));
+        assertEquals("", VaultMediaStore.extractSafeExtension("no_ext"));
+        assertEquals("", VaultMediaStore.extractSafeExtension("evil.exe/../../x"));
+        assertEquals("", VaultMediaStore.extractSafeExtension("too.verylongextension"));
 
-        assertTrue(DeletedMediaVault.isImageFile("/a/b/pic.jpeg"));
-        assertTrue(DeletedMediaVault.isImageFile("/a/b/pic.webp"));
-        assertFalse(DeletedMediaVault.isImageFile("/a/b/voice.ogg"));
+        assertTrue(VaultMediaStore.isImageFile("/a/b/pic.jpeg"));
+        assertTrue(VaultMediaStore.isImageFile("/a/b/pic.webp"));
+        assertFalse(VaultMediaStore.isImageFile("/a/b/voice.ogg"));
 
-        assertTrue(DeletedMediaVault.isAudioFile("/a/b/voice.ogg"));
-        assertTrue(DeletedMediaVault.isAudioFile("/a/b/song.mp3"));
-        assertFalse(DeletedMediaVault.isAudioFile("/a/b/pic.jpg"));
+        assertTrue(VaultMediaStore.isAudioFile("/a/b/voice.ogg"));
+        assertTrue(VaultMediaStore.isAudioFile("/a/b/song.mp3"));
+        assertFalse(VaultMediaStore.isAudioFile("/a/b/pic.jpg"));
 
-        assertEquals("image/jpeg", DeletedMediaVault.guessMimeType("a.jpg"));
-        assertEquals("audio/ogg", DeletedMediaVault.guessMimeType("voice.ogg"));
-        assertEquals("video/mp4", DeletedMediaVault.guessMimeType("clip.mp4"));
-        assertEquals("application/pdf", DeletedMediaVault.guessMimeType("doc.pdf"));
-        assertEquals("application/octet-stream", DeletedMediaVault.guessMimeType("bin.unknown"));
+        assertEquals("image/jpeg", VaultMediaStore.guessMimeType("a.jpg"));
+        assertEquals("audio/ogg", VaultMediaStore.guessMimeType("voice.ogg"));
+        assertEquals("video/mp4", VaultMediaStore.guessMimeType("clip.mp4"));
+        assertEquals("application/pdf", VaultMediaStore.guessMimeType("doc.pdf"));
+        assertEquals("application/octet-stream", VaultMediaStore.guessMimeType("bin.unknown"));
 
         // Bounded copy + dedup + per-file cap + total vault cap
         File tmpRoot = Files.createTempDirectory("televip_media_vault_test").toFile();
-        File vaultDir = new File(tmpRoot, "deletedMedia");
+        File vaultDir = new File(tmpRoot, "media");
         try {
             File srcSmall = new File(tmpRoot, "photo.jpg");
             byte[] payload1 = new byte[120];
@@ -536,7 +540,7 @@ public class ShowDeletedMessagesTest {
             }
 
             // Copy succeeds within limits
-            String saved1 = DeletedMediaVault.backupFileToDir(vaultDir, 0, -1001L, 10, srcSmall, 200L, 300L);
+            String saved1 = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 10, srcSmall, 200L, 300L);
             assertFalse(saved1.isEmpty());
             File savedFile1 = new File(saved1);
             assertTrue(savedFile1.isFile());
@@ -544,15 +548,15 @@ public class ShowDeletedMessagesTest {
             assertEquals("acc0_-1001_10.jpg", savedFile1.getName());
 
             // Deduplication reuses identical existing file
-            String savedDup = DeletedMediaVault.backupFileToDir(vaultDir, 0, -1001L, 10, srcSmall, 200L, 300L);
+            String savedDup = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 10, srcSmall, 200L, 300L);
             assertEquals(saved1, savedDup);
 
             // Second file fits inside 300B total cap (120 + 120 = 240 <= 300)
-            String saved2 = DeletedMediaVault.backupFileToDir(vaultDir, 0, -1001L, 11, srcSmall, 200L, 300L);
+            String saved2 = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 11, srcSmall, 200L, 300L);
             assertFalse(saved2.isEmpty());
 
             // Third file exceeds 300B total cap (240 + 120 = 360 > 300) -> rejected cleanly
-            String rejectedTotal = DeletedMediaVault.backupFileToDir(vaultDir, 0, -1001L, 12, srcSmall, 200L, 300L);
+            String rejectedTotal = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 12, srcSmall, 200L, 300L);
             assertEquals("", rejectedTotal);
 
             // File exceeding per-file cap (250 > 200) -> rejected cleanly
@@ -560,7 +564,7 @@ public class ShowDeletedMessagesTest {
             try (FileOutputStream fos = new FileOutputStream(srcTooBig)) {
                 fos.write(new byte[250]);
             }
-            String rejectedPerFile = DeletedMediaVault.backupFileToDir(vaultDir, 0, -1001L, 13, srcTooBig, 200L, 1000L);
+            String rejectedPerFile = VaultMediaStore.backupFileToDir(vaultDir, 0, -1001L, 13, srcTooBig, 200L, 1000L);
             assertEquals("", rejectedPerFile);
         } finally {
             File[] children = vaultDir.listFiles();

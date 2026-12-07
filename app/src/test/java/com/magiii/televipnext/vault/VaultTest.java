@@ -1,0 +1,235 @@
+package com.magiii.televipnext.vault;
+
+import com.magiii.televipnext.features.messages.EditHistorySheet;
+import com.magiii.televipnext.features.messages.SaveEditsHistory;
+import com.magiii.televipnext.vault.VaultModels.DeletedEntry;
+import com.magiii.televipnext.vault.VaultModels.EditedRecord;
+
+import org.junit.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+public class VaultTest {
+
+    @Test
+    public void jsonRoundTripPreservesDeletedAndEditedModules() throws Exception {
+        byte[] rawBlob = new byte[]{0x10, 0x20, (byte) 0xFF, 0x00, 0x7F, 0x42};
+        DeletedEntry del = new DeletedEntry(
+                0, -100999888L, 42, 777111L,
+                "Nguyễn \"Văn\" A", "Nhóm Dev\nTeleVip",
+                "Xin chào! Line 2 with \\slash and \"quotes\" \uD83D\uDE80",
+                "[Photo]", 1_700_000_100L, 1_700_000_250_000L, true, rawBlob, "");
+
+        EditedRecord e1 = new EditedRecord(
+                0, -100999888L, 88, 1, 777111L, "Alice", "Nhóm Dev",
+                "Original draft", "Second draft", 1_700_000_500_000L, true);
+        EditedRecord e2 = new EditedRecord(
+                0, -100999888L, 88, 2, 777111L, "Alice", "Nhóm Dev",
+                "Second draft", "Final message", 1_700_000_600_000L, true);
+
+        String json = VaultBackupCodec.serializeToJson(
+                Collections.singletonList(del), Arrays.asList(e1, e2), false);
+
+        VaultBackupCodec.ImportBundle bundle = VaultBackupCodec.importFromStream(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)), 2, null);
+
+        assertTrue(bundle.validFormat);
+        assertEquals(1, bundle.deletedEntries.size());
+        assertEquals(2, bundle.editedRecords.size());
+        assertEquals(0, bundle.mediaRestoredCount);
+
+        DeletedEntry pDel = bundle.deletedEntries.get(0);
+        assertEquals(2, pDel.account);
+        assertEquals(-100999888L, pDel.dialogId);
+        assertEquals(42, pDel.msgId);
+        assertEquals("Nguyễn \"Văn\" A", pDel.senderName);
+        assertEquals("Nhóm Dev\nTeleVip", pDel.dialogTitle);
+        assertEquals("Xin chào! Line 2 with \\slash and \"quotes\" \uD83D\uDE80", pDel.messageText);
+        assertEquals("[Photo]", pDel.mediaSummary);
+        assertTrue(pDel.isChannel);
+        assertArrayEquals(rawBlob, pDel.rawData);
+
+        EditedRecord pE1 = bundle.editedRecords.get(0);
+        assertEquals(2, pE1.account);
+        assertEquals(-100999888L, pE1.dialogId);
+        assertEquals(88, pE1.msgId);
+        assertEquals(1, pE1.version);
+        assertEquals("Original draft", pE1.oldText);
+        assertEquals("Second draft", pE1.currentText);
+
+        EditedRecord pE2 = bundle.editedRecords.get(1);
+        assertEquals(2, pE2.version);
+        assertEquals("Final message", pE2.currentText);
+    }
+
+    @Test
+    public void zipBundleRoundTripPacksAndRestoresMediaTransactionally() throws Exception {
+        File tmpRoot = Files.createTempDirectory("televip_vault_zip_test").toFile();
+        File srcMediaDir = new File(tmpRoot, "src_media");
+        File dstMediaDir = new File(tmpRoot, "dst_media");
+        assertTrue(srcMediaDir.mkdirs());
+        assertTrue(dstMediaDir.mkdirs());
+
+        try {
+            File photo = new File(srcMediaDir, "acc0_-1001_55.jpg");
+            byte[] photoBytes = new byte[256];
+            Arrays.fill(photoBytes, (byte) 0x3C);
+            try (FileOutputStream fos = new FileOutputStream(photo)) {
+                fos.write(photoBytes);
+            }
+
+            DeletedEntry delWithMedia = new DeletedEntry(
+                    0, -1001L, 55, 999L, "Bob", "Secret Chat",
+                    "Look at this", "[Photo]", 1_700_000_000L, 1_700_000_100_000L,
+                    false, null, photo.getAbsolutePath());
+            EditedRecord edit = new EditedRecord(
+                    0, -1001L, 56, 1, 999L, "Bob", "Secret Chat",
+                    "typo", "fixed", 1_700_000_200_000L, false);
+
+            DeletedEntry invalidDel = new DeletedEntry(0, -1001L, 0, 0L, "", "", "bad", "", 0L, 0L, false, null, "");
+            EditedRecord invalidEdit = new EditedRecord(0, 0L, 56, 1, 0L, "", "", "", "", 0L, false);
+
+            ByteArrayOutputStream zipOut = new ByteArrayOutputStream();
+            VaultBackupCodec.ExportResult expRes = VaultBackupCodec.exportToZip(
+                    zipOut,
+                    Arrays.asList(delWithMedia, invalidDel, null),
+                    Arrays.asList(edit, invalidEdit, null),
+                    true);
+            assertEquals(1, expRes.deletedCount);
+            assertEquals(1, expRes.editedCount);
+            assertEquals(1, expRes.mediaFilesPacked);
+
+            VaultBackupCodec.ImportBundle imported = VaultBackupCodec.importFromStream(
+                    new ByteArrayInputStream(zipOut.toByteArray()), 1, dstMediaDir);
+            assertTrue(imported.validFormat);
+            assertEquals(1, imported.deletedEntries.size());
+            assertEquals(1, imported.editedRecords.size());
+            assertEquals(1, imported.mediaRestoredCount);
+
+            DeletedEntry restoredDel = imported.deletedEntries.get(0);
+            assertEquals(1, restoredDel.account);
+            assertFalse(restoredDel.mediaPath.isEmpty());
+            File restoredFile = new File(restoredDel.mediaPath);
+            assertTrue(restoredFile.isFile());
+            assertEquals(dstMediaDir.getCanonicalPath(), restoredFile.getParentFile().getCanonicalPath());
+            assertArrayEquals(photoBytes, Files.readAllBytes(restoredFile.toPath()));
+        } finally {
+            deleteRecursively(tmpRoot);
+        }
+    }
+
+    @Test
+    public void invalidZipDoesNotMutateExistingMediaAndBlocksZipSlip() throws Exception {
+        File tmpRoot = Files.createTempDirectory("televip_vault_sec_test").toFile();
+        File dstMediaDir = new File(tmpRoot, "media");
+        assertTrue(dstMediaDir.mkdirs());
+
+        try {
+            File existing = new File(dstMediaDir, "acc0_1_1.jpg");
+            byte[] originalBytes = "PROTECTED_EXISTING_MEDIA".getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream fos = new FileOutputStream(existing)) {
+                fos.write(originalBytes);
+            }
+
+            // Craft malicious ZIP with zip-slip entry, colliding filename, and invalid manifest
+            ByteArrayOutputStream badZip = new ByteArrayOutputStream();
+            try (ZipOutputStream zos = new ZipOutputStream(badZip)) {
+                zos.putNextEntry(new ZipEntry("../escaped.txt"));
+                zos.write("pwn".getBytes(StandardCharsets.UTF_8));
+                zos.closeEntry();
+
+                zos.putNextEntry(new ZipEntry("media/acc0_1_1.jpg"));
+                zos.write("OVERWRITTEN".getBytes(StandardCharsets.UTF_8));
+                zos.closeEntry();
+
+                zos.putNextEntry(new ZipEntry("vault.json"));
+                zos.write("{\"format\":\"wrong_format\"}".getBytes(StandardCharsets.UTF_8));
+                zos.closeEntry();
+            }
+
+            VaultBackupCodec.ImportBundle res = VaultBackupCodec.importFromStream(
+                    new ByteArrayInputStream(badZip.toByteArray()), 0, dstMediaDir);
+            assertFalse(res.validFormat);
+            assertFalse(new File(tmpRoot, "escaped.txt").exists());
+            assertTrue(existing.isFile());
+            assertArrayEquals(originalBytes, Files.readAllBytes(existing.toPath()));
+
+            assertFalse(VaultBackupCodec.isSafeZipEntryPath("../a"));
+            assertFalse(VaultBackupCodec.isSafeZipEntryPath("/abs/path"));
+            assertFalse(VaultBackupCodec.isSafeZipEntryPath("media\\..\\x"));
+            assertTrue(VaultBackupCodec.isSafeZipEntryPath("media/acc0_1_2.jpg"));
+
+            assertNull(VaultMediaStore.sanitizeMediaBasename("../evil.jpg"));
+            assertNull(VaultMediaStore.sanitizeMediaBasename(".hidden"));
+            assertNull(VaultMediaStore.sanitizeMediaBasename("dir/file.jpg"));
+            assertEquals("acc0_-100_12.ogg", VaultMediaStore.sanitizeMediaBasename("acc0_-100_12.ogg"));
+
+            assertFalse(VaultBackupCodec.parseFromJson("", 0, null).validFormat);
+            assertFalse(VaultBackupCodec.parseFromJson("{not-json", 0, null).validFormat);
+            assertFalse(VaultBackupCodec.parseFromJson("{\"version\":1}", 0, null).validFormat);
+        } finally {
+            deleteRecursively(tmpRoot);
+        }
+    }
+
+    @Test
+    public void buildVersionEntriesPreservesMultiEditTimelineAndReverts() {
+        EditedRecord v1 = new EditedRecord(0, 100L, 5, 1, 100L, "U", "U", "A", "B", 1_700_000_001_000L, false);
+        EditedRecord v2 = new EditedRecord(0, 100L, 5, 2, 100L, "U", "U", "B", "A", 1_700_000_002_000L, false);
+
+        // Offline Vault view (no live text supplied -> uses last record's currentText)
+        List<EditHistorySheet.VersionEntry> offline = SaveEditsHistory.buildVersionEntries(
+                Arrays.asList(v1, v2), null, 0L);
+        assertEquals(3, offline.size());
+        assertEquals("A", offline.get(0).text);
+        assertFalse(offline.get(0).isCurrent);
+        assertEquals("B", offline.get(1).text);
+        assertFalse(offline.get(1).isCurrent);
+        assertEquals("A", offline.get(2).text);
+        assertTrue(offline.get(2).isCurrent);
+
+        // Live chat view overrides current text cleanly
+        List<EditHistorySheet.VersionEntry> live = SaveEditsHistory.buildVersionEntries(
+                Collections.singletonList(v1), "Live Edited", 1_700_000_009_000L);
+        assertEquals(2, live.size());
+        assertEquals("A", live.get(0).text);
+        assertEquals("Live Edited", live.get(1).text);
+        assertTrue(live.get(1).isCurrent);
+
+        // Bounded stream reader enforces cap
+        try {
+            byte[] payload = "0123456789ABCDEF".getBytes(StandardCharsets.UTF_8);
+            assertNotNull(VaultBackupCodec.readUtf8StreamBounded(new ByteArrayInputStream(payload), 32));
+            assertNull(VaultBackupCodec.readUtf8StreamBounded(new ByteArrayInputStream(payload), 8));
+        } catch (Exception ex) {
+            throw new AssertionError(ex);
+        }
+    }
+
+    private static void deleteRecursively(File f) {
+        if (f == null || !f.exists()) return;
+        File[] children = f.listFiles();
+        if (children != null) {
+            for (File c : children) deleteRecursively(c);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
+    }
+}

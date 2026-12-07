@@ -48,15 +48,15 @@ import java.util.regex.Pattern;
  * Edits History bottom sheet styled to match TeleVip Next Settings
  * using shared {@link UiDesign} surfaces, segmented tabs, icon badges, and line+word diff.
  */
-final class EditHistorySheet {
+public final class EditHistorySheet {
 
-    static final class VersionEntry {
-        final int versionNumber;
-        final String text;
-        final String formattedDate;
-        final boolean isCurrent;
+    public static final class VersionEntry {
+        public final int versionNumber;
+        public final String text;
+        public final String formattedDate;
+        public final boolean isCurrent;
 
-        VersionEntry(int versionNumber, String text, String formattedDate, boolean isCurrent) {
+        public VersionEntry(int versionNumber, String text, String formattedDate, boolean isCurrent) {
             this.versionNumber = versionNumber;
             this.text = text != null ? text : "";
             this.formattedDate = formattedDate != null ? formattedDate : "";
@@ -107,7 +107,16 @@ final class EditHistorySheet {
 
     private EditHistorySheet() {}
 
-    static void show(Activity activity, String title, int msgId, List<VersionEntry> chronologicalEntries) {
+    public static void show(Activity activity, String title, int msgId, List<VersionEntry> chronologicalEntries) {
+        show(activity, title, msgId, chronologicalEntries, null);
+    }
+
+    public static void show(
+            Activity activity,
+            String title,
+            int msgId,
+            List<VersionEntry> chronologicalEntries,
+            final Runnable onJump) {
         if (activity == null || chronologicalEntries == null || chronologicalEntries.isEmpty()) return;
 
         final boolean light = Theme.isLight();
@@ -165,9 +174,9 @@ final class EditHistorySheet {
             @Override
             public void run() {
                 renderCardsStack(
-                        activity, cardsStack, p, dc, mediumTf, boldTf,
+                        activity, bottomSheet, cardsStack, p, dc, mediumTf, boldTf,
                         chronologicalEntries, tabState[0] == 1, showUnchangedDiff,
-                        mainHandler, toastView, hideToastHolder, this);
+                        onJump, mainHandler, toastView, hideToastHolder, this);
             }
         };
         renderCards.run();
@@ -184,6 +193,7 @@ final class EditHistorySheet {
 
     private static void renderCardsStack(
             final Activity activity,
+            final UiBottomSheet bottomSheet,
             final LinearLayout stack,
             final UiDesign.Palette p,
             final DiffColors dc,
@@ -192,6 +202,7 @@ final class EditHistorySheet {
             final List<VersionEntry> chronologicalEntries,
             final boolean isChangesTab,
             final boolean[] showUnchangedDiff,
+            final Runnable onJump,
             final Handler mainHandler,
             final TextView toastView,
             final Runnable[] hideToastHolder,
@@ -460,6 +471,27 @@ final class EditHistorySheet {
                 }
                 row.addView(bodyTv);
             }
+        }
+
+        if (onJump != null) {
+            TextView jumpBtn = new TextView(activity);
+            jumpBtn.setText(Translator.get(Keys.DeletedJumpToMessage));
+            jumpBtn.setTextColor(p.nativeChipOnText);
+            jumpBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            jumpBtn.setTypeface(mediumTf);
+            jumpBtn.setGravity(Gravity.CENTER);
+            jumpBtn.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
+            jumpBtn.setBackground(createSolidPillBg(p.nativeChipOnBg, dp(activity, 14)));
+            jumpBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 14)));
+            UiDesign.attachPressScale(jumpBtn);
+            jumpBtn.setOnClickListener(v -> {
+                bottomSheet.dismiss();
+                onJump.run();
+            });
+            LinearLayout.LayoutParams jLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 44));
+            jLp.topMargin = dp(activity, 12);
+            stack.addView(jumpBtn, jLp);
         }
 
         // Muted Settings-Style Footer Note
