@@ -13,7 +13,6 @@ import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
 import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -32,6 +31,8 @@ import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.filters.ChatFeedPruner.FeedViewState;
+import com.magiii.televipnext.hooks.MessageBubblePipeline;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchKind;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchResult;
@@ -44,7 +45,6 @@ import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.MessageFilterSheet;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.ActionBar.ActionBarMenuItem;
-import com.magiii.televipnext.virtuals.ActionBar.Theme;
 import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -55,10 +55,13 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -83,8 +86,10 @@ public final class MessageFilterHooks {
     private static volatile boolean initialized = false;
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
 
-    // Live weak registries for instant UI refresh when rules change
-    private static final Map<View, Boolean> LIVE_MESSAGE_CELLS = Collections.synchronizedMap(new WeakHashMap<>());
+    // Live weak registries for instant ChatActivity feed & DialogCell refresh when rules change
+    private static final Map<Object, FeedViewState<Object>> LIVE_CHAT_ACTIVITIES =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ThreadLocal<Boolean> IN_FEED_RECONCILE = new ThreadLocal<>();
     private static final Map<View, Boolean> LIVE_DIALOG_CELLS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<Class<?>> HOOKED_HEADER_CLICK_CLASSES = Collections.synchronizedSet(new HashSet<>());
 
@@ -92,15 +97,15 @@ public final class MessageFilterHooks {
     private static final Set<String> REVEALED_MESSAGE_KEYS = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static final AtomicInteger REVEAL_EPOCH = new AtomicInteger(0);
     private static final Map<View, CachedCellEval> CELL_EVAL_CACHE = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final ThreadLocal<int[]> CELL_ON_DRAW_DEPTH = new ThreadLocal<int[]>() {
-        @Override
-        protected int[] initialValue() {
-            return new int[]{0};
-        }
-    };
 
     // Cached reflection handles
-    private static volatile Method cachedGetMsgObjMethod;
+    private static volatile Field cachedChatMessagesField;
+    private static volatile Field cachedChatAdapterField;
+    private static volatile Field cachedChatEndReachedField;
+    private static volatile boolean chatFeedFieldsScanned = false;
+    private static volatile Method cachedAdapterGetMessages;
+    private static volatile Method cachedAdapterNotifyChangedBool;
+    private static volatile boolean chatAdapterMethodsScanned = false;
     private static volatile Field cachedGroupField;
     private static volatile Method cachedBgLeftMethod;
     private static volatile Method cachedBgTopMethod;
@@ -108,13 +113,10 @@ public final class MessageFilterHooks {
     private static volatile Method cachedBgBottomMethod;
     private static volatile Method cachedSideStartXMethod;
     private static volatile Method cachedSideStartYMethod;
-    private static volatile Method cachedGetAvatarImageMethod;
     private static volatile boolean chatCellFieldsScanned = false;
     private static volatile Field cachedDialogCellMsgField;
     private static volatile Method cachedDialogCellBuildLayout;
     private static volatile boolean dialogCellScanned = false;
-    private static volatile Method cachedSetMeasuredDimension;
-    private static volatile boolean setMeasuredScanned = false;
     private static volatile Field cachedFragmentArgsBundleField;
     private static volatile boolean fragmentArgsScanned = false;
 
@@ -132,14 +134,11 @@ public final class MessageFilterHooks {
 
     // Exact native Telegram MessageDrawable Path capture for pixel-perfect Blur bubble clipping
     private static final Map<View, CapturedBubbleShape> CELL_BUBBLE_SHAPES = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final ThreadLocal<View> BLUR_BG_CAPTURE_CELL = new ThreadLocal<>();
-    private static final ThreadLocal<Canvas> BLUR_BG_CAPTURE_CANVAS = new ThreadLocal<>();
     private static final ThreadLocal<ActiveBlurSession> ACTIVE_BLUR_SESSION = new ThreadLocal<>();
 
     private static final class ActiveBlurSession {
         final View cell;
         final Object blurEntry;
-        final Canvas origCanvas;
         final boolean hadShapeBefore;
         int bgDepth;
         Canvas bgRecCanvas;
@@ -147,10 +146,9 @@ public final class MessageFilterHooks {
         boolean bgDrewShape;
         boolean bgReturnedTrue;
 
-        ActiveBlurSession(View cell, Object blurEntry, Canvas origCanvas, boolean hadShapeBefore) {
+        ActiveBlurSession(View cell, Object blurEntry, boolean hadShapeBefore) {
             this.cell = cell;
             this.blurEntry = blurEntry;
-            this.origCanvas = origCanvas;
             this.hadShapeBefore = hadShapeBefore;
         }
     }
@@ -167,6 +165,9 @@ public final class MessageFilterHooks {
     private static final Typeface BANNER_ACTION_TF = Typeface.create("sans-serif-medium", Typeface.BOLD);
     private static final RectF TMP_RECT = new RectF();
     private static final RectF TMP_CHIP_RECT = new RectF();
+    private static final Rect TMP_SHELL_RECT = new Rect();
+    private static final MessageBubblePipeline.NativeShellResult TMP_SHELL_RESULT =
+            new MessageBubblePipeline.NativeShellResult();
     private static final float COMPACT_ROW_HEIGHT_DP = 46f;
 
     // ThreadLocal restore state for DialogCell#buildLayout masking
@@ -205,6 +206,7 @@ public final class MessageFilterHooks {
         initialized = true;
         try {
             MessageFilterConfig.addListener(MessageFilterHooks::refreshVisibleViews);
+            hookChatActivityFeed();
             hookChatMessageCell();
             hookDialogCell();
             hookDownloadController();
@@ -256,10 +258,19 @@ public final class MessageFilterHooks {
             BlurRenderNodeHelper.clear();
         }
         MAIN_HANDLER.post(() -> {
-            List<View> msgViews;
-            synchronized (LIVE_MESSAGE_CELLS) {
-                msgViews = new ArrayList<>(LIVE_MESSAGE_CELLS.keySet());
+            List<Object> chatActivities;
+            synchronized (LIVE_CHAT_ACTIVITIES) {
+                chatActivities = new ArrayList<>(LIVE_CHAT_ACTIVITIES.keySet());
             }
+            for (Object chat : chatActivities) {
+                if (chat != null) {
+                    FeedViewState<Object> state = getOrCreateFeedState(chat);
+                    if (state.didRecDepth == 0) {
+                        reconcileChatFeed(chat, state, true, false);
+                    }
+                }
+            }
+            List<View> msgViews = MessageBubblePipeline.snapshotLiveCells();
             Set<View> containersToRefresh = new HashSet<>();
             for (View v : msgViews) {
                 if (v != null && v.isAttachedToWindow()) {
@@ -301,7 +312,433 @@ public final class MessageFilterHooks {
     }
 
     // -------------------------------------------------------------------------
-    // 1. ChatMessageCell: Hide / Compact Pill / Blur Overlay
+    // 0. ChatActivity Feed: True data-level MODE_HIDE shadow-snapshot swap
+    // -------------------------------------------------------------------------
+
+    private static void hookChatActivityFeed() {
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (chatCls == null) return;
+        ensureChatFeedFields(chatCls);
+        if (cachedChatMessagesField == null) return;
+
+        Method didRec = ReflectHelper.findMethodInHierarchy(
+                chatCls, "didReceivedNotification", int.class, int.class, Object[].class);
+        if (didRec == null) return;
+
+        HMethod.hookMethod(didRec, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (Looper.myLooper() != Looper.getMainLooper()) return;
+                Object chatActivity = param.thisObject;
+                if (chatActivity == null) return;
+                onBeforeDidReceivedNotification(chatActivity, extractNotificationArgs(param));
+            }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (Looper.myLooper() != Looper.getMainLooper()) return;
+                Object chatActivity = param.thisObject;
+                if (chatActivity == null) return;
+                onAfterDidReceivedNotification(chatActivity, extractNotificationArgs(param));
+            }
+        });
+    }
+
+    private static Object[] extractNotificationArgs(BaseMethodHook.MethodHookParam param) {
+        if (param.args != null && param.args.length >= 3 && param.args[2] instanceof Object[]) {
+            return (Object[]) param.args[2];
+        }
+        return null;
+    }
+
+    private static boolean couldMutateMessages(Object[] notifArgs) {
+        if (notifArgs == null || notifArgs.length == 0) return false;
+        for (int i = 0; i < notifArgs.length; i++) {
+            if (notifArgs[i] instanceof List) return true;
+        }
+        // removeAllMessagesFromDialog / historyCleared: [Long dialogId, Boolean, ...]
+        if (notifArgs.length >= 2 && notifArgs[0] instanceof Long && notifArgs[1] instanceof Boolean) {
+            return true;
+        }
+        // messageReceivedByServer / messageSendError: [Integer oldId, Integer newId / Long dialogId, ...]
+        if (notifArgs.length >= 2 && notifArgs[0] instanceof Integer
+                && (notifArgs[1] instanceof Integer || notifArgs[1] instanceof Long)) {
+            return true;
+        }
+        return false;
+    }
+
+    private static FeedViewState<Object> getOrCreateFeedState(Object chatActivity) {
+        synchronized (LIVE_CHAT_ACTIVITIES) {
+            FeedViewState<Object> state = LIVE_CHAT_ACTIVITIES.get(chatActivity);
+            if (state == null) {
+                state = new FeedViewState<>();
+                LIVE_CHAT_ACTIVITIES.put(chatActivity, state);
+            }
+            return state;
+        }
+    }
+
+    private static void onBeforeDidReceivedNotification(Object chatActivity, Object[] notifArgs) {
+        if (Boolean.TRUE.equals(IN_FEED_RECONCILE.get())) return;
+        FeedViewState<Object> state = getOrCreateFeedState(chatActivity);
+        state.didRecDepth++;
+        if (state.didRecDepth > 1) return;
+
+        state.swappedForNotification = false;
+        if (!state.isPrunedActive() || !couldMutateMessages(notifArgs)) {
+            return;
+        }
+
+        List<Object> msgs = getChatMessagesList(chatActivity);
+        if (msgs == null) return;
+        state.swappedForNotification = ChatFeedPruner.prepareForTelegramMutation(msgs, state);
+    }
+
+    private static void onAfterDidReceivedNotification(Object chatActivity, Object[] notifArgs) {
+        if (Boolean.TRUE.equals(IN_FEED_RECONCILE.get())) return;
+        FeedViewState<Object> state;
+        synchronized (LIVE_CHAT_ACTIVITIES) {
+            state = LIVE_CHAT_ACTIVITIES.get(chatActivity);
+        }
+        if (state == null) return;
+
+        if (state.didRecDepth > 0) {
+            state.didRecDepth--;
+        }
+        if (state.didRecDepth > 0) return;
+
+        boolean swapped = state.swappedForNotification;
+        state.swappedForNotification = false;
+
+        State st = MessageFilterConfig.getState();
+        boolean hideActive = isRuntimeActive(st) && st.displayMode == MessageFilterConfig.MODE_HIDE;
+        int cfgVer = MessageFilterConfig.getVersion();
+        int mode = st != null ? st.displayMode : MessageFilterConfig.MODE_COMPACT;
+        int revEpoch = REVEAL_EPOCH.get();
+        boolean rulesChanged = (state.lastConfigVersion != cfgVer)
+                || (state.lastDisplayMode != mode)
+                || (state.lastRevealEpoch != revEpoch);
+
+        // O(1) fast exit when MODE_HIDE is inactive and nothing is pruned or capped
+        if (!hideActive && !state.isPrunedActive() && !state.cappedEndReached && !swapped) {
+            state.lastConfigVersion = cfgVer;
+            state.lastDisplayMode = mode;
+            state.lastRevealEpoch = revEpoch;
+            return;
+        }
+        // O(1) fast exit for UI-only notifications that cannot mutate ChatActivity.messages
+        if (!swapped && !rulesChanged && !couldMutateMessages(notifArgs)) {
+            return;
+        }
+
+        reconcileChatFeed(chatActivity, state, false, swapped);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Object> getChatMessagesList(Object chatActivity) {
+        if (chatActivity == null) return null;
+        ensureChatFeedFields(chatActivity.getClass());
+        Field fMsgs = cachedChatMessagesField;
+        if (fMsgs == null) return null;
+        try {
+            Object obj = fMsgs.get(chatActivity);
+            return obj instanceof List ? (List<Object>) obj : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void reconcileChatFeed(
+            Object chatActivity, FeedViewState<Object> state, boolean force, boolean rawWasSwappedIn) {
+        if (chatActivity == null || state == null || Boolean.TRUE.equals(IN_FEED_RECONCILE.get())) return;
+        List<Object> msgs = getChatMessagesList(chatActivity);
+        if (msgs == null) return;
+
+        State st = MessageFilterConfig.getState();
+        boolean hideActive = isRuntimeActive(st) && st.displayMode == MessageFilterConfig.MODE_HIDE;
+        int cfgVer = MessageFilterConfig.getVersion();
+        int mode = st != null ? st.displayMode : MessageFilterConfig.MODE_COMPACT;
+        int revEpoch = REVEAL_EPOCH.get();
+        boolean rulesChanged = force
+                || (state.lastConfigVersion != cfgVer)
+                || (state.lastDisplayMode != mode)
+                || (state.lastRevealEpoch != revEpoch);
+
+        if (!hideActive && !state.isPrunedActive() && !state.cappedEndReached && !rawWasSwappedIn) {
+            state.lastConfigVersion = cfgVer;
+            state.lastDisplayMode = mode;
+            state.lastRevealEpoch = revEpoch;
+            return;
+        }
+
+        IN_FEED_RECONCILE.set(Boolean.TRUE);
+        try {
+            TimeZone tz = TimeZone.getDefault();
+            ChatFeedPruner.PruneResult result;
+            boolean endReachedChanged = false;
+
+            if (hideActive) {
+                if (rulesChanged && state.cappedEndReached) {
+                    if (setChatEndReached0(chatActivity, false)) {
+                        endReachedChanged = true;
+                    }
+                    state.cappedEndReached = false;
+                }
+
+                // Ultra-fast path: notification didn't mutate msgs and rules didn't change
+                if (rawWasSwappedIn && !rulesChanged
+                        && ChatFeedPruner.restorePrunedViewIfRawUnchanged(msgs, state)) {
+                    state.lastConfigVersion = cfgVer;
+                    state.lastDisplayMode = mode;
+                    state.lastRevealEpoch = revEpoch;
+                    return;
+                }
+                {
+                    // Ensure msgs holds the complete unpruned list before building album sibling map
+                    boolean hasFullRaw = rawWasSwappedIn;
+                    if (!hasFullRaw && state.isPrunedActive()) {
+                        hasFullRaw = ChatFeedPruner.prepareForTelegramMutation(msgs, state);
+                    }
+
+                    final IdentityHashMap<Object, MessageSnapshotExtractor.FeedItemMeta> metaCache =
+                            new IdentityHashMap<>(msgs.size() + 8);
+                    Map<Long, List<Object>> albumSiblings = buildAlbumSiblingMap(msgs, metaCache);
+                    Map<Long, Boolean> albumDecisionCache = albumSiblings.isEmpty() ? null : new HashMap<>();
+
+                    ChatFeedPruner.ItemInspector<Object> inspector = createFeedInspector(metaCache);
+                    ChatFeedPruner.HidePredicate<Object> predicate = item ->
+                            shouldHideFeedMessage(item, metaCache, albumSiblings, albumDecisionCache);
+
+                    result = ChatFeedPruner.applyHideView(
+                            msgs, state, inspector, predicate, rulesChanged, hasFullRaw,
+                            ChatFeedPruner.DEFAULT_MAX_EMPTY_PRUNE_PAGES, tz);
+
+                    if (result.shouldCapEndReached && !state.cappedEndReached) {
+                        if (setChatEndReached0(chatActivity, true)) {
+                            state.cappedEndReached = true;
+                            endReachedChanged = true;
+                        }
+                    }
+                }
+            } else {
+                IdentityHashMap<Object, MessageSnapshotExtractor.FeedItemMeta> metaCache =
+                        new IdentityHashMap<>(msgs.size() + 8);
+                result = ChatFeedPruner.restoreFullView(
+                        msgs, state, createFeedInspector(metaCache), rawWasSwappedIn);
+                if (state.cappedEndReached) {
+                    if (setChatEndReached0(chatActivity, false)) {
+                        endReachedChanged = true;
+                    }
+                    state.cappedEndReached = false;
+                }
+            }
+
+            state.lastConfigVersion = cfgVer;
+            state.lastDisplayMode = mode;
+            state.lastRevealEpoch = revEpoch;
+
+            if (result.needsAdapterSync || endReachedChanged) {
+                syncChatAdapterIfActive(chatActivity, msgs);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        } finally {
+            IN_FEED_RECONCILE.remove();
+        }
+    }
+
+    private static ChatFeedPruner.ItemInspector<Object> createFeedInspector(
+            IdentityHashMap<Object, MessageSnapshotExtractor.FeedItemMeta> metaCache) {
+        return new ChatFeedPruner.ItemInspector<Object>() {
+            private MessageSnapshotExtractor.FeedItemMeta meta(Object item) {
+                MessageSnapshotExtractor.FeedItemMeta m = metaCache.get(item);
+                if (m == null) {
+                    m = MessageSnapshotExtractor.extractFeedItemMeta(item);
+                    metaCache.put(item, m);
+                }
+                return m;
+            }
+
+            @Override
+            public ChatFeedPruner.ItemKind getKind(Object item) {
+                return meta(item).kind;
+            }
+
+            @Override
+            public int getMessageId(Object item) {
+                return meta(item).messageId;
+            }
+
+            @Override
+            public int getDateSeconds(Object item) {
+                return meta(item).dateSeconds;
+            }
+        };
+    }
+
+    private static void syncChatAdapterIfActive(Object chatActivity, List<Object> msgs) {
+        Field fAdap = cachedChatAdapterField;
+        if (fAdap == null) return;
+        Object adapter;
+        try {
+            adapter = fAdap.get(chatActivity);
+        } catch (Throwable ignored) {
+            return;
+        }
+        if (adapter == null) return;
+        ensureChatAdapterMethods(adapter.getClass());
+        // Skip notifyDataSetChanged while adapter is frozen (transition) or in Telegram's search filter
+        Method mGetMsgs = cachedAdapterGetMessages;
+        if (mGetMsgs != null) {
+            try {
+                Object activeList = mGetMsgs.invoke(adapter);
+                if (activeList != null && activeList != msgs) {
+                    return;
+                }
+            } catch (Throwable ignored) {}
+        }
+        invokeAdapterNotifyDataSetChanged(adapter);
+    }
+
+    private static Map<Long, List<Object>> buildAlbumSiblingMap(
+            List<Object> fullMsgs,
+            IdentityHashMap<Object, MessageSnapshotExtractor.FeedItemMeta> metaCache) {
+        Map<Long, List<Object>> albums = Collections.emptyMap();
+        for (int i = 0, n = fullMsgs.size(); i < n; i++) {
+            Object item = fullMsgs.get(i);
+            if (item == null) continue;
+            MessageSnapshotExtractor.FeedItemMeta meta = MessageSnapshotExtractor.extractFeedItemMeta(item);
+            metaCache.put(item, meta);
+            if (meta.kind == ChatFeedPruner.ItemKind.REAL_MESSAGE && meta.groupedId != 0L) {
+                if (albums.isEmpty()) albums = new HashMap<>();
+                albums.computeIfAbsent(meta.groupedId, k -> new ArrayList<>(4)).add(item);
+            }
+        }
+        return albums;
+    }
+
+    private static boolean shouldHideFeedMessage(
+            Object rawMsgObj,
+            IdentityHashMap<Object, MessageSnapshotExtractor.FeedItemMeta> metaCache,
+            Map<Long, List<Object>> albumSiblings,
+            Map<Long, Boolean> albumDecisionCache) {
+        MessageSnapshotExtractor.FeedItemMeta meta = metaCache.get(rawMsgObj);
+        if (meta == null) {
+            meta = MessageSnapshotExtractor.extractFeedItemMeta(rawMsgObj);
+            metaCache.put(rawMsgObj, meta);
+        }
+        long gid = meta.groupedId;
+        if (gid != 0L && albumDecisionCache != null) {
+            Boolean cached = albumDecisionCache.get(gid);
+            if (cached != null) return cached;
+        }
+
+        List<Object> siblings = (gid != 0L) ? albumSiblings.get(gid) : null;
+        MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObjectWithSiblings(rawMsgObj, siblings);
+        boolean hide = false;
+        if (snap != null && MessageFilterEngine.evaluateCachedForChatView(snap).isMatched()) {
+            hide = !isMessageOrAlbumRevealed(snap, siblings);
+        }
+
+        if (gid != 0L && albumDecisionCache != null) {
+            albumDecisionCache.put(gid, hide);
+        }
+        return hide;
+    }
+
+    private static boolean isMessageOrAlbumRevealed(MessageSnapshot snap, List<Object> siblings) {
+        if (REVEALED_MESSAGE_KEYS.isEmpty()) return false;
+        if (REVEALED_MESSAGE_KEYS.contains(revealKey(snap.dialogId, snap.messageId))) {
+            return true;
+        }
+        if (siblings != null && siblings.size() > 1) {
+            for (int i = 0, n = siblings.size(); i < n; i++) {
+                MessageSnapshotExtractor.FeedItemMeta sm =
+                        MessageSnapshotExtractor.extractFeedItemMeta(siblings.get(i));
+                if (sm.messageId != 0 && REVEALED_MESSAGE_KEYS.contains(revealKey(snap.dialogId, sm.messageId))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void ensureChatFeedFields(Class<?> chatCls) {
+        if (chatFeedFieldsScanned || chatCls == null) return;
+        chatFeedFieldsScanned = true;
+        cachedChatMessagesField = findMappedInstanceField(chatCls, "ChatActivity", "messages", List.class);
+        cachedChatAdapterField = findMappedInstanceField(chatCls, "ChatActivity", "chatAdapter", null);
+        cachedChatEndReachedField = findMappedInstanceField(chatCls, "ChatActivity", "endReached", boolean[].class);
+    }
+
+    private static void ensureChatAdapterMethods(Class<?> adapterCls) {
+        if (chatAdapterMethodsScanned || adapterCls == null) return;
+        chatAdapterMethodsScanned = true;
+        String getMsgsName = Obfuscate.getMethodName("ChatActivityAdapter", "getMessages");
+        Method mGet = ReflectHelper.findMethodInHierarchy(adapterCls, getMsgsName);
+        if (mGet == null && !"getMessages".equals(getMsgsName)) {
+            mGet = ReflectHelper.findMethodInHierarchy(adapterCls, "getMessages");
+        }
+        if (mGet != null && !Modifier.isStatic(mGet.getModifiers()) && mGet.getParameterTypes().length == 0) {
+            mGet.setAccessible(true);
+            cachedAdapterGetMessages = mGet;
+        }
+
+        String ndscName = Obfuscate.getMethodName("ChatActivityAdapter", "notifyDataSetChangedBool");
+        Method mNdsc = ReflectHelper.findMethodInHierarchy(adapterCls, ndscName, boolean.class);
+        if (mNdsc == null && !"notifyDataSetChanged".equals(ndscName)) {
+            mNdsc = ReflectHelper.findMethodInHierarchy(adapterCls, "notifyDataSetChanged", boolean.class);
+        }
+        if (mNdsc != null && !Modifier.isStatic(mNdsc.getModifiers())) {
+            mNdsc.setAccessible(true);
+            cachedAdapterNotifyChangedBool = mNdsc;
+        }
+    }
+
+    private static Field findMappedInstanceField(
+            Class<?> cls, String owner, String name, Class<?> assignableTo) {
+        String mapped = Obfuscate.getFieldName(owner, name);
+        Field f = ReflectHelper.findFieldIfExists(cls, mapped);
+        if (f == null && !name.equals(mapped)) {
+            f = ReflectHelper.findFieldIfExists(cls, name);
+        }
+        if (f != null && !Modifier.isStatic(f.getModifiers())
+                && (assignableTo == null || assignableTo.isAssignableFrom(f.getType()))) {
+            f.setAccessible(true);
+            return f;
+        }
+        return null;
+    }
+
+    private static boolean setChatEndReached0(Object chatActivity, boolean value) {
+        Field f = cachedChatEndReachedField;
+        if (f == null || chatActivity == null) return false;
+        try {
+            Object arrObj = f.get(chatActivity);
+            if (arrObj instanceof boolean[]) {
+                boolean[] arr = (boolean[]) arrObj;
+                if (arr.length > 0 && arr[0] != value) {
+                    arr[0] = value;
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static void invokeAdapterNotifyDataSetChanged(Object adapter) {
+        Method m = cachedAdapterNotifyChangedBool;
+        if (m == null || adapter == null) return;
+        try {
+            m.invoke(adapter, Boolean.FALSE);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. ChatMessageCell: Hide / Compact Pill / Blur Overlay via MessageBubblePipeline
     // -------------------------------------------------------------------------
 
     private static void hookChatMessageCell() {
@@ -309,669 +746,344 @@ public final class MessageFilterHooks {
         if (cellCls == null) return;
         resolveChatCellAccessors(cellCls);
 
-        Method onMeasure = ReflectHelper.findMethodInHierarchy(cellCls, "onMeasure", int.class, int.class);
-        if (onMeasure != null) {
-            HMethod.hookMethod(onMeasure, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    try {
-                        View cell = (View) param.thisObject;
-                        LIVE_MESSAGE_CELLS.put(cell, Boolean.TRUE);
-                        State st = MessageFilterConfig.getState();
-                        if (!isRuntimeActive(st)) return;
+        MessageBubblePipeline.registerRenderInterceptor(new MessageBubblePipeline.CellRenderInterceptor() {
+            @Override
+            public int onBeforeMeasure(View cell, int widthMeasureSpec, int heightMeasureSpec) {
+                State st = MessageFilterConfig.getState();
+                if (!isRuntimeActive(st)) return MessageBubblePipeline.MEASURE_PASSTHROUGH;
 
-                        CellFilterDecision dec = evaluateCellFresh(cell);
-                        if (dec == null || !dec.shouldMask) return;
+                CellFilterDecision dec = evaluateCell(cell);
+                if (dec == null || !dec.shouldMask) return MessageBubblePipeline.MEASURE_PASSTHROUGH;
 
-                        int w = cell.getMeasuredWidth();
-                        if (st.displayMode == MessageFilterConfig.MODE_HIDE) {
-                            callSetMeasuredDimension(cell, w, 0);
-                        } else if (st.displayMode == MessageFilterConfig.MODE_COMPACT) {
-                            int h = dp(cell.getContext(), COMPACT_ROW_HEIGHT_DP);
-                            callSetMeasuredDimension(cell, w, h);
-                        }
-                    } catch (Throwable ignored) {}
+                if (dec.displayMode == MessageFilterConfig.MODE_HIDE) {
+                    return 0;
                 }
-            });
-        }
-
-        Method onDraw = ReflectHelper.findMethodInHierarchy(cellCls, "onDraw", Canvas.class);
-        if (onDraw != null) {
-            HMethod.hookMethod(onDraw, new BaseMethodHook() {
-                private static final String EXTRA_ENTERED_ON_DRAW = "tvf_entered_on_draw";
-                private static final String EXTRA_BLUR_SESSION = "tvf_blur_session";
-
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    try {
-                        State st = MessageFilterConfig.getState();
-                        if (isRuntimeActive(st)) {
-                            View cell = (View) param.thisObject;
-                            CellFilterDecision dec = evaluateCell(cell);
-                            if (dec != null && dec.shouldMask) {
-                                if (st.displayMode == MessageFilterConfig.MODE_HIDE) {
-                                    clearRehideTracking(cell);
-                                    param.setResult(null);
-                                    return;
-                                } else if (st.displayMode == MessageFilterConfig.MODE_COMPACT) {
-                                    clearRehideTracking(cell);
-                                    Canvas canvas = (Canvas) param.args[0];
-                                    if (canvas != null) {
-                                        drawCompactFilteredPill(cell, canvas, dec);
-                                    }
-                                    param.setResult(null);
-                                    return;
-                                } else if (st.displayMode == MessageFilterConfig.MODE_BLUR
-                                        && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    Canvas origCanvas = (Canvas) param.args[0];
-                                    int cw = cell.getWidth();
-                                    int ch = cell.getHeight();
-                                    if (origCanvas != null && origCanvas.isHardwareAccelerated() && cw > 0 && ch > 0) {
-                                        Object rawMsg = getCellMessageObject(cell);
-                                        CapturedBubbleShape shape = getValidBubbleShape(cell, rawMsg);
-                                        RectF contentRect = new RectF();
-                                        if (shape != null) {
-                                            contentRect.set(shape.bounds);
-                                        } else {
-                                            contentRect.set(0f, 0f, cw, ch);
-                                        }
-                                        boolean light = isLightThemeSafe();
-                                        int cfgVer = MessageFilterConfig.getVersion();
-                                        Object cachedEntry = BlurRenderNodeHelper.tryGetCachedEntry(
-                                                cell, rawMsg, cw, ch, contentRect, light, cfgVer, shape != null);
-                                        if (cachedEntry != null) {
-                                            clearRehideTracking(cell);
-                                            drawBlurFilteredOverlay(cell, origCanvas, cachedEntry, shape, dec.result);
-                                            param.setResult(null);
-                                            return;
-                                        }
-                                        Object blurEntry = BlurRenderNodeHelper.acquireEntry(
-                                                cell, rawMsg, cw, ch, contentRect, light, cfgVer, shape != null);
-                                        Canvas recCanvas = BlurRenderNodeHelper.beginContentRecording(
-                                                blurEntry, contentRect, dpf(cell.getContext(), 15f));
-                                        if (recCanvas != null) {
-                                            ActiveBlurSession session = new ActiveBlurSession(
-                                                    cell, blurEntry, origCanvas, shape != null);
-                                            ACTIVE_BLUR_SESSION.set(session);
-                                            param.setObjectExtra(EXTRA_BLUR_SESSION, session);
-                                            param.args[0] = recCanvas;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } catch (Throwable ignored) {}
-                    // Only increment when original onDraw will execute (ModernXposed skips afterMethod on returnEarly)
-                    param.setObjectExtra(EXTRA_ENTERED_ON_DRAW, Boolean.TRUE);
-                    CELL_ON_DRAW_DEPTH.get()[0]++;
+                if (dec.displayMode == MessageFilterConfig.MODE_COMPACT) {
+                    return dp(cell.getContext(), COMPACT_ROW_HEIGHT_DP);
                 }
+                return MessageBubblePipeline.MEASURE_PASSTHROUGH;
+            }
 
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_ENTERED_ON_DRAW))) {
-                        int[] depth = CELL_ON_DRAW_DEPTH.get();
-                        if (depth[0] > 0) depth[0]--;
+            @Override
+            public boolean onBeforeDraw(View cell, Canvas[] canvasHolder) {
+                State st = MessageFilterConfig.getState();
+                if (!isRuntimeActive(st)) return false;
+
+                CellFilterDecision dec = evaluateCell(cell);
+                if (dec == null || !dec.shouldMask) return false;
+
+                if (dec.displayMode == MessageFilterConfig.MODE_HIDE) {
+                    clearRehideTracking(cell);
+                    return true;
+                }
+                if (dec.displayMode == MessageFilterConfig.MODE_COMPACT) {
+                    clearRehideTracking(cell);
+                    Canvas canvas = canvasHolder[0];
+                    if (canvas != null) {
+                        drawCompactFilteredPill(cell, canvas, dec);
                     }
-                    ActiveBlurSession session = (ActiveBlurSession) param.getObjectExtra(EXTRA_BLUR_SESSION);
-                    Canvas origCanvas = session != null ? session.origCanvas : null;
-                    Object blurEntry = session != null ? session.blurEntry : null;
-                    if (session != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        if (session.bgDepth > 0) {
-                            session.bgDepth = 0;
-                            BLUR_BG_CAPTURE_CELL.remove();
-                            BLUR_BG_CAPTURE_CANVAS.remove();
+                    return true;
+                }
+                if (dec.displayMode == MessageFilterConfig.MODE_BLUR
+                        && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Canvas origCanvas = canvasHolder[0];
+                    int cw = cell.getWidth();
+                    int ch = cell.getHeight();
+                    if (origCanvas != null && origCanvas.isHardwareAccelerated() && cw > 0 && ch > 0) {
+                        Object rawMsg = getCellMessageObject(cell);
+                        CapturedBubbleShape shape = getValidBubbleShape(cell, rawMsg);
+                        RectF contentRect = new RectF();
+                        if (shape != null) {
+                            contentRect.set(shape.bounds);
+                        } else {
+                            contentRect.set(0f, 0f, cw, ch);
+                        }
+                        boolean light = isLightThemeSafe();
+                        int cfgVer = MessageFilterConfig.getVersion();
+                        int surfaceKey = MessageBubblePipeline.computeSurfaceStateKey(cell, rawMsg);
+                        Object cachedEntry = BlurRenderNodeHelper.tryGetCachedEntry(
+                                cell, rawMsg, cw, ch, contentRect, light, cfgVer, shape != null, surfaceKey);
+                        if (cachedEntry != null) {
+                            clearRehideTracking(cell);
+                            drawBlurFilteredOverlay(cell, origCanvas, cachedEntry, shape, dec.result);
+                            return true;
+                        }
+                        Object blurEntry = BlurRenderNodeHelper.acquireEntry(
+                                cell, rawMsg, cw, ch, contentRect, light, cfgVer, shape != null, surfaceKey);
+                        Canvas recCanvas = BlurRenderNodeHelper.beginContentRecording(
+                                blurEntry, contentRect, dpf(cell.getContext(), 15f));
+                        if (recCanvas != null) {
+                            ActiveBlurSession session = new ActiveBlurSession(
+                                    cell, blurEntry, shape != null);
+                            ACTIVE_BLUR_SESSION.set(session);
+                            canvasHolder[0] = recCanvas;
+                        }
+                    }
+                }
+                return false;
+            }
+
+            @Override
+            public void onAfterDraw(View cell, Canvas canvas) {
+                ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
+                if (session != null && session.cell != cell) {
+                    session = null;
+                }
+                Object blurEntry = session != null ? session.blurEntry : null;
+                if (session != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (session.bgDepth > 0) {
+                        session.bgDepth = 0;
+                        if (session.bgRecCanvas != null) {
                             BlurRenderNodeHelper.endBgRecordingSafe(blurEntry);
                             session.bgRecCanvas = null;
                         }
-                        if (ACTIVE_BLUR_SESSION.get() == session) {
-                            ACTIVE_BLUR_SESSION.remove();
-                        }
-                        BlurRenderNodeHelper.endContentRecordingSafe(blurEntry);
-                        BlurRenderNodeHelper.setHasInternalBg(
-                                blurEntry, session.bgRecorded && (session.bgDrewShape || session.bgReturnedTrue));
-                        if (origCanvas != null) {
-                            param.args[0] = origCanvas;
+                    }
+                    ACTIVE_BLUR_SESSION.remove();
+                    BlurRenderNodeHelper.endContentRecordingSafe(blurEntry);
+                    BlurRenderNodeHelper.setHasInternalBg(
+                            blurEntry, session.bgRecorded && (session.bgDrewShape || session.bgReturnedTrue));
+                }
+
+                State st = MessageFilterConfig.getState();
+                if (!isRuntimeActive(st)) return;
+                CellFilterDecision dec = evaluateCell(cell);
+                if (dec == null) {
+                    clearRehideTracking(cell);
+                    return;
+                }
+                if (canvas == null) return;
+                if (dec.shouldMask) {
+                    clearRehideTracking(cell);
+                    if (dec.displayMode == MessageFilterConfig.MODE_BLUR) {
+                        CapturedBubbleShape shape = getValidBubbleShape(cell, getCellMessageObject(cell));
+                        drawBlurFilteredOverlay(cell, canvas, blurEntry, shape, dec.result);
+                        if (session != null && !session.hadShapeBefore && shape != null) {
+                            // First frame just discovered exact MessageDrawable Path; tighten contentNode TileMode on next vsync
+                            cell.postOnAnimation(cell::invalidate);
                         }
                     }
-                    try {
-                        State st = MessageFilterConfig.getState();
-                        if (!isRuntimeActive(st)) return;
-                        View cell = (View) param.thisObject;
-                        CellFilterDecision dec = evaluateCell(cell);
-                        if (dec == null) {
-                            clearRehideTracking(cell);
-                            return;
-                        }
-                        Canvas canvas = origCanvas != null ? origCanvas : (Canvas) param.args[0];
-                        if (canvas == null) return;
-                        if (dec.shouldMask) {
-                            clearRehideTracking(cell);
-                            if (st.displayMode == MessageFilterConfig.MODE_BLUR) {
-                                CapturedBubbleShape shape = getValidBubbleShape(cell, getCellMessageObject(cell));
-                                drawBlurFilteredOverlay(cell, canvas, blurEntry, shape, dec.result);
-                                if (session != null && !session.hadShapeBefore && shape != null) {
-                                    // First frame just discovered exact MessageDrawable Path; tighten contentNode TileMode on next vsync
-                                    cell.postOnAnimation(cell::invalidate);
-                                }
-                            }
-                        } else if (dec.showRehidePill) {
-                            drawRevealedRehidePill(cell, canvas);
-                        } else {
-                            clearRehideTracking(cell);
-                        }
-                    } catch (Throwable ignored) {}
+                } else if (dec.showRehidePill) {
+                    drawRevealedRehidePill(cell, canvas);
+                } else {
+                    clearRehideTracking(cell);
                 }
-            });
-        }
+            }
 
-        // Skip ShowMediaFileSize / Telegram media overlays while masked (all modes including Blur)
-        String drawOverlaysName = Obfuscate.getMethodName("ChatMessageCell", "drawOverlays");
-        if (drawOverlaysName != null) {
-            XposedCompat.hookAllMethods(cellCls, drawOverlaysName, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    try {
-                        if (!isRuntimeActive(MessageFilterConfig.getState())) return;
-                        CellFilterDecision dec = evaluateCell((View) param.thisObject);
-                        if (dec != null && dec.shouldMask) {
-                            param.setResult(null);
+            @Override
+            public int onBeforeBackgroundDraw(
+                    View cell, Canvas[] canvasHolder, boolean insideOnDraw, boolean returnsBoolean) {
+                if (insideOnDraw) {
+                    // Inside ChatMessageCell#onDraw: redirect bubble background drawing away from
+                    // the blurred content RenderNode into our crisp unblurred bg RenderNode.
+                    ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
+                    if (session != null && session.cell == cell && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        if (session.bgDepth == 0 && !session.bgRecorded) {
+                            session.bgRecCanvas = BlurRenderNodeHelper.beginBgRecording(
+                                    session.blurEntry, cell.getWidth(), cell.getHeight());
+                            session.bgRecorded = (session.bgRecCanvas != null);
                         }
-                    } catch (Throwable ignored) {}
+                        session.bgDepth++;
+                        if (session.bgRecCanvas != null) {
+                            canvasHolder[0] = session.bgRecCanvas;
+                        }
+                        return MessageBubblePipeline.BG_REDIRECTED;
+                    }
+                    return MessageBubblePipeline.BG_PASSTHROUGH;
                 }
-            });
-        }
 
-        // Suppress external Canvas draws invoked by ChatActivityFragmentView#dispatchDraw and
-        // ChatListView#drawChild (drawBackgroundInternal, drawBackground, drawOutboundsContent
-        // [inline buttons + floating share button + reactions], drawAvatarWithOnlineStatus, etc.)
-        // whenever a ChatMessageCell is masked. Inside onDraw (depth > 0), helpers run normally
-        // so normal cells and MODE_BLUR content render at full speed with a single ThreadLocal check.
-        hookExternalChatCellDraws(cellCls, drawOverlaysName);
-        hookMessageDrawableShapeCapture();
+                // External call from ChatActivityFragmentView#dispatchDraw / ChatListView
+                State st = MessageFilterConfig.getState();
+                if (!isRuntimeActive(st)) return MessageBubblePipeline.BG_PASSTHROUGH;
+                CellFilterDecision dec = evaluateCell(cell);
+                if (dec == null || !dec.shouldMask) return MessageBubblePipeline.BG_PASSTHROUGH;
+                return dec.displayMode == MessageFilterConfig.MODE_BLUR
+                        ? MessageBubblePipeline.BG_PASSTHROUGH
+                        : MessageBubblePipeline.BG_SKIP;
+            }
 
-        // Keep background/layout bounds aligned with 0dp (Hide) or 44dp (Compact) so parent
-        // ChatListView#draw (grouped MessageDrawable#drawCached) draws zero ghost bubbles.
-        hookChatCellBackgroundBounds(cellCls);
+            @Override
+            public void onAfterBackgroundDraw(View cell, boolean insideOnDraw, boolean returnedTrue) {
+                if (!insideOnDraw || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+                ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
+                if (session == null || session.cell != cell) return;
+                if (returnedTrue) {
+                    session.bgReturnedTrue = true;
+                }
+                if (session.bgDepth > 0) {
+                    session.bgDepth--;
+                    if (session.bgDepth == 0 && session.bgRecCanvas != null) {
+                        BlurRenderNodeHelper.endBgRecordingSafe(session.blurEntry);
+                        session.bgRecCanvas = null;
+                    }
+                }
+            }
 
-        Method onTouch = ReflectHelper.findMethodInHierarchy(cellCls, "onTouchEvent", MotionEvent.class);
-        if (onTouch != null) {
-            HMethod.hookMethod(onTouch, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    try {
-                        State st = MessageFilterConfig.getState();
-                        if (!isRuntimeActive(st)) return;
-                        View cell = (View) param.thisObject;
-                        CellFilterDecision dec = evaluateCell(cell);
-                        if (dec == null) return;
+            @Override
+            public boolean shouldSuppressExternalDraw(View cell) {
+                State st = MessageFilterConfig.getState();
+                if (!isRuntimeActive(st)) return false;
+                CellFilterDecision dec = evaluateCell(cell);
+                return dec != null && dec.shouldMask;
+            }
 
-                        MotionEvent ev = (MotionEvent) param.args[0];
-                        if (ev == null) return;
-                        int action = ev.getActionMasked();
+            @Override
+            public void onAfterExternalDraw(View cell) {
+                syncRevealedSideButtonIfMoved(cell);
+            }
 
-                        // Revealed message: handle taps ONLY inside the floating Re-hide pill
-                        if (!dec.shouldMask) {
-                            if (!dec.showRehidePill) return;
-                            RectF pillRect = REHIDE_PILL_RECTS.get(cell);
-                            if (action == MotionEvent.ACTION_DOWN) {
-                                if (pillRect != null && isInsideRehideHitBox(cell.getContext(), pillRect, ev.getX(), ev.getY())) {
-                                    REHIDE_TOUCH_DOWN.put(cell, new float[]{ev.getX(), ev.getY()});
-                                    param.setResult(Boolean.TRUE);
-                                }
-                            } else if (REHIDE_TOUCH_DOWN.containsKey(cell)) {
-                                if (action == MotionEvent.ACTION_UP) {
-                                    float[] start = REHIDE_TOUCH_DOWN.remove(cell);
-                                    if (start != null) {
-                                        int slop = ViewConfiguration.get(cell.getContext()).getScaledTouchSlop();
-                                        float dx = ev.getX() - start[0];
-                                        float dy = ev.getY() - start[1];
-                                        if (dx * dx + dy * dy <= slop * slop
-                                                && pillRect != null
-                                                && isInsideRehideHitBox(cell.getContext(), pillRect, ev.getX(), ev.getY())) {
-                                            unrevealKeys(dec.revealKeys);
-                                            refreshVisibleViews();
-                                        }
-                                    }
-                                    param.setResult(Boolean.TRUE);
-                                } else if (action == MotionEvent.ACTION_CANCEL) {
-                                    REHIDE_TOUCH_DOWN.remove(cell);
-                                    param.setResult(Boolean.TRUE);
-                                } else {
-                                    param.setResult(Boolean.TRUE);
-                                }
-                            }
-                            return;
+            @Override
+            public boolean shouldSuppressOverlays(View cell) {
+                if (!isRuntimeActive(MessageFilterConfig.getState())) return false;
+                CellFilterDecision dec = evaluateCell(cell);
+                return dec != null && dec.shouldMask;
+            }
+
+            @Override
+            public int overrideBackgroundBound(View cell, int boundKind) {
+                State st = MessageFilterConfig.getState();
+                if (!isRuntimeActive(st)) return MessageBubblePipeline.BOUND_PASSTHROUGH;
+                CellFilterDecision dec = evaluateCell(cell);
+                if (dec == null || !dec.shouldMask) return MessageBubblePipeline.BOUND_PASSTHROUGH;
+                if (dec.displayMode != MessageFilterConfig.MODE_HIDE
+                        && dec.displayMode != MessageFilterConfig.MODE_COMPACT) {
+                    return MessageBubblePipeline.BOUND_PASSTHROUGH;
+                }
+                if (boundKind == MessageBubblePipeline.BOUND_LAYOUT_HEIGHT) {
+                    return dec.displayMode == MessageFilterConfig.MODE_HIDE
+                            ? 0
+                            : dp(cell.getContext(), COMPACT_ROW_HEIGHT_DP);
+                }
+                return 0;
+            }
+
+            @Override
+            public boolean shouldSuppressAvatarImage(View cell) {
+                State st = MessageFilterConfig.getState();
+                if (!isRuntimeActive(st)) return false;
+                CellFilterDecision dec = evaluateCell(cell);
+                return dec != null && dec.shouldMask && dec.displayMode == MessageFilterConfig.MODE_HIDE;
+            }
+
+            @Override
+            public Boolean onTouchEvent(View cell, MotionEvent ev) {
+                State st = MessageFilterConfig.getState();
+                if (!isRuntimeActive(st)) return null;
+                CellFilterDecision dec = evaluateCell(cell);
+                if (dec == null) return null;
+
+                int action = ev.getActionMasked();
+                // Revealed message: handle taps ONLY inside the floating Re-hide pill
+                if (!dec.shouldMask) {
+                    if (!dec.showRehidePill) return null;
+                    RectF pillRect = REHIDE_PILL_RECTS.get(cell);
+                    if (action == MotionEvent.ACTION_DOWN) {
+                        if (pillRect != null && isInsideRehideHitBox(cell.getContext(), pillRect, ev.getX(), ev.getY())) {
+                            REHIDE_TOUCH_DOWN.put(cell, new float[]{ev.getX(), ev.getY()});
+                            return Boolean.TRUE;
                         }
-
-                        if (st.displayMode == MessageFilterConfig.MODE_HIDE) {
-                            param.setResult(Boolean.FALSE);
-                            return;
-                        }
-
-                        if (action == MotionEvent.ACTION_DOWN) {
-                            if (st.displayMode == MessageFilterConfig.MODE_COMPACT) {
-                                RectF compactRect = COMPACT_BUBBLE_RECTS.get(cell);
-                                if (compactRect != null
-                                        && !isInsideRehideHitBox(cell.getContext(), compactRect, ev.getX(), ev.getY())) {
-                                    param.setResult(Boolean.FALSE);
-                                    return;
-                                }
-                            }
-                            TOUCH_DOWN.put(cell, new float[]{ev.getX(), ev.getY()});
-                            param.setResult(Boolean.TRUE);
-                        } else if (action == MotionEvent.ACTION_UP) {
-                            float[] start = TOUCH_DOWN.remove(cell);
+                    } else if (REHIDE_TOUCH_DOWN.containsKey(cell)) {
+                        if (action == MotionEvent.ACTION_UP) {
+                            float[] start = REHIDE_TOUCH_DOWN.remove(cell);
                             if (start != null) {
                                 int slop = ViewConfiguration.get(cell.getContext()).getScaledTouchSlop();
                                 float dx = ev.getX() - start[0];
                                 float dy = ev.getY() - start[1];
-                                if (dx * dx + dy * dy <= slop * slop) {
-                                    revealKeys(dec.revealKeys);
+                                if (dx * dx + dy * dy <= slop * slop
+                                        && pillRect != null
+                                        && isInsideRehideHitBox(cell.getContext(), pillRect, ev.getX(), ev.getY())) {
+                                    unrevealKeys(dec.revealKeys);
                                     refreshVisibleViews();
                                 }
                             }
-                            param.setResult(Boolean.TRUE);
+                            return Boolean.TRUE;
                         } else if (action == MotionEvent.ACTION_CANCEL) {
-                            TOUCH_DOWN.remove(cell);
-                            param.setResult(Boolean.TRUE);
+                            REHIDE_TOUCH_DOWN.remove(cell);
+                            return Boolean.TRUE;
                         } else {
-                            param.setResult(Boolean.TRUE);
+                            return Boolean.TRUE;
                         }
-                    } catch (Throwable ignored) {}
+                    }
+                    return null;
                 }
-            });
-        }
-    }
 
-    private static void hookExternalChatCellDraws(Class<?> cellCls, String drawOverlaysName) {
-        final String EXTRA_EXT_CAPTURE = "tvf_ext_bg_capture";
-        final String EXTRA_INT_SESSION = "tvf_int_bg_session";
-        final String EXTRA_ORIG_CANVAS = "tvf_int_bg_orig_canvas";
-        final String EXTRA_CANVAS_IDX = "tvf_int_bg_canvas_idx";
-        Set<String> bgDrawNames = new HashSet<>();
-        bgDrawNames.add("drawBackgroundInternal");
-        bgDrawNames.add("drawBackgroundInParent");
-        bgDrawNames.add("drawBackground");
-        String mappedBg = Obfuscate.getMethodName("ChatMessageCell", "bgDrawMethods");
-        if (mappedBg != null && !mappedBg.isEmpty() && !"bgDrawMethods".equals(mappedBg)) {
-            for (String part : mappedBg.split(",")) {
-                String t = part.trim();
-                if (!t.isEmpty()) bgDrawNames.add(t);
-            }
-        }
+                if (dec.displayMode == MessageFilterConfig.MODE_HIDE) {
+                    return Boolean.FALSE;
+                }
 
-        BaseMethodHook bgVoidHook = createBgDrawHook(
-                false, EXTRA_EXT_CAPTURE, EXTRA_INT_SESSION, EXTRA_ORIG_CANVAS, EXTRA_CANVAS_IDX);
-        BaseMethodHook bgBoolHook = createBgDrawHook(
-                true, EXTRA_EXT_CAPTURE, EXTRA_INT_SESSION, EXTRA_ORIG_CANVAS, EXTRA_CANVAS_IDX);
-
-        BaseMethodHook voidSkipHook = new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (CELL_ON_DRAW_DEPTH.get()[0] > 0) return;
-                try {
-                    State st = MessageFilterConfig.getState();
-                    if (!isRuntimeActive(st)) return;
-                    CellFilterDecision dec = evaluateCell((View) param.thisObject);
-                    if (dec != null && dec.shouldMask) {
-                        param.setResult(null);
+                if (action == MotionEvent.ACTION_DOWN) {
+                    if (dec.displayMode == MessageFilterConfig.MODE_COMPACT) {
+                        RectF compactRect = COMPACT_BUBBLE_RECTS.get(cell);
+                        if (compactRect != null
+                                && !isInsideRehideHitBox(cell.getContext(), compactRect, ev.getX(), ev.getY())) {
+                            return Boolean.FALSE;
+                        }
                     }
-                } catch (Throwable ignored) {}
-            }
-
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                if (CELL_ON_DRAW_DEPTH.get()[0] > 0) return;
-                syncRevealedSideButtonIfMoved((View) param.thisObject);
-            }
-        };
-        BaseMethodHook boolSkipHook = new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (CELL_ON_DRAW_DEPTH.get()[0] > 0) return;
-                try {
-                    State st = MessageFilterConfig.getState();
-                    if (!isRuntimeActive(st)) return;
-                    CellFilterDecision dec = evaluateCell((View) param.thisObject);
-                    if (dec != null && dec.shouldMask) {
-                        param.setResult(Boolean.FALSE);
+                    TOUCH_DOWN.put(cell, new float[]{ev.getX(), ev.getY()});
+                    return Boolean.TRUE;
+                } else if (action == MotionEvent.ACTION_UP) {
+                    float[] start = TOUCH_DOWN.remove(cell);
+                    if (start != null) {
+                        int slop = ViewConfiguration.get(cell.getContext()).getScaledTouchSlop();
+                        float dx = ev.getX() - start[0];
+                        float dy = ev.getY() - start[1];
+                        if (dx * dx + dy * dy <= slop * slop) {
+                            revealKeys(dec.revealKeys);
+                            refreshVisibleViews();
+                        }
                     }
-                } catch (Throwable ignored) {}
+                    return Boolean.TRUE;
+                } else if (action == MotionEvent.ACTION_CANCEL) {
+                    TOUCH_DOWN.remove(cell);
+                    return Boolean.TRUE;
+                } else {
+                    return Boolean.TRUE;
+                }
+            }
+        });
+
+        MessageBubblePipeline.registerShapeListener(new MessageBubblePipeline.BubbleShapeListener() {
+            @Override
+            public boolean wantsShapeCapture(View cell) {
+                State st = MessageFilterConfig.getState();
+                if (!isRuntimeActive(st) || st.displayMode != MessageFilterConfig.MODE_BLUR) {
+                    return false;
+                }
+                CellFilterDecision dec = evaluateCell(cell);
+                return dec != null && dec.shouldMask && dec.displayMode == MessageFilterConfig.MODE_BLUR;
             }
 
             @Override
-            protected void afterMethod(MethodHookParam param) {
-                if (CELL_ON_DRAW_DEPTH.get()[0] > 0) return;
-                syncRevealedSideButtonIfMoved((View) param.thisObject);
-            }
-        };
-
-        for (Class<?> c = cellCls; c != null && c != View.class && c != android.view.ViewGroup.class && c != Object.class; c = c.getSuperclass()) {
-            for (Method m : c.getDeclaredMethods()) {
-                int mod = m.getModifiers();
-                if (Modifier.isStatic(mod) || Modifier.isAbstract(mod) || m.isSynthetic() || m.isBridge()) {
-                    continue;
+            public void onBubbleShapeCaptured(MessageBubblePipeline.BubbleSurface surface) {
+                if (surface == null || surface.cell == null || surface.path == null) return;
+                Context ctx = surface.cell.getContext();
+                if (surface.bounds.width() < dp(ctx, 36f) || surface.bounds.height() < dp(ctx, 18f)) {
+                    return;
                 }
-                String name = m.getName();
-                if ("onDraw".equals(name) || "draw".equals(name) || "dispatchDraw".equals(name)) {
-                    continue;
-                }
-                if (drawOverlaysName != null && drawOverlaysName.equals(name)) {
-                    continue;
-                }
-                Class<?> ret = m.getReturnType();
-                if (ret != void.class && ret != boolean.class) {
-                    continue;
-                }
-                if (!hasCanvasParam(m.getParameterTypes())) {
-                    continue;
-                }
-                boolean isBgMethod = bgDrawNames.contains(name);
-                BaseMethodHook hook = isBgMethod
-                        ? (ret == boolean.class ? bgBoolHook : bgVoidHook)
-                        : (ret == boolean.class ? boolSkipHook : voidSkipHook);
-                try {
-                    HMethod.hookMethod(m, hook);
-                } catch (Throwable ignored) {}
-            }
-        }
-    }
-
-    private static BaseMethodHook createBgDrawHook(
-            boolean returnsBoolean,
-            String extraExtCapture,
-            String extraIntSession,
-            String extraOrigCanvas,
-            String extraCanvasIdx) {
-        return new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                try {
-                    View cell = (View) param.thisObject;
-                    if (CELL_ON_DRAW_DEPTH.get()[0] > 0) {
-                        // Inside ChatMessageCell#onDraw: redirect bubble background drawing away from
-                        // the blurred content RenderNode into our crisp unblurred bg RenderNode, and
-                        // capture the exact native MessageDrawable Path.
-                        ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
-                        if (session != null && session.cell == cell && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            int cIdx = findCanvasArgIndex(param.args);
-                            if (cIdx >= 0) {
-                                if (session.bgDepth == 0) {
-                                    if (!session.bgRecorded) {
-                                        session.bgRecCanvas = BlurRenderNodeHelper.beginBgRecording(
-                                                session.blurEntry, cell.getWidth(), cell.getHeight());
-                                        session.bgRecorded = (session.bgRecCanvas != null);
-                                    }
-                                    if (session.bgRecCanvas != null) {
-                                        BLUR_BG_CAPTURE_CELL.set(cell);
-                                        BLUR_BG_CAPTURE_CANVAS.set(session.bgRecCanvas);
-                                    }
-                                }
-                                session.bgDepth++;
-                                param.setObjectExtra(extraIntSession, session);
-                                if (session.bgRecCanvas != null) {
-                                    param.setObjectExtra(extraOrigCanvas, param.args[cIdx]);
-                                    param.setObjectExtra(extraCanvasIdx, cIdx);
-                                    param.args[cIdx] = session.bgRecCanvas;
-                                }
-                            }
-                            return;
-                        }
-                        // API < 31 / software canvas MODE_BLUR: still capture exact MessageDrawable Path
-                        State st = MessageFilterConfig.getState();
-                        if (isRuntimeActive(st) && st.displayMode == MessageFilterConfig.MODE_BLUR) {
-                            CellFilterDecision dec = evaluateCell(cell);
-                            if (dec != null && dec.shouldMask) {
-                                int cIdx = findCanvasArgIndex(param.args);
-                                if (cIdx >= 0 && BLUR_BG_CAPTURE_CELL.get() == null) {
-                                    BLUR_BG_CAPTURE_CELL.set(cell);
-                                    BLUR_BG_CAPTURE_CANVAS.set((Canvas) param.args[cIdx]);
-                                    param.setObjectExtra(extraExtCapture, Boolean.TRUE);
-                                }
-                            }
-                        }
-                        return;
-                    }
-
-                    // External call from ChatActivityFragmentView#dispatchDraw / ChatListView
-                    State st = MessageFilterConfig.getState();
-                    if (!isRuntimeActive(st)) return;
-                    CellFilterDecision dec = evaluateCell(cell);
-                    if (dec != null && dec.shouldMask) {
-                        if (st.displayMode == MessageFilterConfig.MODE_BLUR) {
-                            int cIdx = findCanvasArgIndex(param.args);
-                            if (cIdx >= 0 && BLUR_BG_CAPTURE_CELL.get() == null) {
-                                BLUR_BG_CAPTURE_CELL.set(cell);
-                                BLUR_BG_CAPTURE_CANVAS.set((Canvas) param.args[cIdx]);
-                                param.setObjectExtra(extraExtCapture, Boolean.TRUE);
-                            }
-                        } else {
-                            param.setResult(returnsBoolean ? Boolean.FALSE : null);
-                        }
-                    }
-                } catch (Throwable ignored) {}
-            }
-
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                ActiveBlurSession session = (ActiveBlurSession) param.getObjectExtra(extraIntSession);
-                if (session != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    Object origCanvas = param.getObjectExtra(extraOrigCanvas);
-                    Object idxObj = param.getObjectExtra(extraCanvasIdx);
-                    if (origCanvas != null && idxObj instanceof Integer) {
-                        int idx = (Integer) idxObj;
-                        if (param.args != null && idx >= 0 && idx < param.args.length) {
-                            param.args[idx] = origCanvas;
-                        }
-                    }
-                    if (returnsBoolean && Boolean.TRUE.equals(param.getResult())) {
-                        session.bgReturnedTrue = true;
-                    }
-                    if (session.bgDepth > 0) {
-                        session.bgDepth--;
-                        if (session.bgDepth == 0) {
-                            BLUR_BG_CAPTURE_CELL.remove();
-                            BLUR_BG_CAPTURE_CANVAS.remove();
-                            BlurRenderNodeHelper.endBgRecordingSafe(session.blurEntry);
-                            session.bgRecCanvas = null;
-                        }
-                    }
-                }
-                if (Boolean.TRUE.equals(param.getObjectExtra(extraExtCapture))) {
-                    BLUR_BG_CAPTURE_CELL.remove();
-                    BLUR_BG_CAPTURE_CANVAS.remove();
+                Path copy = new Path(surface.path);
+                RectF pb = new RectF(surface.bounds);
+                CELL_BUBBLE_SHAPES.put(surface.cell, new CapturedBubbleShape(surface.messageObject, copy, pb));
+                ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
+                if (session != null && session.cell == surface.cell) {
+                    session.bgDrewShape = true;
                 }
             }
-        };
-    }
+        });
 
-    private static int findCanvasArgIndex(Object[] args) {
-        if (args == null) return -1;
-        for (int i = 0; i < args.length; i++) {
-            if (args[i] instanceof Canvas) return i;
-        }
-        return -1;
-    }
-
-    private static void hookMessageDrawableShapeCapture() {
-        Class<?> mdCls = ClassLoad.getClass(ClassNames.MESSAGE_DRAWABLE, Utils.classLoader, false);
-        if (mdCls == null) return;
-
-        String drawName = Obfuscate.getMethodName("MessageDrawable", "drawWithPaint");
-        Method drawMethod = drawName != null
-                ? ReflectHelper.findMethodExactIfExists(mdCls, drawName, Canvas.class, Paint.class)
-                : null;
-        if (drawMethod == null && !"draw".equals(drawName)) {
-            drawMethod = ReflectHelper.findMethodExactIfExists(mdCls, "draw", Canvas.class, Paint.class);
-        }
-        if (drawMethod == null) return;
-
-        Field pathField = null;
-        for (Field f : mdCls.getDeclaredFields()) {
-            if (!Modifier.isStatic(f.getModifiers()) && f.getType() == Path.class) {
-                f.setAccessible(true);
-                pathField = f;
-                break;
+        MessageBubblePipeline.registerCellBindObserver((cell, rawMsgObj) -> {
+            CachedCellEval prev = CELL_EVAL_CACHE.remove(cell);
+            if (prev != null && prev.rawMsgObj != rawMsgObj) {
+                CELL_BUBBLE_SHAPES.remove(cell);
+                COMPACT_BUBBLE_RECTS.remove(cell);
+                clearRehideTracking(cell);
             }
-        }
-        String getPathName = Obfuscate.getMethodName("MessageDrawable", "getPath");
-        Method getPathMethod = getPathName != null
-                ? ReflectHelper.findMethodExactIfExists(mdCls, getPathName)
-                : null;
-        if (getPathMethod == null || getPathMethod.getReturnType() != Path.class) {
-            getPathMethod = ReflectHelper.findMethodExactIfExists(mdCls, "getPath");
-            if (getPathMethod != null && getPathMethod.getReturnType() != Path.class) {
-                getPathMethod = null;
-            }
-        }
-        if (getPathMethod != null) getPathMethod.setAccessible(true);
-        if (pathField == null && getPathMethod == null) return;
-
-        final Field fPath = pathField;
-        final Method mGetPath = getPathMethod;
-        try {
-            HMethod.hookMethod(drawMethod, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    View cell = BLUR_BG_CAPTURE_CELL.get();
-                    if (cell == null) return;
-                    Canvas expectedCanvas = BLUR_BG_CAPTURE_CANVAS.get();
-                    if (expectedCanvas != null && (param.args == null || param.args.length == 0 || param.args[0] != expectedCanvas)) {
-                        // Ignore internal 9-patch Bitmap baking calls inside MessageDrawable#getBackgroundDrawable/getShadowDrawable
-                        return;
-                    }
-                    try {
-                        if (!(param.thisObject instanceof Drawable)) return;
-                        Rect b = ((Drawable) param.thisObject).getBounds();
-                        Context ctx = cell.getContext();
-                        int cw = cell.getWidth();
-                        int ch = cell.getHeight();
-                        if (cw <= 0 || ch <= 0 || b.width() < dp(ctx, 40f) || b.height() < dp(ctx, 20f)) {
-                            return;
-                        }
-                        int tol = dp(ctx, 8f);
-                        if (b.left < -tol || b.top < -tol || b.right > cw + tol || b.bottom > ch + tol) {
-                            return;
-                        }
-                        // Always call getPath() FIRST: for solid-color bubbles Telegram draws via
-                        // NinePatchDrawable fast-path without updating the cached `path` field (which
-                        // is shared across cells on the singleton MessageDrawable).
-                        Path src = null;
-                        if (mGetPath != null) {
-                            src = (Path) mGetPath.invoke(param.thisObject);
-                        }
-                        if ((src == null || src.isEmpty()) && fPath != null) {
-                            src = (Path) fPath.get(param.thisObject);
-                        }
-                        if (src == null || src.isEmpty()) return;
-
-                        Path copy = new Path(src);
-                        RectF pb = new RectF();
-                        copy.computeBounds(pb, true);
-                        if (pb.width() < dp(ctx, 36f) || pb.height() < dp(ctx, 18f)) return;
-                        if (pb.left < -tol || pb.top < -tol || pb.right > cw + tol || pb.bottom > ch + tol) {
-                            return;
-                        }
-                        CELL_BUBBLE_SHAPES.put(cell, new CapturedBubbleShape(getCellMessageObject(cell), copy, pb));
-                        ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
-                        if (session != null && session.cell == cell) {
-                            session.bgDrewShape = true;
-                        }
-                    } catch (Throwable ignored) {}
-                }
-            });
-        } catch (Throwable ignored) {}
-    }
-
-    private static void hookChatCellBackgroundBounds(Class<?> cellCls) {
-        BaseMethodHook zeroBoundsHook = new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (CELL_ON_DRAW_DEPTH.get()[0] > 0) return;
-                try {
-                    State st = MessageFilterConfig.getState();
-                    if (!isRuntimeActive(st)) return;
-                    if (st.displayMode != MessageFilterConfig.MODE_HIDE && st.displayMode != MessageFilterConfig.MODE_COMPACT) {
-                        return;
-                    }
-                    CellFilterDecision dec = evaluateCell((View) param.thisObject);
-                    if (dec != null && dec.shouldMask) {
-                        param.setResult(0);
-                    }
-                } catch (Throwable ignored) {}
-            }
-        };
-        for (String name : new String[]{"getBackgroundDrawableTop", "getBackgroundDrawableBottom", "getBackgroundHeight"}) {
-            Method m = ReflectHelper.findMethodExactIfExists(cellCls, name);
-            if (m != null && m.getReturnType() == int.class) {
-                try {
-                    HMethod.hookMethod(m, zeroBoundsHook);
-                } catch (Throwable ignored) {}
-            }
-        }
-
-        Method layoutH = ReflectHelper.findMethodExactIfExists(cellCls, "getLayoutHeight");
-        if (layoutH != null && layoutH.getReturnType() == int.class) {
-            try {
-                HMethod.hookMethod(layoutH, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        try {
-                            State st = MessageFilterConfig.getState();
-                            if (!isRuntimeActive(st)) return;
-                            if (st.displayMode != MessageFilterConfig.MODE_HIDE && st.displayMode != MessageFilterConfig.MODE_COMPACT) {
-                                return;
-                            }
-                            View cell = (View) param.thisObject;
-                            CellFilterDecision dec = evaluateCell(cell);
-                            if (dec != null && dec.shouldMask) {
-                                int h = st.displayMode == MessageFilterConfig.MODE_HIDE ? 0 : dp(cell.getContext(), COMPACT_ROW_HEIGHT_DP);
-                                param.setResult(h);
-                            }
-                        } catch (Throwable ignored) {}
-                    }
-                });
-            } catch (Throwable ignored) {}
-        }
-
-        // Suppress floating/sticky sender/channel avatar drawn by ChatListView#drawChild
-        // only when the cell is collapsed to 0dp (Hide). Compact & Blur keep the native avatar.
-        Method getAvatar = ReflectHelper.findMethodExactIfExists(cellCls, "getAvatarImage");
-        if (getAvatar != null) {
-            try {
-                HMethod.hookMethod(getAvatar, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (CELL_ON_DRAW_DEPTH.get()[0] > 0) return;
-                        try {
-                            State st = MessageFilterConfig.getState();
-                            if (!isRuntimeActive(st)) return;
-                            if (st.displayMode != MessageFilterConfig.MODE_HIDE) {
-                                return;
-                            }
-                            CellFilterDecision dec = evaluateCell((View) param.thisObject);
-                            if (dec != null && dec.shouldMask) {
-                                param.setResult(null);
-                            }
-                        } catch (Throwable ignored) {}
-                    }
-                });
-            } catch (Throwable ignored) {}
-        }
-    }
-
-    private static boolean hasCanvasParam(Class<?>[] params) {
-        if (params == null) return false;
-        for (Class<?> pt : params) {
-            if (pt == Canvas.class) return true;
-        }
-        return false;
+        });
     }
 
     private static final class CellFilterDecision {
         final boolean shouldMask;
         final boolean showRehidePill;
         final boolean outgoing;
+        final int displayMode;
         final MatchResult result;
         final List<String> revealKeys;
 
@@ -979,11 +1091,13 @@ public final class MessageFilterHooks {
                 boolean shouldMask,
                 boolean showRehidePill,
                 boolean outgoing,
+                int displayMode,
                 MatchResult result,
                 List<String> revealKeys) {
             this.shouldMask = shouldMask;
             this.showRehidePill = showRehidePill;
             this.outgoing = outgoing;
+            this.displayMode = displayMode;
             this.result = result;
             this.revealKeys = revealKeys;
         }
@@ -1024,14 +1138,6 @@ public final class MessageFilterHooks {
         return evaluateAndCache(cell, rawMsgObj, group, cfgVer, revEpoch);
     }
 
-    private static CellFilterDecision evaluateCellFresh(View cell) {
-        if (cell == null) return null;
-        Object rawMsgObj = getCellMessageObject(cell);
-        if (rawMsgObj == null) return null;
-        Object group = getCellGroup(cell);
-        return evaluateAndCache(cell, rawMsgObj, group, MessageFilterConfig.getVersion(), REVEAL_EPOCH.get());
-    }
-
     private static CellFilterDecision evaluateAndCache(
             View cell, Object rawMsgObj, Object group, int cfgVer, int revEpoch) {
         CellFilterDecision dec = computeCellDecision(rawMsgObj, group);
@@ -1043,8 +1149,13 @@ public final class MessageFilterHooks {
         MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObject(rawMsgObj, group);
         if (snap == null) return null;
 
-        MatchResult res = MessageFilterEngine.evaluateCached(snap);
-        if (!res.isMatched()) return null;
+        MatchResult res = MessageFilterEngine.evaluateCachedForChatView(snap);
+        if (!res.isMatched()) {
+            return null;
+        }
+
+        State st = MessageFilterConfig.getState();
+        int mode = st != null ? st.displayMode : MessageFilterConfig.MODE_COMPACT;
 
         String key = revealKey(snap.dialogId, snap.messageId);
         boolean revealed = REVEALED_MESSAGE_KEYS.contains(key);
@@ -1073,7 +1184,10 @@ public final class MessageFilterHooks {
                 }
             } catch (Throwable ignored) {}
         }
-        return new CellFilterDecision(!revealed, revealed && showRehidePill, snap.outgoing, res, keys);
+        if (revealed) {
+            return new CellFilterDecision(false, showRehidePill, snap.outgoing, mode, res, keys);
+        }
+        return new CellFilterDecision(true, false, snap.outgoing, mode, res, keys);
     }
 
     private static void revealKeys(List<String> keys) {
@@ -1102,18 +1216,11 @@ public final class MessageFilterHooks {
         boolean rtl = Translator.isRtl();
         boolean hasAvatar = !dec.outgoing && hasVisibleAvatar(cell);
 
-        int titleColor = light ? 0xFF334155 : 0xFFE2E8F0;
-        int iconColor = light ? 0xFF64748B : 0xFF94A3B8;
-        int actionTextColor = light ? 0xFF2563EB : 0xFF93C5FD;
-        int actionChipBg = light ? Color.argb(24, 37, 99, 235) : Color.argb(40, 96, 165, 250);
-
         TITLE_PAINT.setTextSize(sp(ctx, 13f));
         TITLE_PAINT.setTypeface(BANNER_TITLE_TF);
-        TITLE_PAINT.setColor(titleColor);
 
         ACTION_PAINT.setTextSize(sp(ctx, 11.5f));
         ACTION_PAINT.setTypeface(BANNER_ACTION_TF);
-        ACTION_PAINT.setColor(actionTextColor);
 
         String reasonTag = formatShortReason(dec.result);
         String labelRaw = Translator.get(Keys.FilterBannerLabel)
@@ -1167,19 +1274,51 @@ public final class MessageFilterHooks {
         }
         savedRect.set(TMP_RECT);
 
-        float radius = Math.min(dpf(ctx, 17f), TMP_RECT.height() / 2f);
-        PILL_BG_PAINT.setStyle(Paint.Style.FILL);
-        if (light) {
-            PILL_BG_PAINT.setColor(dec.outgoing ? Color.argb(242, 238, 252, 224) : Color.argb(244, 255, 255, 255));
+        // Draw Telegram's real MessageDrawable shell at compact 46dp height (preserving theme colors,
+        // outgoing gradients, native bubbleRadius, curved tail, LiquidGlass opacity, and Deleted highlight)
+        int shellTop = Math.max(0, Math.round(padV - dpf(ctx, 1.5f)));
+        int shellBottom = Math.min(h, Math.round(h - padV + dpf(ctx, 2f)));
+        int shellLeft;
+        int shellRight;
+        if (dec.outgoing) {
+            shellLeft = Math.max(0, Math.round(bubbleLeft - dpf(ctx, 1.5f)));
+            shellRight = Math.min(w, Math.round(bubbleRight + tailInset + dpf(ctx, 1f)));
         } else {
-            PILL_BG_PAINT.setColor(dec.outgoing ? Color.argb(236, 38, 70, 104) : Color.argb(236, 30, 41, 54));
+            shellLeft = Math.max(0, Math.round(bubbleLeft - tailInset - dpf(ctx, 1f)));
+            shellRight = Math.min(w, Math.round(bubbleRight + dpf(ctx, 1.5f)));
         }
-        PILL_BORDER_PAINT.setStyle(Paint.Style.STROKE);
-        PILL_BORDER_PAINT.setStrokeWidth(Math.max(1f, dpf(ctx, 0.8f)));
-        PILL_BORDER_PAINT.setColor(light ? Color.argb(28, 15, 23, 42) : Color.argb(42, 255, 255, 255));
+        TMP_SHELL_RECT.set(shellLeft, shellTop, shellRight, shellBottom);
 
-        canvas.drawRoundRect(TMP_RECT, radius, radius, PILL_BG_PAINT);
-        canvas.drawRoundRect(TMP_RECT, radius, radius, PILL_BORDER_PAINT);
+        if (!MessageBubblePipeline.drawNativeBubbleShell(
+                cell, canvas, TMP_SHELL_RECT, dec.outgoing, false, false, TMP_SHELL_RESULT)) {
+            return;
+        }
+        boolean darkSurface = TMP_SHELL_RESULT.darkSurface;
+
+        int titleColor;
+        int iconColor;
+        int actionTextColor;
+        int actionChipBg;
+        if (!darkSurface) {
+            titleColor = 0xFF334155;
+            iconColor = 0xFF64748B;
+            actionTextColor = 0xFF2563EB;
+            actionChipBg = Color.argb(24, 37, 99, 235);
+        } else if (light) {
+            // Light theme with saturated outgoing gradient bubble (e.g. Telegram Day Blue)
+            titleColor = 0xF2FFFFFF;
+            iconColor = 0xCCFFFFFF;
+            actionTextColor = 0xFFFFFFFF;
+            actionChipBg = Color.argb(48, 255, 255, 255);
+        } else {
+            titleColor = 0xFFE2E8F0;
+            iconColor = 0xFF94A3B8;
+            actionTextColor = 0xFF93C5FD;
+            actionChipBg = Color.argb(40, 96, 165, 250);
+        }
+        TITLE_PAINT.setColor(titleColor);
+        ACTION_PAINT.setColor(actionTextColor);
+        PILL_BG_PAINT.setStyle(Paint.Style.FILL);
 
         float chipH = Math.min(TMP_RECT.height() - dpf(ctx, 12f), dpf(ctx, 26f));
         float chipTop = TMP_RECT.centerY() - chipH / 2f;
@@ -1230,13 +1369,7 @@ public final class MessageFilterHooks {
     }
 
     private static boolean hasVisibleAvatar(View cell) {
-        Method m = cachedGetAvatarImageMethod;
-        if (m == null || cell == null) return false;
-        try {
-            return m.invoke(cell) != null;
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return MessageBubblePipeline.hasVisibleAvatar(cell);
     }
 
     private static final class CapturedBubbleShape {
@@ -1473,6 +1606,7 @@ public final class MessageFilterHooks {
             boolean light;
             int configVersion;
             boolean hasBubbleShape;
+            int surfaceStateKey;
             int recordCount;
             long lastRecordedMs;
         }
@@ -1487,7 +1621,8 @@ public final class MessageFilterHooks {
                 RectF contentRect,
                 boolean light,
                 int configVersion,
-                boolean hasBubbleShape) {
+                boolean hasBubbleShape,
+                int surfaceStateKey) {
             BlurNodeEntry e = ENTRIES.get(cell);
             if (e == null || !e.contentNode.hasDisplayList()) return null;
             if (e.hasInternalBg && !e.bgNode.hasDisplayList()) return null;
@@ -1505,7 +1640,8 @@ public final class MessageFilterHooks {
                     || e.contentHeight != bh
                     || e.light != light
                     || e.configVersion != configVersion
-                    || e.hasBubbleShape != hasBubbleShape) {
+                    || e.hasBubbleShape != hasBubbleShape
+                    || e.surfaceStateKey != surfaceStateKey) {
                 return null;
             }
             if (e.recordCount < MAX_ASYNC_MEDIA_RECORDS
@@ -1527,7 +1663,8 @@ public final class MessageFilterHooks {
                 RectF contentRect,
                 boolean light,
                 int configVersion,
-                boolean hasBubbleShape) {
+                boolean hasBubbleShape,
+                int surfaceStateKey) {
             BlurNodeEntry e = ENTRIES.get(cell);
             if (e == null) {
                 e = new BlurNodeEntry();
@@ -1542,7 +1679,8 @@ public final class MessageFilterHooks {
                     || e.contentHeight != bh
                     || e.light != light
                     || e.configVersion != configVersion
-                    || e.hasBubbleShape != hasBubbleShape;
+                    || e.hasBubbleShape != hasBubbleShape
+                    || e.surfaceStateKey != surfaceStateKey;
             if (keyChanged) {
                 e.rawMsgObj = rawMsgObj;
                 e.cellWidth = cellW;
@@ -1552,6 +1690,7 @@ public final class MessageFilterHooks {
                 e.light = light;
                 e.configVersion = configVersion;
                 e.hasBubbleShape = hasBubbleShape;
+                e.surfaceStateKey = surfaceStateKey;
                 e.hasInternalBg = false;
                 e.recordCount = 0;
             }
@@ -2116,6 +2255,9 @@ public final class MessageFilterHooks {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     try {
+                        if (param.thisObject != null) {
+                            getOrCreateFeedState(param.thisObject);
+                        }
                         if (!isFeatureEnabled()) return;
                         ChatActivity chat = new ChatActivity(param.thisObject);
                         ActionBarMenuItem headerItem = chat.getHeaderItem();
@@ -2176,15 +2318,6 @@ public final class MessageFilterHooks {
     private static void resolveChatCellAccessors(Class<?> cellCls) {
         if (chatCellFieldsScanned) return;
         chatCellFieldsScanned = true;
-        String getMsgName = Obfuscate.getMethodName("ChatMessageCell", "getMessageObject");
-        Method m = ReflectHelper.findMethodInHierarchy(cellCls, getMsgName);
-        if (m == null && !"getMessageObject".equals(getMsgName)) {
-            m = ReflectHelper.findMethodInHierarchy(cellCls, "getMessageObject");
-        }
-        if (m != null) {
-            m.setAccessible(true);
-            cachedGetMsgObjMethod = m;
-        }
         String grpFieldName = Obfuscate.getFieldName("ChatMessageCell", "currentMessagesGroup");
         Field gf = ReflectHelper.findFieldIfExists(cellCls, grpFieldName);
         if (gf == null && !"currentMessagesGroup".equals(grpFieldName)) {
@@ -2200,11 +2333,6 @@ public final class MessageFilterHooks {
         cachedBgBottomMethod = findZeroArgMethod(cellCls, "getBackgroundDrawableBottom", int.class);
         cachedSideStartXMethod = findZeroArgMethod(cellCls, "getSideButtonStartX", float.class);
         cachedSideStartYMethod = findZeroArgMethod(cellCls, "getSideButtonStartY", float.class);
-        Method getAvatarM = ReflectHelper.findMethodInHierarchy(cellCls, "getAvatarImage");
-        if (getAvatarM != null) {
-            getAvatarM.setAccessible(true);
-            cachedGetAvatarImageMethod = getAvatarM;
-        }
     }
 
     private static Method findZeroArgMethod(Class<?> cls, String name, Class<?> retType) {
@@ -2260,13 +2388,7 @@ public final class MessageFilterHooks {
     }
 
     private static Object getCellMessageObject(View cell) {
-        Method m = cachedGetMsgObjMethod;
-        if (m == null) return null;
-        try {
-            return m.invoke(cell);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return MessageBubblePipeline.getCellMessageObject(cell);
     }
 
     private static Object getCellGroup(View cell) {
@@ -2277,23 +2399,6 @@ public final class MessageFilterHooks {
         } catch (Throwable ignored) {
             return null;
         }
-    }
-
-    private static void callSetMeasuredDimension(View v, int w, int h) {
-        try {
-            Method m = cachedSetMeasuredDimension;
-            if (m == null && !setMeasuredScanned) {
-                setMeasuredScanned = true;
-                m = ReflectHelper.findMethodInHierarchy(View.class, "setMeasuredDimension", int.class, int.class);
-                if (m != null) {
-                    m.setAccessible(true);
-                    cachedSetMeasuredDimension = m;
-                }
-            }
-            if (m != null) {
-                m.invoke(v, w, h);
-            }
-        } catch (Throwable ignored) {}
     }
 
     private static Object extractSelectedMessageObject(BaseMethodHook.MethodHookParam param) {
@@ -2420,19 +2525,15 @@ public final class MessageFilterHooks {
     }
 
     private static boolean isLightThemeSafe() {
-        try {
-            return Theme.isLight();
-        } catch (Throwable ignored) {
-            return true;
-        }
+        return MessageBubblePipeline.isLightThemeSafe();
     }
 
     private static int dp(Context ctx, float v) {
-        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
+        return MessageBubblePipeline.dp(ctx, v);
     }
 
     private static float dpf(Context ctx, float v) {
-        return v * ctx.getResources().getDisplayMetrics().density;
+        return MessageBubblePipeline.dpf(ctx, v);
     }
 
     private static float sp(Context ctx, float v) {

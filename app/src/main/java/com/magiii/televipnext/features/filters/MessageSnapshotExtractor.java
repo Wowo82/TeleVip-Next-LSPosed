@@ -31,8 +31,65 @@ public final class MessageSnapshotExtractor {
     private static final ConcurrentHashMap<Class<?>, Method> LSIA_INDEX_OF_KEY_CACHE = new ConcurrentHashMap<>();
     private static volatile Field cachedBlockePeersField;
     private static volatile boolean blockePeersScanned = false;
+    private static volatile Field cachedMsgOwnerField;
+    private static volatile boolean msgOwnerScanned = false;
+    private static volatile Field cachedTlIdField;
+    private static volatile Field cachedTlDateField;
+    private static volatile Field cachedTlGroupedIdField;
+    private static volatile Field cachedTlPeerIdField;
+    private static volatile Field cachedTlFromIdField;
+    private static volatile boolean tlFeedMetaScanned = false;
+
+    /** Lightweight metadata extracted from a {@code MessageObject} for fast feed pruning. */
+    public static final class FeedItemMeta {
+        public final ChatFeedPruner.ItemKind kind;
+        public final int messageId;
+        public final int dateSeconds;
+        public final long groupedId;
+
+        public FeedItemMeta(ChatFeedPruner.ItemKind kind, int messageId, int dateSeconds, long groupedId) {
+            this.kind = kind;
+            this.messageId = messageId;
+            this.dateSeconds = dateSeconds;
+            this.groupedId = groupedId;
+        }
+    }
+
+    private static final FeedItemMeta SYSTEM_META =
+            new FeedItemMeta(ChatFeedPruner.ItemKind.SPECIAL_SYSTEM, 0, 0, 0L);
 
     private MessageSnapshotExtractor() {}
+
+    /**
+     * Extracts lightweight item classification ({@code REAL_MESSAGE} / {@code DATE_HEADER} /
+     * {@code SPECIAL_SYSTEM}), message ID, date timestamp, and album {@code grouped_id} using
+     * cached reflection handles (O(1) per message).
+     */
+    public static FeedItemMeta extractFeedItemMeta(Object rawMessageObject) {
+        if (rawMessageObject == null) return SYSTEM_META;
+        try {
+            Object tlMsg = readCachedMessageOwner(rawMessageObject);
+            if (tlMsg == null) return SYSTEM_META;
+            ensureTlFeedMetaFields(tlMsg.getClass());
+
+            int id = cachedTlIdField != null ? cachedTlIdField.getInt(tlMsg) : 0;
+            int date = cachedTlDateField != null ? cachedTlDateField.getInt(tlMsg) : 0;
+            if (id != 0) {
+                long groupedId = cachedTlGroupedIdField != null ? cachedTlGroupedIdField.getLong(tlMsg) : 0L;
+                return new FeedItemMeta(ChatFeedPruner.ItemKind.REAL_MESSAGE, id, date, groupedId);
+            }
+            if (date > 0) {
+                Object peer = cachedTlPeerIdField != null ? cachedTlPeerIdField.get(tlMsg) : null;
+                Object from = cachedTlFromIdField != null ? cachedTlFromIdField.get(tlMsg) : null;
+                if (peer == null && from == null) {
+                    return new FeedItemMeta(ChatFeedPruner.ItemKind.DATE_HEADER, 0, date, 0L);
+                }
+            }
+            return SYSTEM_META;
+        } catch (Throwable ignored) {
+            return SYSTEM_META;
+        }
+    }
 
     /**
      * Extracts a snapshot for a {@code MessageObject}, merging text/caption/links/buttons from
@@ -40,15 +97,22 @@ public final class MessageSnapshotExtractor {
      */
     public static MessageSnapshot fromMessageObject(Object rawMessageObject, Object groupedMessages) {
         if (rawMessageObject == null) return null;
+        List<?> siblings = groupedMessages != null ? extractGroupedMessageList(groupedMessages) : null;
+        return fromMessageObjectWithSiblings(rawMessageObject, siblings);
+    }
+
+    /**
+     * Extracts a snapshot for a {@code MessageObject}, merging text/caption/links/buttons from
+     * an explicit list of album sibling {@code MessageObject}s (used during feed pruning).
+     */
+    public static MessageSnapshot fromMessageObjectWithSiblings(Object rawMessageObject, List<?> siblings) {
+        if (rawMessageObject == null) return null;
         try {
             MessageSnapshot snap = extractSingleMessageObject(rawMessageObject);
             if (snap == null) return null;
 
-            if (groupedMessages != null) {
-                List<?> siblings = extractGroupedMessageList(groupedMessages);
-                if (siblings != null && siblings.size() > 1) {
-                    mergeGroupedSiblings(snap, rawMessageObject, siblings);
-                }
+            if (siblings != null && siblings.size() > 1) {
+                mergeGroupedSiblings(snap, rawMessageObject, siblings);
             }
             return snap;
         } catch (Throwable ignored) {
@@ -184,7 +248,8 @@ public final class MessageSnapshotExtractor {
             }
         }
         snap.privateChat = snap.dialogId > 0L;
-        snap.broadcastChannel = snap.dialogId < 0L && isLocalBroadcastChannel(snap.dialogId);
+        snap.broadcastChannel = snap.dialogId < 0L
+                && (isLocalBroadcastChannel(snap.dialogId) || readBooleanField(tlMsg, "post", false));
         snap.outgoing = readBooleanField(tlMsg, "out", false);
 
         // Sender ID: prefer from_id, fallback to dialogId (for channel broadcasts where from_id is null)
@@ -401,6 +466,51 @@ public final class MessageSnapshotExtractor {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    private static Object readCachedMessageOwner(Object rawMessageObject) {
+        if (!msgOwnerScanned) {
+            msgOwnerScanned = true;
+            String mapped = Obfuscate.getFieldName("MessageObject", "messageOwner");
+            Field f = ReflectHelper.findFieldIfExists(rawMessageObject.getClass(), mapped);
+            if (f == null && !"messageOwner".equals(mapped)) {
+                f = ReflectHelper.findFieldIfExists(rawMessageObject.getClass(), "messageOwner");
+            }
+            if (f != null) {
+                f.setAccessible(true);
+                cachedMsgOwnerField = f;
+            }
+        }
+        Field f = cachedMsgOwnerField;
+        if (f == null) return null;
+        try {
+            return f.get(rawMessageObject);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void ensureTlFeedMetaFields(Class<?> tlMsgCls) {
+        if (tlFeedMetaScanned) return;
+        tlFeedMetaScanned = true;
+        cachedTlIdField = findMappedField(tlMsgCls, "TLRPC$Message", "id", int.class);
+        cachedTlDateField = findMappedField(tlMsgCls, "TLRPC$Message", "date", int.class);
+        cachedTlGroupedIdField = findMappedField(tlMsgCls, "TLRPC$Message", "grouped_id", long.class);
+        cachedTlPeerIdField = findMappedField(tlMsgCls, "TLRPC$Message", "peer_id", null);
+        cachedTlFromIdField = findMappedField(tlMsgCls, "TLRPC$Message", "from_id", null);
+    }
+
+    private static Field findMappedField(Class<?> cls, String owner, String name, Class<?> expectedType) {
+        String mapped = Obfuscate.getFieldName(owner, name);
+        Field f = ReflectHelper.findFieldIfExists(cls, mapped);
+        if (f == null && !name.equals(mapped)) {
+            f = ReflectHelper.findFieldIfExists(cls, name);
+        }
+        if (f != null && (expectedType == null || f.getType() == expectedType)) {
+            f.setAccessible(true);
+            return f;
+        }
+        return null;
     }
 
     private static Field resolveBlockePeersField(Class<?> mcCls) {

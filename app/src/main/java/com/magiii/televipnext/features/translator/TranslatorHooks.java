@@ -1,11 +1,10 @@
 package com.magiii.televipnext.features.translator;
 
-import android.view.View;
-
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.hooks.MessageBubblePipeline;
 import com.magiii.televipnext.features.translator.TranslatorConfig.State;
 import com.magiii.televipnext.features.translator.TranslatorEngine.TranslationResponse;
 import com.magiii.televipnext.hooks.HMethod;
@@ -65,9 +64,6 @@ public final class TranslatorHooks {
                     return size() > MAX_RICH_CACHE;
                 }
             });
-
-    private static volatile Method cachedCellGetMsgObj;
-    private static volatile boolean cellAccessorScanned = false;
 
     private TranslatorHooks() {}
 
@@ -246,44 +242,14 @@ public final class TranslatorHooks {
     }
 
     // -------------------------------------------------------------------------
-    // 3. ChatMessageCell: Passive O(1) cache for visible single-message translates
+    // 3. ChatMessageCell: Passive O(1) cache on cell bind via MessageBubblePipeline
     // -------------------------------------------------------------------------
 
     private static void hookChatMessageCellCache() {
-        Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
-        if (cellCls == null) return;
-        resolveCellGetMsgObj(cellCls);
-        Method onMeasure = ReflectHelper.findMethodInHierarchy(cellCls, "onMeasure", int.class, int.class);
-        if (onMeasure == null) return;
-
-        HMethod.hookMethod(onMeasure, new BaseMethodHook() {
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                if (!isFeatureEnabled()) return;
-                try {
-                    Method getter = cachedCellGetMsgObj;
-                    if (getter == null) return;
-                    Object rawMsgObj = getter.invoke((View) param.thisObject);
-                    if (rawMsgObj != null) {
-                        cacheRawMessageObject(rawMsgObj);
-                    }
-                } catch (Throwable ignored) {}
-            }
+        MessageBubblePipeline.registerCellBindObserver((cell, rawMsgObj) -> {
+            if (!isFeatureEnabled() || rawMsgObj == null) return;
+            cacheRawMessageObject(rawMsgObj);
         });
-    }
-
-    private static void resolveCellGetMsgObj(Class<?> cellCls) {
-        if (cellAccessorScanned) return;
-        cellAccessorScanned = true;
-        String name = Obfuscate.getMethodName("ChatMessageCell", "getMessageObject");
-        Method m = ReflectHelper.findMethodInHierarchy(cellCls, name);
-        if (m == null && !"getMessageObject".equals(name)) {
-            m = ReflectHelper.findMethodInHierarchy(cellCls, "getMessageObject");
-        }
-        if (m != null) {
-            m.setAccessible(true);
-            cachedCellGetMsgObj = m;
-        }
     }
 
     private static void cacheRawMessageObject(Object rawMsgObj) {

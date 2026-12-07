@@ -305,6 +305,7 @@ final class TgnetMappingResolver {
                             }
                             if (longs.size() >= 3) {
                                 ctx.addField("TLRPC$Message", "via_bot_id", longs.get(0));
+                                ctx.addField("TLRPC$Message", "grouped_id", longs.get(2));
                                 return true;
                             }
                         }

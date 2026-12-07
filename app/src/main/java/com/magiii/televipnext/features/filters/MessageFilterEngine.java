@@ -211,21 +211,39 @@ public final class MessageFilterEngine {
 
     /**
      * Evaluates the live {@link MessageFilterConfig} against {@code snapshot} using the LRU cache.
+     * Enforces all rules including direct-chat shadow bans (used for notifications, media
+     * auto-download blocking, and Chat List preview masking).
      */
     public static MatchResult evaluateCached(MessageSnapshot snapshot) {
+        return evaluateCachedInternal(snapshot, false);
+    }
+
+    /**
+     * Evaluates the live {@link MessageFilterConfig} for an actively opened {@code ChatMessageCell}.
+     * Bypasses direct self-shadow-ban when the user intentionally opens a shadow-banned 1-on-1 DM
+     * or broadcast channel, while still filtering that peer in groups and forwarded messages, and
+     * still enforcing independent keyword/type rules and forwards from other shadow-banned peers.
+     */
+    public static MatchResult evaluateCachedForChatView(MessageSnapshot snapshot) {
+        return evaluateCachedInternal(snapshot, true);
+    }
+
+    private static MatchResult evaluateCachedInternal(
+            MessageSnapshot snapshot, boolean bypassDirectSelfShadowBan) {
         if (snapshot == null) return MatchResult.NOT_MATCHED;
         CompiledState cs = getCompiledState();
         if (!cs.state.hasAnyActiveFilterWork()) {
             return MatchResult.NOT_MATCHED;
         }
 
-        String cacheKey = cs.version + ":" + snapshot.dialogId + ":" + snapshot.messageId + ":" + snapshot.contentHash();
+        String cacheKey = (bypassDirectSelfShadowBan ? "V:" : "G:")
+                + cs.version + ":" + snapshot.dialogId + ":" + snapshot.messageId + ":" + snapshot.contentHash();
         MatchResult cached = MATCH_CACHE.get(cacheKey);
         if (cached != null) {
             return cached;
         }
 
-        MatchResult res = evaluateInternal(cs, snapshot);
+        MatchResult res = evaluateInternal(cs, snapshot, bypassDirectSelfShadowBan);
         MATCH_CACHE.put(cacheKey, res);
         if (res.isMatched() && snapshot.messageId > 0) {
             String hitKey = snapshot.dialogId + ":" + snapshot.messageId;
@@ -241,11 +259,36 @@ public final class MessageFilterEngine {
      * and JVM unit tests). Does not mutate persistent state or hit counters.
      */
     public static MatchResult evaluate(State state, MessageSnapshot snapshot) {
+        return evaluate(state, snapshot, false);
+    }
+
+    /**
+     * Pure deterministic evaluation for an actively opened chat view (bypassing direct self
+     * shadow-ban inside a shadow-banned 1-on-1 DM or broadcast channel).
+     */
+    public static MatchResult evaluateForChatView(State state, MessageSnapshot snapshot) {
+        return evaluate(state, snapshot, true);
+    }
+
+    private static MatchResult evaluate(
+            State state, MessageSnapshot snapshot, boolean bypassDirectSelfShadowBan) {
         if (state == null || snapshot == null || !state.hasAnyActiveFilterWork()) {
             return MatchResult.NOT_MATCHED;
         }
         CompiledState cs = new CompiledState(0, state);
-        return evaluateInternal(cs, snapshot);
+        return evaluateInternal(cs, snapshot, bypassDirectSelfShadowBan);
+    }
+
+    /**
+     * Returns {@code true} when {@code snap} is inside a direct 1-on-1 DM or broadcast channel
+     * whose own peer is shadow-banned (no other participants share this feed).
+     */
+    public static boolean isDirectSelfShadowBanChat(State st, MessageSnapshot snap) {
+        if (st == null || snap == null) return false;
+        boolean isSelfPeerChat = snap.broadcastChannel || snap.privateChat || snap.dialogId > 0L;
+        if (!isSelfPeerChat) return false;
+        long dialogPid = MessageFilterConfig.normalizePeerId(snap.dialogId);
+        return dialogPid > 0L && st.isShadowBanned(dialogPid);
     }
 
     /**
@@ -348,7 +391,8 @@ public final class MessageFilterEngine {
         }
     }
 
-    private static MatchResult evaluateInternal(CompiledState cs, MessageSnapshot snap) {
+    private static MatchResult evaluateInternal(
+            CompiledState cs, MessageSnapshot snap, boolean bypassDirectSelfShadowBan) {
         long start = System.nanoTime();
         State st = cs.state;
 
@@ -371,15 +415,22 @@ public final class MessageFilterEngine {
 
         // 3. Shadow Ban (sender peer OR forwarded peer)
         if (!cs.shadowBanIds.isEmpty()) {
+            long dialogPid = MessageFilterConfig.normalizePeerId(snap.dialogId);
+            boolean isDirectSelfChat = bypassDirectSelfShadowBan
+                    && dialogPid > 0L
+                    && (snap.broadcastChannel || snap.privateChat || snap.dialogId > 0L)
+                    && cs.shadowBanIds.contains(dialogPid);
             long senderPid = MessageFilterConfig.normalizePeerId(snap.senderId);
-            if (senderPid > 0L && cs.shadowBanIds.contains(senderPid)) {
+            if (senderPid > 0L && cs.shadowBanIds.contains(senderPid)
+                    && !(isDirectSelfChat && senderPid == dialogPid)) {
                 String who = snap.senderName != null && !snap.senderName.isEmpty() ? snap.senderName : ("ID " + senderPid);
                 return new MatchResult(MatchKind.SHADOW_BAN, null, who,
                         Math.max(1L, (System.nanoTime() - start) / 1_000L));
             }
             if (st.filterForwardSource && snap.forwardPeerId != 0L) {
                 long fwdPid = MessageFilterConfig.normalizePeerId(snap.forwardPeerId);
-                if (fwdPid > 0L && cs.shadowBanIds.contains(fwdPid)) {
+                if (fwdPid > 0L && cs.shadowBanIds.contains(fwdPid)
+                        && !(isDirectSelfChat && fwdPid == dialogPid)) {
                     String who = snap.forwardSourceName != null && !snap.forwardSourceName.isEmpty()
                             ? snap.forwardSourceName : ("ID " + fwdPid);
                     return new MatchResult(MatchKind.SHADOW_BAN, null, who,

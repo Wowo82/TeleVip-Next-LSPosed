@@ -1,11 +1,8 @@
 package com.magiii.televipnext.features.ui;
 
 import android.app.Activity;
-import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.graphics.RenderEffect;
 import android.graphics.RuntimeShader;
-import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
@@ -16,6 +13,7 @@ import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.ConfigPreferences;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.hooks.MessageBubblePipeline;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.logging.Logger;
@@ -118,7 +116,6 @@ public class LiquidGlass {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final ThreadLocal<Boolean> IN_SHADER_VALIDATION = new ThreadLocal<>();
-    private static final ThreadLocal<Boolean> IN_BUBBLE_DRAW = new ThreadLocal<>();
     private static volatile int shaderPatchSupport = 0; // 0 = unknown, 1 = supported, -1 = disabled
 
     // --- Pure-Java unit-testable optical & flag helpers ---
@@ -795,94 +792,13 @@ public class LiquidGlass {
     }
 
     private static String hookMessageDrawable() {
-        Class<?> mdCls = ClassLoad.getClass(ClassNames.MESSAGE_DRAWABLE, Utils.classLoader, false);
-        if (mdCls == null) return null;
-
-        String drawName = Obfuscate.getMethodName("MessageDrawable", "drawWithPaint");
-        Method drawMethod = findInstanceMethod(mdCls, drawName, "draw", Canvas.class, Paint.class);
-        if (drawMethod == null) {
-            Logger.w("LiquidGlass: MessageDrawable.draw(Canvas, Paint) not found on " + mdCls.getName());
-            return null;
-        }
-
-        String alphaFieldName = Obfuscate.getFieldName("MessageDrawable", "alpha");
-        Field alphaField = ReflectHelper.findFieldIfExists(mdCls, alphaFieldName);
-        if (alphaField == null && !"alpha".equals(alphaFieldName)) {
-            alphaField = ReflectHelper.findFieldIfExists(mdCls, "alpha");
-        }
-        if (alphaField != null && (Modifier.isStatic(alphaField.getModifiers()) || alphaField.getType() != int.class)) {
-            alphaField = null;
-        }
-        if (alphaField != null) {
-            alphaField.setAccessible(true);
-        }
-        final Field fAlpha = alphaField;
-
-        drawMethod.setAccessible(true);
-        HMethod.hookMethod(drawMethod, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (Boolean.TRUE.equals(IN_BUBBLE_DRAW.get())) return;
-                int mode = getMode();
-                if (mode == MODE_OFF || mode == MODE_NO_BLUR) return;
-                int bubbleOpacity = getBubbleOpacity();
-                if (bubbleOpacity >= DEFAULT_BUBBLE_OPACITY) return;
-
-                boolean acquiredGuard = false;
-                Object target = param.thisObject;
-                if (target instanceof Drawable && fAlpha != null) {
-                    try {
-                        int origAlpha = fAlpha.getInt(target);
-                        int scaledAlpha = computeBubbleAlpha(origAlpha, bubbleOpacity);
-                        if (scaledAlpha != origAlpha) {
-                            IN_BUBBLE_DRAW.set(Boolean.TRUE);
-                            acquiredGuard = true;
-                            param.setObjectExtra("lgBubbleGuard", Boolean.TRUE);
-                            param.setObjectExtra("lgOrigBubbleAlpha", origAlpha);
-                            ((Drawable) target).setAlpha(scaledAlpha);
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-                if (param.args != null && param.args.length > 1 && param.args[1] instanceof Paint) {
-                    Paint paint = (Paint) param.args[1];
-                    int origPaintAlpha = paint.getAlpha();
-                    int scaledPaint = computeBubbleAlpha(origPaintAlpha, bubbleOpacity);
-                    if (scaledPaint != origPaintAlpha) {
-                        if (!acquiredGuard) {
-                            IN_BUBBLE_DRAW.set(Boolean.TRUE);
-                            acquiredGuard = true;
-                            param.setObjectExtra("lgBubbleGuard", Boolean.TRUE);
-                        }
-                        param.setObjectExtra("lgOrigPaintAlpha", origPaintAlpha);
-                        paint.setAlpha(scaledPaint);
-                    }
-                }
+        return MessageBubblePipeline.registerBubblePaintModifier(() -> {
+            int mode = getMode();
+            if (mode == MODE_OFF || mode == MODE_NO_BLUR) {
+                return DEFAULT_BUBBLE_OPACITY;
             }
-
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                if (!Boolean.TRUE.equals(param.getObjectExtra("lgBubbleGuard"))) {
-                    return;
-                }
-                try {
-                    Object origBubble = param.getObjectExtra("lgOrigBubbleAlpha");
-                    if (origBubble instanceof Integer && param.thisObject instanceof Drawable) {
-                        ((Drawable) param.thisObject).setAlpha((Integer) origBubble);
-                    }
-                    Object origPaint = param.getObjectExtra("lgOrigPaintAlpha");
-                    if (origPaint instanceof Integer && param.args != null
-                            && param.args.length > 1 && param.args[1] instanceof Paint) {
-                        ((Paint) param.args[1]).setAlpha((Integer) origPaint);
-                    }
-                } catch (Throwable ignored) {
-                } finally {
-                    IN_BUBBLE_DRAW.remove();
-                }
-            }
+            return getBubbleOpacity();
         });
-        return mdCls.getName() + "#" + drawMethod.getName()
-                + "(" + (fAlpha != null ? fAlpha.getName() : "noAlpha") + ")";
     }
 
     private static Method findStaticMethod(Class<?> cls, String resolvedName, String fallbackName, Class<?>... params) {

@@ -16,6 +16,7 @@ import android.view.ViewGroup;
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.hooks.MessageBubblePipeline;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
@@ -147,39 +148,22 @@ public class ShowMediaFileSize {
             Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL);
             if (cellCls == null) return;
 
-            initOverlayHook(cellCls);
+            initOverlayHook();
             initDurationHook(cellCls);
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
-    private static void initOverlayHook(Class<?> cellCls) {
-        String drawOverlaysName = Obfuscate.getMethodName("ChatMessageCell", "drawOverlays");
-        boolean hasDrawOverlays = drawOverlaysName != null
-                && ReflectHelper.findMethodExactIfExists(cellCls, drawOverlaysName, Canvas.class) != null;
-
-        String hookMethodName = hasDrawOverlays ? drawOverlaysName : "onDraw";
-        if (ReflectHelper.findMethodExactIfExists(cellCls, hookMethodName, Canvas.class) == null) {
-            return;
-        }
-
-        HMethod.hookMethod(cellCls, hookMethodName, Canvas.class, new BaseMethodHook() {
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                MediaFileSizeConfig.Config cfg = MediaFileSizeConfig.load();
-                if (!cfg.enabled) {
-                    return;
-                }
-                Object cell = param.thisObject;
-                if (!(cell instanceof View) || param.args == null || param.args.length == 0
-                        || !(param.args[0] instanceof Canvas)) {
-                    return;
-                }
-                try {
-                    drawBadge(cell, (Canvas) param.args[0], cfg);
-                } catch (Throwable ignored) {
-                }
+    private static void initOverlayHook() {
+        MessageBubblePipeline.registerOverlayDecorator((cell, canvas) -> {
+            MediaFileSizeConfig.Config cfg = MediaFileSizeConfig.load();
+            if (!cfg.enabled || cell == null || canvas == null) {
+                return;
+            }
+            try {
+                drawBadge(cell, canvas, cfg);
+            } catch (Throwable ignored) {
             }
         });
     }
