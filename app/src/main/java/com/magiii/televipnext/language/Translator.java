@@ -89,6 +89,12 @@ public class Translator {
         ConfigPreferences.putString(Keys.Language, normalized);
     }
 
+    public static void reloadFromPrefs() {
+        overrideLoaded = false;
+        cachedOverrideLang = null;
+        getSelectedLanguage();
+    }
+
     public static String getLanguageDisplayName(String langCode) {
         String normalized = normalizeLangCode(langCode);
         switch (normalized) {

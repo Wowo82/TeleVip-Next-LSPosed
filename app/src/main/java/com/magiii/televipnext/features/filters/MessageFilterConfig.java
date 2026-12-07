@@ -537,6 +537,14 @@ public final class MessageFilterConfig {
         notifyListeners();
     }
 
+    public static void reloadFromPrefs() {
+        synchronized (MessageFilterConfig.class) {
+            cachedState = loadFromPrefs();
+            VERSION.incrementAndGet();
+        }
+        notifyListeners();
+    }
+
     public static void setEnabled(boolean enabled) {
         State s = getMutableCopy();
         if (s.enabled == enabled) return;

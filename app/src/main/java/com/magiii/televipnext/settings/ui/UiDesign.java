@@ -65,6 +65,7 @@ public final class UiDesign {
     public static final int ICON_DEVICES = 16;
     public static final int ICON_BUG = 17;
     public static final int ICON_VAULT = 18;
+    public static final int ICON_BACKUP = 19;
 
     private UiDesign() {}
 
@@ -2328,6 +2329,35 @@ public final class UiDesign {
                             c.drawLine(12.2f, 15.4f, 12.2f, 16.5f, stroke);
                             c.drawLine(7.7f, 12.0f, 8.8f, 12.0f, stroke);
                             c.drawLine(15.6f, 12.0f, 16.7f, 12.0f, stroke);
+                            break;
+                        }
+                        case ICON_BACKUP: {
+                            // Bidirectional transfer arrows over a clean rounded tray (Export / Import)
+                            stroke.setStrokeWidth(1.9f);
+                            Path tray = new Path();
+                            tray.moveTo(4.6f, 15.2f);
+                            tray.lineTo(4.6f, 17.6f);
+                            tray.quadTo(4.6f, 19.4f, 6.4f, 19.4f);
+                            tray.lineTo(17.6f, 19.4f);
+                            tray.quadTo(19.4f, 19.4f, 19.4f, 17.6f);
+                            tray.lineTo(19.4f, 15.2f);
+                            c.drawPath(tray, stroke);
+
+                            // Left up arrow (export)
+                            c.drawLine(9.0f, 14.4f, 9.0f, 5.2f, stroke);
+                            Path upHead = new Path();
+                            upHead.moveTo(6.4f, 7.8f);
+                            upHead.lineTo(9.0f, 5.2f);
+                            upHead.lineTo(11.6f, 7.8f);
+                            c.drawPath(upHead, stroke);
+
+                            // Right down arrow (import)
+                            c.drawLine(15.0f, 5.2f, 15.0f, 14.4f, stroke);
+                            Path downHead = new Path();
+                            downHead.moveTo(12.4f, 11.8f);
+                            downHead.lineTo(15.0f, 14.4f);
+                            downHead.lineTo(17.6f, 11.8f);
+                            c.drawPath(downHead, stroke);
                             break;
                         }
                         case ICON_RESTART:

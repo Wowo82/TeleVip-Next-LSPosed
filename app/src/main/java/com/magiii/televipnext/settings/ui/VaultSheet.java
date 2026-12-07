@@ -35,6 +35,7 @@ import android.widget.Toast;
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
+import com.magiii.televipnext.Configs.VaultAccountStateBridge;
 import com.magiii.televipnext.features.messages.DeletedMessageDetailsSheet;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
 import com.magiii.televipnext.features.messages.SaveEditsHistory;
@@ -45,6 +46,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
+import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.vault.VaultBackupCodec;
 import com.magiii.televipnext.vault.VaultDatabase;
@@ -1070,6 +1072,7 @@ public final class VaultSheet {
         final boolean[] includeDeleted = {true};
         final boolean[] includeEdited = {true};
         final boolean[] includeMedia = {true};
+        final boolean[] includeAccountState = {true};
         final AtomicBoolean ioBusy = new AtomicBoolean(false);
 
         // 1. Storage Overview Card
@@ -1079,6 +1082,7 @@ public final class VaultSheet {
 
         final TextView delStatVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultTabDeleted), "0");
         final TextView editStatVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultTabEdited), "0");
+        final TextView accStateStatVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultAccountState), "0");
         final TextView dbSizeVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultStorageDb), "0 KB");
         final TextView mediaSizeVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultStorageMedia), "0 KB");
         final TextView totalSizeVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultStorageTotal), "0 KB");
@@ -1114,6 +1118,11 @@ public final class VaultSheet {
                 true, v -> includeMedia[0] = v);
         mediaRowHolder[0] = mediaRow;
         backupCard.addView(mediaRow);
+        backupCard.addView(CreditsSheet.createDivider(activity, p));
+        backupCard.addView(buildSwitchRow(activity, p, mediumTf, rtl,
+                Translator.get(Keys.VaultIncludeAccountState),
+                Translator.get(Keys.VaultIncludeAccountStateDesc),
+                true, v -> includeAccountState[0] = v));
 
         LinearLayout btnRow = new LinearLayout(activity);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1243,6 +1252,7 @@ public final class VaultSheet {
             final VaultModels.VaultStats st = db != null
                     ? db.getStats(account)
                     : new VaultModels.VaultStats(0, 0, 0, 0, 0, 0L, 0L);
+            final VaultModels.AccountState accState = VaultAccountStateBridge.captureForAccount(account);
             mainHandler.post(() -> {
                 if (dismissed.get() || activity.isFinishing()) return;
                 delStatVal.setText(String.valueOf(st.deletedCount));
@@ -1252,6 +1262,7 @@ public final class VaultSheet {
                         + ")")
                         : String.valueOf(st.editedMessageCount);
                 editStatVal.setText(editSummary);
+                accStateStatVal.setText(String.valueOf(accState.totalItemCount()));
                 dbSizeVal.setText(formatSize(st.dbBytes));
                 mediaSizeVal.setText(formatSize(st.mediaBytes));
                 totalSizeVal.setText(formatSize(st.totalBytes()));
@@ -1272,7 +1283,8 @@ public final class VaultSheet {
             final boolean incDel = includeDeleted[0];
             final boolean incEdit = includeEdited[0];
             final boolean incMedia = includeMedia[0] && incDel;
-            if (!incDel && !incEdit) {
+            final boolean incAccState = includeAccountState[0];
+            if (!incDel && !incEdit && !incAccState) {
                 UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, Translator.get(Keys.VaultExportEmpty));
                 return;
             }
@@ -1287,8 +1299,11 @@ public final class VaultSheet {
                     List<VaultModels.EditedRecord> editedList = (db != null && incEdit)
                             ? db.listAllEditRecords(account, 0L, MAX_EXPORT_RECORDS)
                             : Collections.emptyList();
+                    VaultModels.AccountState accState = incAccState
+                            ? VaultAccountStateBridge.captureForAccount(account)
+                            : VaultModels.AccountState.empty();
 
-                    if (deletedList.isEmpty() && editedList.isEmpty()) {
+                    if (deletedList.isEmpty() && editedList.isEmpty() && accState.isEmpty()) {
                         mainHandler.post(() -> {
                             ioBusy.set(false);
                             syncIoButtons.run();
@@ -1300,22 +1315,30 @@ public final class VaultSheet {
                         return;
                     }
 
+                    VaultAccountStateBridge.OwnerInfo owner = VaultAccountStateBridge.resolveOwnerInfo(account);
                     String fileName = "TeleVip_Vault_"
                             + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".zip";
                     ExportWriteOutcome outcome = writeVaultZipToDownloads(
-                            activity, fileName, deletedList, editedList, incMedia);
+                            activity, fileName, deletedList, editedList, incMedia,
+                            accState, owner.userId, owner.displayLabel);
 
                     mainHandler.post(() -> {
                         ioBusy.set(false);
                         syncIoButtons.run();
                         if (dismissed.get()) return;
                         if (outcome != null && outcome.savedTarget != null) {
-                            String msg = String.format(Locale.getDefault(),
+                            StringBuilder sb = new StringBuilder();
+                            sb.append(String.format(Locale.getDefault(),
                                     Translator.get(Keys.VaultExportSuccess),
                                     outcome.result.deletedCount,
                                     outcome.result.editedCount,
-                                    outcome.savedTarget);
-                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                                    outcome.savedTarget));
+                            if (outcome.result.accountStateCount > 0) {
+                                sb.append(" \u00B7 ").append(String.format(Locale.getDefault(),
+                                        Translator.get(Keys.VaultAccountStateCount),
+                                        outcome.result.accountStateCount));
+                            }
+                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, sb.toString());
                         } else {
                             UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                                     Translator.get(Keys.DeletedExportFailed));
@@ -1372,7 +1395,10 @@ public final class VaultSheet {
             String fileName,
             List<VaultModels.DeletedEntry> deletedList,
             List<VaultModels.EditedRecord> editedList,
-            boolean includeMedia) {
+            boolean includeMedia,
+            VaultModels.AccountState accountState,
+            long ownerUserId,
+            String ownerLabel) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 ContentValues cv = new ContentValues();
@@ -1386,7 +1412,8 @@ public final class VaultSheet {
                     try (OutputStream os = cr.openOutputStream(uri)) {
                         if (os != null) {
                             VaultBackupCodec.ExportResult res = VaultBackupCodec.exportToZip(
-                                    os, deletedList, editedList, includeMedia);
+                                    os, deletedList, editedList, includeMedia,
+                                    accountState, ownerUserId, ownerLabel);
                             wrote = true;
                             return new ExportWriteOutcome("Downloads/" + fileName, res);
                         }
@@ -1404,7 +1431,9 @@ public final class VaultSheet {
             File outFile = new File(baseDir, fileName);
             VaultBackupCodec.ExportResult res;
             try (FileOutputStream fos = new FileOutputStream(outFile)) {
-                res = VaultBackupCodec.exportToZip(fos, deletedList, editedList, includeMedia);
+                res = VaultBackupCodec.exportToZip(
+                        fos, deletedList, editedList, includeMedia,
+                        accountState, ownerUserId, ownerLabel);
             }
             return new ExportWriteOutcome(outFile.getName(), res);
         } catch (Throwable t) {
@@ -1428,38 +1457,137 @@ public final class VaultSheet {
             return;
         }
         MessageStorage.getStorage().post(() -> {
-            VaultBackupCodec.ImportBundle bundle = null;
+            VaultBackupCodec.BackupSummary summary = null;
             try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
                 if (is != null) {
-                    bundle = VaultBackupCodec.importFromStream(is, account, VaultMediaStore.getMediaDir());
+                    summary = VaultBackupCodec.inspectFromStream(is);
                 }
             } catch (Throwable t) {
                 Logger.e(t);
             }
 
-            if (bundle == null || !bundle.validFormat || bundle.totalEntries() == 0) {
-                postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder,
-                        Translator.get(Keys.DeletedImportFailed), onDone, null);
+            if (summary == null || !summary.validFormat || summary.totalEntries() == 0) {
+                String errMsg = (summary != null && summary.isSettingsBackup)
+                        ? Translator.get(Keys.VaultImportWrongSettingsFile)
+                        : Translator.get(Keys.DeletedImportFailed);
+                postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder, errMsg, onDone, null);
                 return;
             }
 
-            VaultDatabase db = VaultDatabase.getInstance();
-            int delSaved = 0;
-            int editSaved = 0;
-            if (db != null) {
-                for (VaultModels.DeletedEntry e : bundle.deletedEntries) {
-                    db.saveDeletedEntrySync(e);
-                    delSaved++;
-                }
-                for (VaultModels.EditedRecord r : bundle.editedRecords) {
-                    db.saveImportedEditRecordSync(r);
-                    editSaved++;
-                }
+            VaultAccountStateBridge.OwnerInfo currentOwner = VaultAccountStateBridge.resolveOwnerInfo(account);
+            if (summary.ownerUserId > 0L
+                    && currentOwner.userId > 0L
+                    && summary.ownerUserId != currentOwner.userId) {
+                final String backupOwnerStr = !summary.ownerLabel.isEmpty()
+                        ? (summary.ownerLabel + " (ID " + summary.ownerUserId + ")")
+                        : ("ID " + summary.ownerUserId);
+                final String currentOwnerStr = currentOwner.formattedSummary();
+                mainHandler.post(() -> {
+                    if (dismissed.get() || activity.isFinishing()) {
+                        if (onDone != null) onDone.run();
+                        return;
+                    }
+                    final AtomicBoolean confirmed = new AtomicBoolean(false);
+                    android.app.Dialog dlg = new UiDialog.Builder(activity)
+                            .setTitle(Translator.get(Keys.VaultAccountMismatchTitle))
+                            .setMessage(String.format(Locale.getDefault(),
+                                    Translator.get(Keys.VaultAccountMismatchMsg),
+                                    backupOwnerStr, currentOwnerStr))
+                            .setPositiveButton(Translator.get(Keys.VaultImportAnyway), () -> {
+                                confirmed.set(true);
+                                MessageStorage.getStorage().post(() -> executeVaultImport(
+                                        activity, uri, account, mainHandler, dismissed,
+                                        toastView, hideToastHolder, onDone, onImported));
+                            })
+                            .setNegativeButton(Translator.get(Keys.Cancel), null)
+                            .show();
+                    if (dlg != null) {
+                        dlg.setOnDismissListener(d -> mainHandler.post(() -> {
+                            if (!confirmed.get() && onDone != null) onDone.run();
+                        }));
+                    } else if (onDone != null) {
+                        onDone.run();
+                    }
+                });
+                return;
             }
-            String msg = String.format(Locale.getDefault(),
-                    Translator.get(Keys.VaultImportSuccess),
-                    delSaved, editSaved, bundle.mediaRestoredCount);
-            postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder, msg, onDone, onImported);
+
+            executeVaultImport(
+                    activity, uri, account, mainHandler, dismissed,
+                    toastView, hideToastHolder, onDone, onImported);
+        });
+    }
+
+    private static void executeVaultImport(
+            final Activity activity,
+            final Uri uri,
+            final int account,
+            final Handler mainHandler,
+            final AtomicBoolean dismissed,
+            final TextView toastView,
+            final Runnable[] hideToastHolder,
+            final Runnable onDone,
+            final Runnable onImported) {
+        VaultBackupCodec.ImportBundle bundle = null;
+        try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
+            if (is != null) {
+                bundle = VaultBackupCodec.importFromStream(is, account, VaultMediaStore.getMediaDir());
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+
+        if (bundle == null || !bundle.validFormat || bundle.totalEntries() == 0) {
+            postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder,
+                    Translator.get(Keys.DeletedImportFailed), onDone, null);
+            return;
+        }
+
+        VaultDatabase db = VaultDatabase.getInstance();
+        int delSaved = 0;
+        int editSaved = 0;
+        if (db != null) {
+            for (VaultModels.DeletedEntry e : bundle.deletedEntries) {
+                db.saveDeletedEntrySync(e);
+                delSaved++;
+            }
+            for (VaultModels.EditedRecord r : bundle.editedRecords) {
+                db.saveImportedEditRecordSync(r);
+                editSaved++;
+            }
+        }
+
+        VaultAccountStateBridge.ApplyOutcome accOutcome =
+                VaultAccountStateBridge.applyForAccount(account, bundle.accountState);
+
+        StringBuilder msgSb = new StringBuilder();
+        msgSb.append(String.format(Locale.getDefault(),
+                Translator.get(Keys.VaultImportSuccess),
+                delSaved, editSaved, bundle.mediaRestoredCount));
+        if (accOutcome.itemsApplied > 0) {
+            msgSb.append(" \u00B7 ").append(String.format(Locale.getDefault(),
+                    Translator.get(Keys.VaultAccountStateCount), accOutcome.itemsApplied));
+        }
+
+        final String finalMsg = msgSb.toString();
+        final boolean suggestRestart = accOutcome.needsRestart;
+        mainHandler.post(() -> {
+            if (onDone != null) onDone.run();
+            if (!dismissed.get()) {
+                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, finalMsg);
+                if (onImported != null) onImported.run();
+            } else if (!activity.isFinishing()) {
+                Toast.makeText(activity, finalMsg, Toast.LENGTH_SHORT).show();
+            }
+            if (suggestRestart && !activity.isFinishing()) {
+                new UiDialog.Builder(activity)
+                        .setTitle(Translator.get(Keys.RestartRequired))
+                        .setMessage(Translator.get(Keys.RestartRequiredPromptMessage))
+                        .setPositiveButton(Translator.get(Keys.RestartApp),
+                                () -> RestartTrampolineActivity.restartHost(activity))
+                        .setNegativeButton(Translator.get(Keys.RestartLater), null)
+                        .show();
+            }
         });
     }
 

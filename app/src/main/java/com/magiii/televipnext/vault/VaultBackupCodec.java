@@ -6,8 +6,11 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.magiii.televipnext.vault.VaultModels.AccountState;
+import com.magiii.televipnext.vault.VaultModels.ChatRefItem;
 import com.magiii.televipnext.vault.VaultModels.DeletedEntry;
 import com.magiii.televipnext.vault.VaultModels.EditedRecord;
+import com.magiii.televipnext.vault.VaultModels.ShadowBanItem;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
@@ -22,6 +25,8 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,11 +63,59 @@ public final class VaultBackupCodec {
         public final int deletedCount;
         public final int editedCount;
         public final int mediaFilesPacked;
+        public final int accountStateCount;
 
         public ExportResult(int deletedCount, int editedCount, int mediaFilesPacked) {
+            this(deletedCount, editedCount, mediaFilesPacked, 0);
+        }
+
+        public ExportResult(int deletedCount, int editedCount, int mediaFilesPacked, int accountStateCount) {
             this.deletedCount = deletedCount;
             this.editedCount = editedCount;
             this.mediaFilesPacked = mediaFilesPacked;
+            this.accountStateCount = accountStateCount;
+        }
+    }
+
+    /**
+     * Lightweight read-only inspection summary returned by {@link #inspectFromStream(InputStream)}
+     * without extracting or modifying any media files on disk.
+     */
+    public static final class BackupSummary {
+        public final boolean validFormat;
+        public final boolean isSettingsBackup;
+        public final long ownerUserId;
+        public final String ownerLabel;
+        public final long exportedAtMs;
+        public final int deletedCount;
+        public final int editedCount;
+        public final int accountStateCount;
+
+        public BackupSummary(
+                boolean validFormat,
+                boolean isSettingsBackup,
+                long ownerUserId,
+                String ownerLabel,
+                long exportedAtMs,
+                int deletedCount,
+                int editedCount,
+                int accountStateCount) {
+            this.validFormat = validFormat;
+            this.isSettingsBackup = isSettingsBackup;
+            this.ownerUserId = Math.max(0L, ownerUserId);
+            this.ownerLabel = ownerLabel != null ? ownerLabel : "";
+            this.exportedAtMs = Math.max(0L, exportedAtMs);
+            this.deletedCount = deletedCount;
+            this.editedCount = editedCount;
+            this.accountStateCount = accountStateCount;
+        }
+
+        public static BackupSummary invalid(boolean isSettingsBackup) {
+            return new BackupSummary(false, isSettingsBackup, 0L, "", 0L, 0, 0, 0);
+        }
+
+        public int totalEntries() {
+            return deletedCount + editedCount + accountStateCount;
         }
     }
 
@@ -71,16 +124,33 @@ public final class VaultBackupCodec {
         public final List<DeletedEntry> deletedEntries;
         public final List<EditedRecord> editedRecords;
         public final int mediaRestoredCount;
+        public final long ownerUserId;
+        public final String ownerLabel;
+        public final AccountState accountState;
 
         public ImportBundle(
                 boolean validFormat,
                 List<DeletedEntry> deletedEntries,
                 List<EditedRecord> editedRecords,
                 int mediaRestoredCount) {
+            this(validFormat, deletedEntries, editedRecords, mediaRestoredCount, 0L, "", AccountState.empty());
+        }
+
+        public ImportBundle(
+                boolean validFormat,
+                List<DeletedEntry> deletedEntries,
+                List<EditedRecord> editedRecords,
+                int mediaRestoredCount,
+                long ownerUserId,
+                String ownerLabel,
+                AccountState accountState) {
             this.validFormat = validFormat;
             this.deletedEntries = deletedEntries != null ? deletedEntries : Collections.emptyList();
             this.editedRecords = editedRecords != null ? editedRecords : Collections.emptyList();
             this.mediaRestoredCount = mediaRestoredCount;
+            this.ownerUserId = Math.max(0L, ownerUserId);
+            this.ownerLabel = ownerLabel != null ? ownerLabel : "";
+            this.accountState = accountState != null ? accountState : AccountState.empty();
         }
 
         public static ImportBundle invalid() {
@@ -88,7 +158,7 @@ public final class VaultBackupCodec {
         }
 
         public int totalEntries() {
-            return deletedEntries.size() + editedRecords.size();
+            return deletedEntries.size() + editedRecords.size() + accountState.totalItemCount();
         }
     }
 
@@ -106,10 +176,32 @@ public final class VaultBackupCodec {
             List<DeletedEntry> deletedEntries,
             List<EditedRecord> editedRecords,
             boolean includeMediaRefs) {
+        return serializeToJson(deletedEntries, editedRecords, includeMediaRefs, null, 0L, null);
+    }
+
+    /**
+     * Serializes the selected Vault modules (including optional account-scoped state and owner metadata)
+     * to canonical UTF-8 JSON. Only sanitized media basenames (never absolute paths) are written when
+     * {@code includeMediaRefs} is true.
+     */
+    public static String serializeToJson(
+            List<DeletedEntry> deletedEntries,
+            List<EditedRecord> editedRecords,
+            boolean includeMediaRefs,
+            AccountState accountState,
+            long ownerUserId,
+            String ownerLabel) {
         JsonObject root = new JsonObject();
         root.addProperty("format", FORMAT_ID);
         root.addProperty("version", SCHEMA_VERSION);
         root.addProperty("exported_at", System.currentTimeMillis());
+        if (ownerUserId > 0L) {
+            root.addProperty("owner_user_id", ownerUserId);
+        }
+        String cleanOwner = ownerLabel != null ? ownerLabel.trim() : "";
+        if (!cleanOwner.isEmpty()) {
+            root.addProperty("owner_label", cleanOwner);
+        }
 
         JsonObject modules = new JsonObject();
 
@@ -167,6 +259,11 @@ public final class VaultBackupCodec {
         }
         modules.add("edited_messages", editArr);
 
+        AccountState cleanState = sanitizeAccountState(accountState);
+        if (!cleanState.isEmpty()) {
+            modules.add("account_state", serializeAccountState(cleanState));
+        }
+
         root.add("modules", modules);
         return PRETTY_GSON.toJson(root) + "\n";
     }
@@ -180,6 +277,20 @@ public final class VaultBackupCodec {
             List<DeletedEntry> deletedEntries,
             List<EditedRecord> editedRecords,
             boolean includeMedia) throws IOException {
+        return exportToZip(out, deletedEntries, editedRecords, includeMedia, null, 0L, null);
+    }
+
+    /**
+     * Writes a unified {@code .zip} Vault bundle including optional account-scoped state and owner metadata.
+     */
+    public static ExportResult exportToZip(
+            OutputStream out,
+            List<DeletedEntry> deletedEntries,
+            List<EditedRecord> editedRecords,
+            boolean includeMedia,
+            AccountState accountState,
+            long ownerUserId,
+            String ownerLabel) throws IOException {
         if (out == null) throw new IOException("Output stream is null");
 
         List<DeletedEntry> safeDel = new ArrayList<>();
@@ -194,8 +305,10 @@ public final class VaultBackupCodec {
                 if (r != null && r.dialogId != 0L && r.msgId > 0 && !r.oldText.isEmpty()) safeEdit.add(r);
             }
         }
+        AccountState safeState = sanitizeAccountState(accountState);
 
-        String manifestJson = serializeToJson(safeDel, safeEdit, includeMedia);
+        String manifestJson = serializeToJson(
+                safeDel, safeEdit, includeMedia, safeState, ownerUserId, ownerLabel);
         byte[] manifestBytes = manifestJson.getBytes(StandardCharsets.UTF_8);
 
         int packedMedia = 0;
@@ -237,12 +350,92 @@ public final class VaultBackupCodec {
             zos.finish();
         }
 
-        return new ExportResult(safeDel.size(), safeEdit.size(), packedMedia);
+        return new ExportResult(safeDel.size(), safeEdit.size(), packedMedia, safeState.totalItemCount());
     }
 
     // =========================================================================
-    // IMPORT (AUTO-DETECTS .ZIP AND .JSON)
+    // INSPECT & IMPORT (AUTO-DETECTS .ZIP AND .JSON)
     // =========================================================================
+
+    /**
+     * Inspects a Vault {@code .zip} or {@code .json} stream without writing any media files to disk,
+     * allowing UI layers to validate format and warn on Telegram account mismatch before importing.
+     */
+    public static BackupSummary inspectFromStream(InputStream in) throws IOException {
+        if (in == null) return BackupSummary.invalid(false);
+        BufferedInputStream bis = new BufferedInputStream(in, 8192);
+        bis.mark(8);
+        byte[] header = new byte[4];
+        int read = readFully(bis, header);
+        bis.reset();
+
+        String manifestJson = null;
+        if (read >= 4
+                && (header[0] & 0xFF) == 0x50
+                && (header[1] & 0xFF) == 0x4B
+                && (header[2] & 0xFF) == 0x03
+                && (header[3] & 0xFF) == 0x04) {
+            int entryCount = 0;
+            try (ZipInputStream zis = new ZipInputStream(bis)) {
+                ZipEntry entry;
+                while ((entry = zis.getNextEntry()) != null) {
+                    entryCount++;
+                    if (entryCount > MAX_ZIP_ENTRIES) {
+                        return BackupSummary.invalid(false);
+                    }
+                    if (!entry.isDirectory()
+                            && isSafeZipEntryPath(entry.getName())
+                            && ZIP_MANIFEST_ENTRY.equals(entry.getName())) {
+                        manifestJson = readUtf8StreamBounded(zis, MAX_JSON_BYTES);
+                        zis.closeEntry();
+                        break;
+                    }
+                    zis.closeEntry();
+                }
+            } catch (Throwable ignored) {
+                return BackupSummary.invalid(false);
+            }
+        } else {
+            manifestJson = readUtf8StreamBounded(bis, MAX_JSON_BYTES);
+        }
+
+        if (manifestJson == null || manifestJson.trim().isEmpty()) {
+            return BackupSummary.invalid(false);
+        }
+        String trimmed = stripUtf8Bom(manifestJson).trim();
+        if (!trimmed.startsWith("{")) return BackupSummary.invalid(false);
+
+        final JsonObject root;
+        try {
+            JsonElement el = JsonParser.parseString(trimmed);
+            if (!el.isJsonObject()) return BackupSummary.invalid(false);
+            root = el.getAsJsonObject();
+        } catch (Throwable ignored) {
+            return BackupSummary.invalid(false);
+        }
+
+        String format = getString(root, "format", "");
+        if ("televip_settings".equals(format)) {
+            return BackupSummary.invalid(true);
+        }
+        if (!FORMAT_ID.equals(format)) {
+            return BackupSummary.invalid(false);
+        }
+        ImportBundle parsed = parseFromJson(trimmed, 0, Collections.emptyMap());
+        if (!parsed.validFormat) {
+            return BackupSummary.invalid(false);
+        }
+        long exportedAt = getLong(root, "exported_at", 0L);
+        return new BackupSummary(
+                true,
+                false,
+                parsed.ownerUserId,
+                parsed.ownerLabel,
+                exportedAt,
+                parsed.deletedEntries.size(),
+                parsed.editedRecords.size(),
+                parsed.accountState.totalItemCount());
+    }
 
     /**
      * Imports a Vault backup from {@code in}, automatically detecting whether the stream is a
@@ -344,7 +537,14 @@ public final class VaultBackupCodec {
             }
 
             if (mediaDir == null || stagedMedia.isEmpty()) {
-                return new ImportBundle(true, parsed.deletedEntries, parsed.editedRecords, 0);
+                return new ImportBundle(
+                        true,
+                        parsed.deletedEntries,
+                        parsed.editedRecords,
+                        0,
+                        parsed.ownerUserId,
+                        parsed.ownerLabel,
+                        parsed.accountState);
             }
 
             // Atomically commit only referenced media files into mediaDir (respecting total cap)
@@ -387,7 +587,14 @@ public final class VaultBackupCodec {
                 }
             }
 
-            return new ImportBundle(true, committedDeleted, parsed.editedRecords, committedByStagedPath.size());
+            return new ImportBundle(
+                    true,
+                    committedDeleted,
+                    parsed.editedRecords,
+                    committedByStagedPath.size(),
+                    parsed.ownerUserId,
+                    parsed.ownerLabel,
+                    parsed.accountState);
         } finally {
             if (stagingDir != null) {
                 deleteDirRecursively(stagingDir);
@@ -499,7 +706,170 @@ public final class VaultBackupCodec {
             }
         }
 
-        return new ImportBundle(true, deletedOut, editedOut, 0);
+        long ownerUserId = Math.max(0L, getLong(root, "owner_user_id", 0L));
+        String ownerLabel = getString(root, "owner_label", "");
+        AccountState accountState = parseAccountState(modules.get("account_state"));
+
+        return new ImportBundle(true, deletedOut, editedOut, 0, ownerUserId, ownerLabel, accountState);
+    }
+
+    private static AccountState sanitizeAccountState(AccountState state) {
+        if (state == null) return AccountState.empty();
+
+        Set<Long> seenPins = new LinkedHashSet<>();
+        List<Long> cleanPins = new ArrayList<>();
+        if (state.localPinnedDialogs != null) {
+            for (Long id : state.localPinnedDialogs) {
+                if (id != null && id != 0L && seenPins.add(id)) {
+                    cleanPins.add(id);
+                }
+            }
+        }
+
+        int cleanAllIdx = state.localAllChatsIndex > 0 ? state.localAllChatsIndex : -1;
+
+        LinkedHashMap<Long, String> cleanExcluded = new LinkedHashMap<>();
+        if (state.deletedExcludedChats != null) {
+            for (Map.Entry<Long, String> e : state.deletedExcludedChats.entrySet()) {
+                if (e.getKey() == null || e.getKey() == 0L) continue;
+                String title = e.getValue() != null ? e.getValue().trim() : "";
+                cleanExcluded.put(e.getKey(), title.isEmpty() ? String.valueOf(e.getKey()) : title);
+            }
+        }
+
+        Set<Long> seenBans = new LinkedHashSet<>();
+        List<ShadowBanItem> cleanBans = new ArrayList<>();
+        if (state.filterShadowBans != null) {
+            for (ShadowBanItem b : state.filterShadowBans) {
+                if (b == null) continue;
+                long pid = Math.abs(b.peerId);
+                if (pid <= 0L || !seenBans.add(pid)) continue;
+                cleanBans.add(new ShadowBanItem(pid, b.username.trim(), b.displayName.trim()));
+            }
+        }
+
+        LinkedHashMap<Long, ChatRefItem> cleanWhitelist = new LinkedHashMap<>();
+        if (state.filterWhitelistedChats != null) {
+            for (ChatRefItem c : state.filterWhitelistedChats) {
+                if (c == null || c.dialogId == 0L) continue;
+                cleanWhitelist.put(c.dialogId, new ChatRefItem(c.dialogId, c.title.trim()));
+            }
+        }
+
+        return new AccountState(
+                cleanPins,
+                cleanAllIdx,
+                cleanExcluded,
+                cleanBans,
+                new ArrayList<>(cleanWhitelist.values()));
+    }
+
+    private static JsonObject serializeAccountState(AccountState state) {
+        JsonObject obj = new JsonObject();
+        if (!state.localPinnedDialogs.isEmpty()) {
+            JsonArray arr = new JsonArray();
+            for (Long id : state.localPinnedDialogs) {
+                arr.add(id);
+            }
+            obj.add("local_pinned_dialogs", arr);
+        }
+        if (state.localAllChatsIndex > 0) {
+            obj.addProperty("local_all_chats_index", state.localAllChatsIndex);
+        }
+        if (!state.deletedExcludedChats.isEmpty()) {
+            JsonArray arr = new JsonArray();
+            for (Map.Entry<Long, String> e : state.deletedExcludedChats.entrySet()) {
+                JsonObject item = new JsonObject();
+                item.addProperty("dialog_id", e.getKey());
+                item.addProperty("title", e.getValue());
+                arr.add(item);
+            }
+            obj.add("deleted_excluded_chats", arr);
+        }
+        if (!state.filterShadowBans.isEmpty()) {
+            JsonArray arr = new JsonArray();
+            for (ShadowBanItem b : state.filterShadowBans) {
+                JsonObject item = new JsonObject();
+                item.addProperty("peer_id", b.peerId);
+                if (!b.username.isEmpty()) item.addProperty("username", b.username);
+                if (!b.displayName.isEmpty()) item.addProperty("display_name", b.displayName);
+                arr.add(item);
+            }
+            obj.add("filter_shadow_bans", arr);
+        }
+        if (!state.filterWhitelistedChats.isEmpty()) {
+            JsonArray arr = new JsonArray();
+            for (ChatRefItem c : state.filterWhitelistedChats) {
+                JsonObject item = new JsonObject();
+                item.addProperty("dialog_id", c.dialogId);
+                if (!c.title.isEmpty()) item.addProperty("title", c.title);
+                arr.add(item);
+            }
+            obj.add("filter_whitelisted_chats", arr);
+        }
+        return obj;
+    }
+
+    private static AccountState parseAccountState(JsonElement el) {
+        if (el == null || !el.isJsonObject()) return AccountState.empty();
+        JsonObject obj = el.getAsJsonObject();
+
+        List<Long> pins = new ArrayList<>();
+        JsonElement pinsEl = obj.get("local_pinned_dialogs");
+        if (pinsEl != null && pinsEl.isJsonArray()) {
+            for (JsonElement item : pinsEl.getAsJsonArray()) {
+                if (item != null && item.isJsonPrimitive() && item.getAsJsonPrimitive().isNumber()) {
+                    try {
+                        long id = item.getAsLong();
+                        if (id != 0L) pins.add(id);
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+
+        int allIdx = getInt(obj, "local_all_chats_index", -1);
+
+        LinkedHashMap<Long, String> excluded = new LinkedHashMap<>();
+        JsonElement excEl = obj.get("deleted_excluded_chats");
+        if (excEl != null && excEl.isJsonArray()) {
+            for (JsonElement item : excEl.getAsJsonArray()) {
+                if (item == null || !item.isJsonObject()) continue;
+                JsonObject jo = item.getAsJsonObject();
+                long did = getLong(jo, "dialog_id", 0L);
+                if (did == 0L) continue;
+                String title = getString(jo, "title", "");
+                excluded.put(did, title.isEmpty() ? String.valueOf(did) : title);
+            }
+        }
+
+        List<ShadowBanItem> bans = new ArrayList<>();
+        JsonElement bansEl = obj.get("filter_shadow_bans");
+        if (bansEl != null && bansEl.isJsonArray()) {
+            for (JsonElement item : bansEl.getAsJsonArray()) {
+                if (item == null || !item.isJsonObject()) continue;
+                JsonObject jo = item.getAsJsonObject();
+                long pid = Math.abs(getLong(jo, "peer_id", 0L));
+                if (pid <= 0L) continue;
+                bans.add(new ShadowBanItem(
+                        pid,
+                        getString(jo, "username", ""),
+                        getString(jo, "display_name", "")));
+            }
+        }
+
+        List<ChatRefItem> whitelist = new ArrayList<>();
+        JsonElement wlEl = obj.get("filter_whitelisted_chats");
+        if (wlEl != null && wlEl.isJsonArray()) {
+            for (JsonElement item : wlEl.getAsJsonArray()) {
+                if (item == null || !item.isJsonObject()) continue;
+                JsonObject jo = item.getAsJsonObject();
+                long did = getLong(jo, "dialog_id", 0L);
+                if (did == 0L) continue;
+                whitelist.add(new ChatRefItem(did, getString(jo, "title", "")));
+            }
+        }
+
+        return sanitizeAccountState(new AccountState(pins, allIdx, excluded, bans, whitelist));
     }
 
     /**

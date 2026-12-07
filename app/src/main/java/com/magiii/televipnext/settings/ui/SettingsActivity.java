@@ -878,6 +878,19 @@ public class SettingsActivity {
                     Translator.get(Keys.VaultSubtitle),
                     null, vaultExtra);
             toolsColTop.addView(vaultCard, marginLp(hMargin, 0, hMargin, bMargin));
+
+            indexingSectionTitle = Translator.get(Keys.SettingsBackupTitle);
+            LinearLayout settingsBackupCard = buildSettingsBackupEntryCard(p);
+            String backupExtra = Translator.get(Keys.SettingsBackupExportFile) + " "
+                    + Translator.get(Keys.SettingsBackupImportFile) + " "
+                    + Translator.get(Keys.SettingsBackupCopyJson) + " "
+                    + Translator.get(Keys.SettingsBackupPasteJson)
+                    + " settings config backup restore export import json clipboard profile sao luu khoi phuc cau hinh";
+            registerSearchEntry(Keys.SettingsBackupTitle, settingsBackupCard,
+                    Translator.get(Keys.SettingsBackupTitle),
+                    Translator.get(Keys.SettingsBackupSubtitle),
+                    null, backupExtra);
+            toolsColTop.addView(settingsBackupCard, marginLp(hMargin, 0, hMargin, bMargin));
         }
 
         // Render feature sections as grouped surface cards styled by the active UiStyle
@@ -1106,6 +1119,80 @@ public class SettingsActivity {
         refreshSummary.run();
 
         row.setOnClickListener(v -> VaultSheet.show(context, p, refreshSummary));
+        card.addView(row);
+        return card;
+    }
+
+    private LinearLayout buildSettingsBackupEntryCard(UiDesign.Palette p) {
+        LinearLayout card = createSurfaceCard(p);
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+        row.setMinimumHeight(dp(60));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        ImageView iconBadge = new ImageView(context);
+        iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                p, Color.rgb(14, 165, 233), dp(9), UiDesign.ICON_BACKUP, Color.WHITE));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(34), dp(34));
+
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+
+        TextView titleTv = new TextView(context);
+        titleTv.setText(Translator.get(Keys.SettingsBackupTitle));
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(titleTv);
+
+        TextView subTv = new TextView(context);
+        subTv.setText(Translator.get(Keys.SettingsBackupSubtitle));
+        subTv.setTextColor(p.textSecondary);
+        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        subTv.setLineSpacing(dp(2f), 1.0f);
+        subTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(2f);
+        textCol.addView(subTv, subLp);
+
+        TextView openPill = new TextView(context);
+        openPill.setText(Translator.get(Keys.VaultOpenBtn));
+        openPill.setTextColor(p.accentBlue);
+        openPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        openPill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        openPill.setSingleLine(true);
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(p.accentSoft);
+        pillBg.setCornerRadius(dp(10));
+        openPill.setBackground(pillBg);
+        openPill.setPadding(dp(10), dp(4), dp(10), dp(4));
+
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (isRtl) {
+            pillLp.rightMargin = dp(12);
+            iconLp.leftMargin = dp(14);
+            row.addView(openPill, pillLp);
+            row.addView(textCol, textLp);
+            row.addView(iconBadge, iconLp);
+        } else {
+            iconLp.rightMargin = dp(14);
+            pillLp.leftMargin = dp(10);
+            row.addView(iconBadge, iconLp);
+            row.addView(textCol, textLp);
+            row.addView(openPill, pillLp);
+        }
+
+        row.setOnClickListener(v -> SettingsBackupSheet.show(context, p, this::onUiStyleChanged));
         card.addView(row);
         return card;
     }

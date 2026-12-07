@@ -1570,6 +1570,18 @@ public final class LocalPinnedChats {
         return getIntFieldSafe(baseController, "currentAccount");
     }
 
+    public static List<Long> getLocalPinnedDialogIds(int account) {
+        synchronized (LOCK) {
+            return loadLocalExtraPinsLocked(account);
+        }
+    }
+
+    public static void setLocalPinnedDialogIds(int account, List<Long> ids) {
+        synchronized (LOCK) {
+            saveLocalExtraPinsLocked(account, copyDeduplicated(ids));
+        }
+    }
+
     private static List<Long> loadLocalExtraPinsLocked(int account) {
         if (!ConfigPreferences.isInitialized()) return new ArrayList<>();
         return parseDialogIdList(ConfigPreferences.getString(PREF_KEY_PREFIX + account));

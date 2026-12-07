@@ -408,6 +408,12 @@ public class LiquidGlass {
                 getChromatic(), getBubbleOpacity(), isExpandAll());
     }
 
+    public static void reloadFromPrefs() {
+        if (isSupported()) {
+            bumpAndRefresh();
+        }
+    }
+
     private static void bumpAndRefresh() {
         configGeneration++;
         refreshAll();

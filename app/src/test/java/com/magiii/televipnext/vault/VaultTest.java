@@ -2,8 +2,11 @@ package com.magiii.televipnext.vault;
 
 import com.magiii.televipnext.features.messages.EditHistorySheet;
 import com.magiii.televipnext.features.messages.SaveEditsHistory;
+import com.magiii.televipnext.vault.VaultModels.AccountState;
+import com.magiii.televipnext.vault.VaultModels.ChatRefItem;
 import com.magiii.televipnext.vault.VaultModels.DeletedEntry;
 import com.magiii.televipnext.vault.VaultModels.EditedRecord;
+import com.magiii.televipnext.vault.VaultModels.ShadowBanItem;
 
 import org.junit.Test;
 
@@ -15,7 +18,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -221,6 +226,79 @@ public class VaultTest {
         } catch (Exception ex) {
             throw new AssertionError(ex);
         }
+    }
+
+    @Test
+    public void accountStateAndOwnerMetadataRoundTripInZipAndInspect() throws Exception {
+        Map<Long, String> excluded = new LinkedHashMap<>();
+        excluded.put(-100555L, "Work Chat");
+        excluded.put(0L, "Invalid");
+        excluded.put(444L, "");
+
+        AccountState state = new AccountState(
+                Arrays.asList(-100111L, 222L, -100111L, 0L),
+                3,
+                excluded,
+                Arrays.asList(
+                        new ShadowBanItem(998877L, "spam_bot", "Spammer"),
+                        new ShadowBanItem(-998877L, "dup", "Dup"),
+                        new ShadowBanItem(0L, "zero", "Zero")),
+                Arrays.asList(
+                        new ChatRefItem(-100777L, "VIP Group"),
+                        new ChatRefItem(0L, "Invalid")));
+
+        ByteArrayOutputStream zipOut = new ByteArrayOutputStream();
+        VaultBackupCodec.ExportResult exp = VaultBackupCodec.exportToZip(
+                zipOut,
+                Collections.emptyList(),
+                Collections.emptyList(),
+                false,
+                state,
+                123456789L,
+                "Alice (@alice)");
+
+        assertEquals(0, exp.deletedCount);
+        assertEquals(0, exp.editedCount);
+        assertEquals(0, exp.mediaFilesPacked);
+        // 2 pins + 1 folder index + 2 excluded + 1 shadow-ban + 1 whitelisted = 7
+        assertEquals(7, exp.accountStateCount);
+
+        byte[] zipBytes = zipOut.toByteArray();
+
+        // Read-only inspect detects owner & account state without writing to disk
+        VaultBackupCodec.BackupSummary summary = VaultBackupCodec.inspectFromStream(
+                new ByteArrayInputStream(zipBytes));
+        assertTrue(summary.validFormat);
+        assertFalse(summary.isSettingsBackup);
+        assertEquals(123456789L, summary.ownerUserId);
+        assertEquals("Alice (@alice)", summary.ownerLabel);
+        assertEquals(7, summary.accountStateCount);
+        assertEquals(7, summary.totalEntries());
+
+        // Full import restores exact AccountState
+        VaultBackupCodec.ImportBundle imported = VaultBackupCodec.importFromStream(
+                new ByteArrayInputStream(zipBytes), 2, null);
+        assertTrue(imported.validFormat);
+        assertEquals(123456789L, imported.ownerUserId);
+        assertEquals("Alice (@alice)", imported.ownerLabel);
+        assertEquals(Arrays.asList(-100111L, 222L), imported.accountState.localPinnedDialogs);
+        assertEquals(3, imported.accountState.localAllChatsIndex);
+        assertEquals(2, imported.accountState.deletedExcludedChats.size());
+        assertEquals("Work Chat", imported.accountState.deletedExcludedChats.get(-100555L));
+        assertEquals("444", imported.accountState.deletedExcludedChats.get(444L));
+        assertEquals(1, imported.accountState.filterShadowBans.size());
+        assertEquals(998877L, imported.accountState.filterShadowBans.get(0).peerId);
+        assertEquals("spam_bot", imported.accountState.filterShadowBans.get(0).username);
+        assertEquals(1, imported.accountState.filterWhitelistedChats.size());
+        assertEquals(-100777L, imported.accountState.filterWhitelistedChats.get(0).dialogId);
+        assertEquals("VIP Group", imported.accountState.filterWhitelistedChats.get(0).title);
+
+        // Inspecting a Settings Config JSON flags isSettingsBackup cleanly
+        String settingsJson = "{\"format\":\"televip_settings\",\"version\":1,\"settings\":{}}";
+        VaultBackupCodec.BackupSummary wrong = VaultBackupCodec.inspectFromStream(
+                new ByteArrayInputStream(settingsJson.getBytes(StandardCharsets.UTF_8)));
+        assertFalse(wrong.validFormat);
+        assertTrue(wrong.isSettingsBackup);
     }
 
     private static void deleteRecursively(File f) {

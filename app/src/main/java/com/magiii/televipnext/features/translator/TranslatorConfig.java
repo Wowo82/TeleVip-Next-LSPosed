@@ -175,6 +175,20 @@ public final class TranslatorConfig {
         }
     }
 
+    public static void reloadFromPrefs() {
+        synchronized (TranslatorConfig.class) {
+            cachedState = loadFromPrefs();
+            VERSION.incrementAndGet();
+        }
+        for (Runnable r : LISTENERS) {
+            try {
+                r.run();
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+    }
+
     public static String normalizeProvider(String raw) {
         if (raw == null) return PROVIDER_GOOGLE;
         String clean = raw.trim().toLowerCase(Locale.US);

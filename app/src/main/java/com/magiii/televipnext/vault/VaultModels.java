@@ -1,5 +1,11 @@
 package com.magiii.televipnext.vault;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 /**
  * Immutable domain models shared across {@link VaultDatabase}, {@link VaultBackupCodec},
  * message hooks, and Vault UI screens.
@@ -207,6 +213,85 @@ public final class VaultModels {
 
         public int totalItems() {
             return deletedCount + editedMessageCount;
+        }
+    }
+
+    /**
+     * Pure value record for a shadow-banned Telegram peer stored in account-scoped Vault backups.
+     */
+    public static final class ShadowBanItem {
+        public final long peerId;
+        public final String username;
+        public final String displayName;
+
+        public ShadowBanItem(long peerId, String username, String displayName) {
+            this.peerId = peerId;
+            this.username = safe(username);
+            this.displayName = safe(displayName);
+        }
+    }
+
+    /**
+     * Pure value record for an account-scoped Telegram chat reference (dialog ID + label).
+     */
+    public static final class ChatRefItem {
+        public final long dialogId;
+        public final String title;
+
+        public ChatRefItem(long dialogId, String title) {
+            this.dialogId = dialogId;
+            this.title = safe(title);
+        }
+    }
+
+    /**
+     * Account-scoped personal state tied strictly to one Telegram account
+     * ({@code dialog_id}s, {@code peer_id}s, and per-account folder slot).
+     * Never exported inside portable app-wide Settings backups.
+     */
+    public static final class AccountState {
+        public final List<Long> localPinnedDialogs;
+        /** Custom position of the "All" folder tab for this account, or {@code -1} if unset. */
+        public final int localAllChatsIndex;
+        public final Map<Long, String> deletedExcludedChats;
+        public final List<ShadowBanItem> filterShadowBans;
+        public final List<ChatRefItem> filterWhitelistedChats;
+
+        public AccountState(
+                List<Long> localPinnedDialogs,
+                int localAllChatsIndex,
+                Map<Long, String> deletedExcludedChats,
+                List<ShadowBanItem> filterShadowBans,
+                List<ChatRefItem> filterWhitelistedChats) {
+            this.localPinnedDialogs = localPinnedDialogs != null
+                    ? Collections.unmodifiableList(new ArrayList<>(localPinnedDialogs))
+                    : Collections.emptyList();
+            this.localAllChatsIndex = localAllChatsIndex > 0 ? localAllChatsIndex : -1;
+            this.deletedExcludedChats = deletedExcludedChats != null
+                    ? Collections.unmodifiableMap(new LinkedHashMap<>(deletedExcludedChats))
+                    : Collections.emptyMap();
+            this.filterShadowBans = filterShadowBans != null
+                    ? Collections.unmodifiableList(new ArrayList<>(filterShadowBans))
+                    : Collections.emptyList();
+            this.filterWhitelistedChats = filterWhitelistedChats != null
+                    ? Collections.unmodifiableList(new ArrayList<>(filterWhitelistedChats))
+                    : Collections.emptyList();
+        }
+
+        public static AccountState empty() {
+            return new AccountState(null, -1, null, null, null);
+        }
+
+        public boolean isEmpty() {
+            return totalItemCount() == 0;
+        }
+
+        public int totalItemCount() {
+            return localPinnedDialogs.size()
+                    + (localAllChatsIndex > 0 ? 1 : 0)
+                    + deletedExcludedChats.size()
+                    + filterShadowBans.size()
+                    + filterWhitelistedChats.size();
         }
     }
 

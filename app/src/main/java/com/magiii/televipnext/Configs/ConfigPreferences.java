@@ -6,6 +6,11 @@ import android.content.SharedPreferences;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.logging.Logger;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+
 public class ConfigPreferences {
 
     private static SharedPreferences sharedPreferences;
@@ -87,6 +92,56 @@ public class ConfigPreferences {
             sharedPreferences.edit().remove(key).apply();
         } catch (Throwable t){
             Logger.e(t);
+        }
+    }
+
+    /**
+     * Returns an immutable point-in-time snapshot of all entries stored in {@code TeleVip} prefs.
+     */
+    public static Map<String, Object> getAllSnapshot() {
+        if (sharedPreferences == null) return Collections.emptyMap();
+        try {
+            Map<String, ?> all = sharedPreferences.getAll();
+            if (all == null || all.isEmpty()) return Collections.emptyMap();
+            return new LinkedHashMap<>(all);
+        } catch (Throwable t) {
+            Logger.e(t);
+            return Collections.emptyMap();
+        }
+    }
+
+    /**
+     * Atomically removes {@code keysToRemove} and writes typed {@code values} ({@link Boolean},
+     * {@link Integer}, or {@link String}) in a single {@link SharedPreferences.Editor} transaction.
+     */
+    public static boolean applyBatch(Map<String, Object> values, Set<String> keysToRemove) {
+        if (sharedPreferences == null) return false;
+        try {
+            SharedPreferences.Editor editor = sharedPreferences.edit();
+            if (keysToRemove != null) {
+                for (String key : keysToRemove) {
+                    if (key != null) editor.remove(key);
+                }
+            }
+            if (values != null) {
+                for (Map.Entry<String, Object> entry : values.entrySet()) {
+                    String key = entry.getKey();
+                    Object val = entry.getValue();
+                    if (key == null) continue;
+                    if (val instanceof Boolean) {
+                        editor.putBoolean(key, (Boolean) val);
+                    } else if (val instanceof Integer) {
+                        editor.putInt(key, (Integer) val);
+                    } else if (val instanceof String) {
+                        editor.putString(key, (String) val);
+                    }
+                }
+            }
+            editor.apply();
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
         }
     }
 

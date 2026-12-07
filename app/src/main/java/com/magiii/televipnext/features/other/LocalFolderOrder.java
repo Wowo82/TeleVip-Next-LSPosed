@@ -296,6 +296,14 @@ public final class LocalFolderOrder {
         return m;
     }
 
+    public static int getLocalAllChatsIndex(int account) {
+        return loadAllChatsIndex(account);
+    }
+
+    public static void setLocalAllChatsIndex(int account, int index) {
+        saveAllChatsIndex(account, index);
+    }
+
     private static void saveAllChatsIndex(int account, int index) {
         if (!ConfigPreferences.isInitialized()) return;
         ConfigPreferences.putInt(PREF_KEY_PREFIX + account, Math.max(0, index));
