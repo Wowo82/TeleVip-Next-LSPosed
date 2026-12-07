@@ -1748,8 +1748,16 @@ final class CoreMappingResolver {
                         : null;
                 String pinDialogMeth = ctx.methodMap.get("MessagesController#pinDialog");
                 if (mcDesc != null && pinDialogMeth != null) {
-                    for (DexScanner.FieldInfo sf : scanner.getReadStaticFieldsInMethod(
-                            mcDesc, pinDialogMeth, null, notifCenterDesc)) {
+                    String[] pinParams = new String[]{
+                            "J", "Z", ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer"), "J"
+                    };
+                    List<DexScanner.FieldInfo> pinReads = scanner.getReadStaticFieldsInMethod(
+                            mcDesc, pinDialogMeth, pinParams, notifCenterDesc);
+                    if (pinReads.isEmpty()) {
+                        pinReads = scanner.getReadStaticFieldsInMethod(
+                                mcDesc, pinDialogMeth, null, notifCenterDesc);
+                    }
+                    for (DexScanner.FieldInfo sf : pinReads) {
                         if ("I".equals(sf.typeDesc)) {
                             ctx.addField("NotificationCenter", "dialogsNeedReload", sf.name);
                             break;

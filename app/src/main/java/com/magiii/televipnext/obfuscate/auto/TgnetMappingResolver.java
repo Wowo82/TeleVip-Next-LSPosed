@@ -444,6 +444,8 @@ final class TgnetMappingResolver {
         ctorTargets.put(0x4203998f, ClassNames.TL_MESSAGES_TRANSLATED_RICH_MESSAGE);
         ctorTargets.put(0x751f3146, ClassNames.TL_TEXT_WITH_ENTITIES);
         ctorTargets.put(0xc4b9f9bb, ClassNames.TL_ERROR);
+        ctorTargets.put(0xa731e257, ClassNames.TL_MESSAGES_TOGGLE_DIALOG_PIN);
+        ctorTargets.put(0x3b1adf37, ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS);
 
         // Peer, InputPeer, Dialog & Document concrete subtypes
         final String PEER_USER_KEY = "_TL_peerUser";

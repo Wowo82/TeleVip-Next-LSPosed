@@ -76,8 +76,6 @@ public final class LocalPinnedChats {
     private static volatile Method cachedSetDialogsPinnedMethod;
     private static volatile Class<?> cachedMsgCtrlClass;
     private static volatile Class<?> cachedMsgStorageClass;
-    private static volatile Class<?> cachedTogglePinClass;
-    private static volatile Class<?> cachedReorderPinnedClass;
     private static volatile Class<?> cachedGetPinnedClass;
     private static volatile Class<?> cachedGetDialogsClass;
     private static volatile Class<?> cachedLeaveChannelClass;
@@ -926,8 +924,6 @@ public final class LocalPinnedChats {
         // intercept pin/reorder RPCs before they are posted to Utilities.stageQueue.
         Method hubMethod = findSendRequestHubMethod(cmCls, tlObjCls, reqDelCls);
         if (hubMethod == null) return;
-        cachedTogglePinClass = ClassLoad.getClass(ClassNames.TL_MESSAGES_TOGGLE_DIALOG_PIN, Utils.classLoader, false);
-        cachedReorderPinnedClass = ClassLoad.getClass(ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS, Utils.classLoader, false);
         cachedGetPinnedClass = ClassLoad.getClass(ClassNames.TL_MESSAGES_GET_PINNED_DIALOGS, Utils.classLoader, false);
         cachedGetDialogsClass = ClassLoad.getClass(ClassNames.TL_MESSAGES_GET_DIALOGS, Utils.classLoader, false);
         cachedLeaveChannelClass = ClassLoad.getClass(ClassNames.TL_CHANNELS_LEAVE_CHANNEL, Utils.classLoader, false);
@@ -972,7 +968,7 @@ public final class LocalPinnedChats {
             int account = getAccountIndex(param.thisObject);
 
             // 1. Toggle dialog pin RPC
-            if (cachedTogglePinClass != null && cachedTogglePinClass.isInstance(req)) {
+            if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_TOGGLE_DIALOG_PIN, "TL_messages_toggleDialogPin")) {
                 if (Boolean.TRUE.equals(SUPPRESS_TOGGLE_PIN_RPC.get())) {
                     param.setResult(0);
                     invokeDelegateWithBoolTrue(origDelegate);
@@ -981,7 +977,7 @@ public final class LocalPinnedChats {
             }
 
             // 2. Reorder pinned dialogs RPC (folder_id == 0)
-            if (cachedReorderPinnedClass != null && cachedReorderPinnedClass.isInstance(req)) {
+            if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS, "TL_messages_reorderPinnedDialogs")) {
                 if (getIntFieldSafe(req, "folder_id") != 0) return;
                 if (Boolean.TRUE.equals(SUPPRESS_REORDER_PIN_RPC.get())) {
                     param.setResult(0);
