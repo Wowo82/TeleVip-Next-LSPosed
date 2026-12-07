@@ -7,11 +7,11 @@ import com.magiii.televipnext.virtuals.messenger.LocaleController;
 
 import org.json.JSONObject;
 
-import java.util.HashMap;
 import java.util.IllegalFormatException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class Translator {
 
@@ -26,11 +26,12 @@ public class Translator {
             "zh"
     };
 
-    private static final Map<String, JSONObject> langMap = new HashMap<>();
+    private static final Map<String, JSONObject> langMap = new ConcurrentHashMap<>();
 
     private static LocaleController localeController;
     private static volatile String cachedOverrideLang = null;
     private static volatile boolean overrideLoaded = false;
+    private static volatile long lastLazyReloadAttemptMs = 0L;
 
     public static void init() {
         try {
@@ -219,6 +220,17 @@ public class Translator {
     public static String getOrDefault(String key, String defaultValue) {
         if (key == null) return defaultValue;
         try {
+            if (langMap.isEmpty()) {
+                long now = System.currentTimeMillis();
+                if (now - lastLazyReloadAttemptMs >= 3000L) {
+                    synchronized (langMap) {
+                        if (langMap.isEmpty() && now - lastLazyReloadAttemptMs >= 3000L) {
+                            lastLazyReloadAttemptMs = now;
+                            loadAllLanguages();
+                        }
+                    }
+                }
+            }
             String lang = getCurrentLangCode();
             JSONObject langJson = langMap.get(lang);
             if (langJson != null && langJson.has(key)) {
