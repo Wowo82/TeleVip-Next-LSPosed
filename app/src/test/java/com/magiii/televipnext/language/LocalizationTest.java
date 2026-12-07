@@ -205,12 +205,20 @@ public class LocalizationTest {
         assertTrue(contributorMeta.has("doandat943"));
         assertTrue(contributorMeta.has("ronaldiputra09"));
         assertEquals("id", contributorMeta.getAsJsonObject("ronaldiputra09").get("lang").getAsString());
+        assertTrue(contributorMeta.has("riolove1"));
+        assertEquals("ja", contributorMeta.getAsJsonObject("riolove1").get("lang").getAsString());
+        assertTrue(contributorMeta.has("imshiratama"));
+        assertEquals("CreditsContributorRole", contributorMeta.getAsJsonObject("imshiratama").get("roleKey").getAsString());
 
         assertTrue(credits.has("specialThanks") && credits.get("specialThanks").isJsonArray());
         com.google.gson.JsonArray specialThanks = credits.getAsJsonArray("specialThanks");
-        assertEquals(1, specialThanks.size());
+        assertEquals(3, specialThanks.size());
         assertEquals("Crowdboy Web", specialThanks.get(0).getAsJsonObject().get("name").getAsString());
         assertEquals("CreditsHelper", specialThanks.get(0).getAsJsonObject().get("roleKey").getAsString());
+        assertEquals("CarlosR7", specialThanks.get(1).getAsJsonObject().get("name").getAsString());
+        assertEquals("CreditsTester", specialThanks.get(1).getAsJsonObject().get("roleKey").getAsString());
+        assertEquals("\u5c0f\u56e1\u56e1", specialThanks.get(2).getAsJsonObject().get("name").getAsString());
+        assertEquals("CreditsIdeas", specialThanks.get(2).getAsJsonObject().get("roleKey").getAsString());
         for (JsonElement el : specialThanks) {
             JsonObject obj = el.getAsJsonObject();
             assertFalse("specialThanks entry must not define url", obj.has("url"));

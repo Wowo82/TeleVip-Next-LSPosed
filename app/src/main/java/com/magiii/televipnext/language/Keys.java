@@ -270,7 +270,10 @@ public class Keys {
     public static final String CreditsSourceCodeRole = "CreditsSourceCodeRole";
     public static final String CreditsCopiedInfo = "CreditsCopiedInfo";
     public static final String CreditsContributors = "CreditsContributors";
+    public static final String CreditsContributorRole = "CreditsContributorRole";
     public static final String CreditsHelper = "CreditsHelper";
+    public static final String CreditsIdeas = "CreditsIdeas";
+    public static final String CreditsTester = "CreditsTester";
     public static final String CreditsSpecialThanks = "CreditsSpecialThanks";
     public static final String ShowTimeSeconds = "ShowTimeSeconds";
     public static final String AlwaysShowProxy = "AlwaysShowProxy";

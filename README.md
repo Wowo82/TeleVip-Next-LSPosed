@@ -2,12 +2,12 @@
 
 <p>
   <img src="https://img.shields.io/badge/Platform-Android%208.1%2B-green" alt="Android 8.1+">
-  <img src="https://img.shields.io/badge/Framework-Modern%20Xposed%20(API%20101--102)%20%7C%20LSPosed%2093%2B-blue" alt="Modern Xposed & LSPosed">
+  <img src="https://img.shields.io/badge/Framework-LSPosed%20%2F%20Modern%20Xposed-blue" alt="LSPosed / Modern Xposed">
   <img src="https://img.shields.io/badge/Package-com.magiii.televipnext-blueviolet" alt="Package">
   <img src="https://img.shields.io/badge/License-GPL--3.0-orange" alt="GPL-3.0">
 </p>
 
-A dual-API Xposed module (native **libxposed API 101–102** with **Legacy API 93+** fallback) that brings privacy controls, deleted-message & edit-history recovery, media protection bypasses, speed boosts, and UI customization to official and third-party Telegram clients — featuring an automatic DEX `AutoMappingResolver` for obfuscated clients.
+Take full control of Telegram — more privacy, fewer limits. Free and open-source.
 
 ---
 
@@ -23,10 +23,10 @@ A dual-API Xposed module (native **libxposed API 101–102** with **Legacy API 9
 
 ### 💬 Messages & Chats
 - **Message Filters & Shadow Ban** — filter by keywords, regex, or message types (`Compact` / `Blur` / `Hide` modes), shadow-ban senders or forwarded sources, per-chat whitelists, and JSON import/export
-- **Third-Party Translator Provider** — translate messages via Google, Bing, Yandex, DeepL, or OpenAI-compatible APIs with whole-chat translate unlock and automatic fallback
-- **Show Deleted Messages** with per-chat-type filtering (Private / Groups / Channels), local single-message delete menu, and bulk clear
+- **Third-Party Translator Provider** — translate messages (including Telegram 13.4+ rich channel messages) via Google, Bing, Yandex, DeepL, or OpenAI-compatible APIs with whole-chat translate unlock and automatic fallback
+- **Show Deleted Messages & Centralized Vault** — independent per-account vault unifying deleted messages, edit history, and optional deleted media snapshots with remote wipe guard, customizable deleted badges (trash icon, label, deletion time, 5 color presets), bubble highlighting, in-chat Deletion Info & Jump-to-Message, ignore-own / ignore-bots / per-chat exclusions, chat shortcut, automatic cleanup, and `.zip` / `.json` Vault Backup & Restore (with account protection)
 - **Show Message ID** alongside timestamps (auto-hides temporary negative IDs while sending)
-- **Save Message Edit History** locally with in-menu diff & history viewer
+- **Save Message Edit History** locally in the unified Vault with in-menu diff & history viewer
 - **Local Unlimited Pinned Chats** with automatic top-N cloud sync
 
 ### ⚡ Connections & Speed
@@ -51,50 +51,67 @@ A dual-API Xposed module (native **libxposed API 101–102** with **Legacy API 9
 - **Mutual Contact Badge** across chats, contacts, and profiles
 - **Hide New Chat Button (+)**
 - **Hide Sponsored Ads**
-- **Disable Channel Swipe Back** & **Disable Profile Swipe Back**
+- **Disable Pull Up to Next Channel**, **Disable Channel Swipe Back** & **Disable Profile Swipe Back**
 - **Hide Proxy Sponsor** channel
 - **Always Show Proxy** button (`Off` / `In Menu` / `Top Bar`)
 - **Always Show Downloads** button in main toolbar
 - **Show Time Seconds** in chat & profile timestamps
-- **Show ID & DC in Profile** (with estimated account creation / chat join date)
+- **Show ID & DC in Profile** (with estimated account creation / chat join date, synced with built-in client options to prevent duplicates)
 - **Disable Number Rounding** (`5.3K` → `5300`)
 - **Custom Calendar** (Gregorian / Hijri / Jalali)
 - **Liquid Glass Studio** (Android 13+, Telegram 13.2.2+): 4 modes (Default / On / Off / Disable Blur), presets (`iOS 26`, `Crystal`, `Subtle`), live sliders for tint opacity, translucent message bubble opacity, refraction intensity, edge lens thickness, refractive index, chromatic dispersion, and surface expansion
 - **In-App Language Picker & RTL Support** — 42 languages (`Auto`, English, Bahasa Indonesia, Русский, Tiếng Việt, العربية, فارسی, עברית, اردو, Español, Français, Deutsch, Italiano, Português, Türkçe, Українська, 日本語, 한국어, 中文, ไทย, हिन्दी, and more)
 
 ### 🛠️ Other Features
-- **Remove Content Saving Restrictions** (`noforwards`, preserving Forum topic & MonoForum routing)
+- **Settings Backup & Restore** — export and import full module settings as `.json` file or clipboard with `Merge` or `Reset & Apply` modes
+- **Direct Bug Reporting & Diagnostics** — one-tap diagnostic report composer in **Credits → Report Bug** sending directly to `@televipnext_bot` with automatic privacy-safe diagnostic logs and client detection
+- **Remove Content Saving Restrictions** (allows saving & forwarding protected content, including in Forum topics and MonoForum)
 - **Copy Attribution** (toggle where copied messages came from)
 - **Local Telegram Premium** unlock
-- **Hide App Update Prompts** (including Telegram Beta & 13.4+ inlined updaters)
-- **Disable App Logging** (suppresses Telegram debug & network log files at source)
+- **Hide App Update Prompts** (including Telegram Beta & newer Telegram builds)
+- **Disable App Logging** (stops Telegram from writing unnecessary debug & network log files)
 - **Fix TL Scheme Parse Errors**
 
 ---
 
-## 📱 Supported Clients (19 Active)
+## 📱 Supported Clients (19)
 
-| Official & Base | Third-Party Clients |
-|---|---|
-| Telegram (`org.telegram.messenger`) | entinyGram (`ua.entaytion.entinygram`) |
-| Telegram Beta (`org.telegram.messenger.beta`) | exteraGram (`com.exteragram.messenger`) |
-| Telegram Web (`org.telegram.messenger.web`) | Mercurygram (`it.belloworld.mercurygram`) |
-| Plus Messenger (`org.telegram.plus`) | Nagram (`xyz.nextalone.nagram`) |
-| iMe (`com.iMe.android`) | Nagram XF (`fork.risin42.nagramx`) |
-| iMe Web (`com.iMe.android.web`) | Nekogram (`tw.nekomimi.nekogram`) |
-| Forkgram (`org.forkgram.messenger`) | Cherrygram (`uz.unnarsx.cherrygram`) |
-| X Plus (`com.xplus.messenger`) | Nicegram (`app.nicegram`) |
-| | Telegraph (`ir.ilmili.telegraph`) |
-| | Momogram (`momo.gram`) |
-| | Turrit (`org.telegram.group`) |
+### Official Telegram (3)
 
-> Note: Runtime DEX `AutoMappingResolver` supports fully obfuscated, partially obfuscated, and root-repackaged (`tgnet`-obfuscated) builds automatically — keeping official Telegram, Plus Messenger, entinyGram, exteraGram, Mercurygram, Nagram, Nagram XF, Nekogram, Cherrygram, Telegraph, Momogram, Forkgram, Nicegram, iMe, X Plus, and Turrit working across updates without hardcoded JSON mapping tables.
+| Client | Package | Tested |
+|---|---|---|
+| **Telegram** | `org.telegram.messenger` | Up to `v13.4.5` |
+| **Telegram** `Web` | `org.telegram.messenger.web` | Up to `v13.4.6` |
+| **Telegram** `Beta` | `org.telegram.messenger.beta` | Up to `v13.4.5` |
+
+### Third-Party Clients (16)
+
+| Client | Package | Tested |
+|---|---|---|
+| **Cherrygram** | `uz.unnarsx.cherrygram` | Up to `v13.2.2` |
+| **entinyGram** | `ua.entaytion.entinygram` | Up to `v13.4.0` |
+| **exteraGram** | `com.exteragram.messenger` | Up to `v13.2.2` |
+| **Forkgram** | `org.forkgram.messenger` | Up to `v13.4.5.0` |
+| **iMe** | `com.iMe.android` | Up to `v13.2.2` |
+| **iMe** `Web` | `com.iMe.android.web` | Up to `v13.2.2` |
+| **Mercurygram** | `it.belloworld.mercurygram` | Up to `v13.4.3.0.2` |
+| **Momogram** | `momo.gram` | Up to `v13.2.2-2` |
+| **Nagram** | `xyz.nextalone.nagram` | Up to `v13.2.2` |
+| **Nagram X Fork** | `fork.risin42.nagramx` | Up to `v13.2.2` |
+| **Nekogram** | `tw.nekomimi.nekogram` | Up to `v13.4.4` |
+| **Nicegram** | `app.nicegram` | Up to `v1.66.1` |
+| **Plus Messenger** | `org.telegram.plus` | Up to `v13.4.3.0` |
+| **Telegraph** | `ir.ilmili.telegraph` | Up to `v13.2.2.2` |
+| **Turrit** | `org.telegram.group` | Up to `v1.9.0.5.0` |
+| **XPlus** | `com.xplus.messenger` | Up to `v13.3.2` |
+
+> Note: TeleVip Next automatically adapts to obfuscated and updated Telegram builds — keeping all 19 official and third-party clients working smoothly across updates.
 
 ---
 
 ## 📦 Installation
 
-1. Install **LSPosed / Vector** (Modern Xposed API 101–102 or Legacy API 93+).
+1. Install **LSPosed / Vector** (Xposed framework).
 2. Install **TeleVip Next** (`com.magiii.televipnext`).
    - *If you previously used legacy `com.my.televip`, uninstall it first to avoid duplicate hooks.*
 3. Open **LSPosed Manager** → **Modules** → enable **TeleVip Next**.
@@ -106,6 +123,7 @@ A dual-API Xposed module (native **libxposed API 101–102** with **Legacy API 9
 ## 📢 Community & Updates
 
 - Telegram Channel: https://t.me/televipnext
+- Bug Report Bot: https://t.me/televipnext_bot
 - Source Code: https://github.com/doandat943/TeleVip-Next-LSPosed
 
 ---
@@ -122,5 +140,13 @@ Licensed under the **GNU General Public License v3.0 (GPLv3)**. See [LICENSE](./
 
 ## 🙏 Credits
 
-- Partially based on [Re-Telegram](https://github.com/Sakion-Team/Re-Telegram).
-- Originally developed by [**@mustafa1dev**](https://github.com/mustafa1dev), continued & maintained by [**@doandat943**](https://github.com/doandat943) (DANG DOAN DAT).
+- Built upon [TeleVip-LSPosed](https://github.com/mustafa1dev/TeleVip-LSPosed) by [**@mustafa1dev**](https://github.com/mustafa1dev).
+- Developed & maintained by [**@doandat943**](https://github.com/doandat943).
+- **Contributors & Translations:**
+  - [**しらたま (@imshiratama)**](https://github.com/imshiratama) — Contributor (PR [#4](https://github.com/doandat943/TeleVip-Next-LSPosed/pull/4))
+  - [**@riolove1**](https://github.com/riolove1) — Japanese (`日本語`) localization
+  - [**@ronaldiputra09**](https://github.com/ronaldiputra09) — Indonesian (`Bahasa Indonesia`) localization
+- **Special Thanks:**
+  - **小囡囡** — Ideas
+  - **CarlosR7** — Tester
+  - **Crowdboy Web** — Helper

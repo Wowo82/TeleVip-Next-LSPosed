@@ -36,6 +36,12 @@
     },
     "ronaldiputra09": {
       "lang": "id"
+    },
+    "riolove1": {
+      "lang": "ja"
+    },
+    "imshiratama": {
+      "roleKey": "CreditsContributorRole"
     }
   },
   "specialThanks": [
@@ -43,6 +49,16 @@
       "name": "Crowdboy Web",
       "roleKey": "CreditsHelper",
       "avatarBg": "#0EA5E9"
+    },
+    {
+      "name": "CarlosR7",
+      "roleKey": "CreditsTester",
+      "avatarBg": "#34C759"
+    },
+    {
+      "name": "小囡囡",
+      "roleKey": "CreditsIdeas",
+      "avatarBg": "#AF52DE"
     }
   ]
 }
