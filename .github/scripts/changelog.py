@@ -42,7 +42,7 @@ def find_previous_tag() -> str:
 def collect_commits(rev_range: str = "", fallback_limit: int = 1) -> list[tuple[str, str]]:
     if rev_range:
         res = subprocess.run(
-            ["git", "log", "--pretty=format:%h%x1f%s", rev_range],
+            ["git", "log", "--first-parent", "--pretty=format:%h%x1f%s", rev_range],
             capture_output=True,
             text=True,
         )
@@ -51,7 +51,7 @@ def collect_commits(rev_range: str = "", fallback_limit: int = 1) -> list[tuple[
             return entries
 
     res = subprocess.run(
-        ["git", "log", "-n", str(fallback_limit), "--pretty=format:%h%x1f%s"],
+        ["git", "log", "--first-parent", "-n", str(fallback_limit), "--pretty=format:%h%x1f%s"],
         capture_output=True,
         text=True,
     )
