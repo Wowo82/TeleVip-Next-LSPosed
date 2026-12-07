@@ -77,4 +77,18 @@ public final class ModernXposedBackend implements XposedCompat.Backend {
     public void log(int priority, String tag, String msg, Throwable tr) {
         xposed.log(priority, tag, msg, tr);
     }
+
+    @Override
+    public String getFrameworkSummary() {
+        String name = "";
+        String ver = "";
+        long verCode = 0L;
+        int api = 0;
+        try { name = xposed.getFrameworkName(); } catch (Throwable ignored) {}
+        try { ver = xposed.getFrameworkVersion(); } catch (Throwable ignored) {}
+        try { verCode = xposed.getFrameworkVersionCode(); } catch (Throwable ignored) {}
+        try { api = xposed.getApiVersion(); } catch (Throwable ignored) {}
+        String implClass = xposed != null ? xposed.getClass().getName() : "";
+        return XposedCompat.formatModernFrameworkSummary(name, ver, verCode, api, implClass);
+    }
 }

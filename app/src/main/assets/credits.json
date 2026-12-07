@@ -1,6 +1,7 @@
 {
   "name": "TeleVip Next",
   "taglineKey": "CreditsTagline",
+  "supportBot": "@televipnext_bot",
   "sections": [
     {
       "titleKey": "CreditsLinks",

@@ -602,4 +602,36 @@ public class Keys {
     public static final String TranslatorTestBtn = "TranslatorTestBtn";
     public static final String TranslatorTesting = "TranslatorTesting";
     public static final String TranslatorTestError = "TranslatorTestError";
+
+    // Direct Bug Reporting
+    public static final String BugReportTitle = "BugReportTitle";
+    public static final String BugReportSubtitle = "BugReportSubtitle";
+    public static final String BugReportHint = "BugReportHint";
+    public static final String BugReportSectionDiagnostics = "BugReportSectionDiagnostics";
+    public static final String BugReportModuleLabel = "BugReportModuleLabel";
+    public static final String BugReportClientLabel = "BugReportClientLabel";
+    public static final String BugReportResolverLabel = "BugReportResolverLabel";
+    public static final String BugReportSystemLabel = "BugReportSystemLabel";
+    public static final String BugReportFeaturesLabel = "BugReportFeaturesLabel";
+    public static final String BugReportFeaturesCount = "BugReportFeaturesCount";
+    public static final String BugReportLogsLabel = "BugReportLogsLabel";
+    public static final String BugReportLogsCount = "BugReportLogsCount";
+    public static final String BugReportLogsEmpty = "BugReportLogsEmpty";
+    public static final String BugReportPreviewShow = "BugReportPreviewShow";
+    public static final String BugReportPreviewHide = "BugReportPreviewHide";
+    public static final String BugReportSectionPrivacy = "BugReportSectionPrivacy";
+    public static final String BugReportIncludeFeatures = "BugReportIncludeFeatures";
+    public static final String BugReportIncludeFeaturesDesc = "BugReportIncludeFeaturesDesc";
+    public static final String BugReportIncludeLogs = "BugReportIncludeLogs";
+    public static final String BugReportIncludeLogsDesc = "BugReportIncludeLogsDesc";
+    public static final String BugReportOpenBot = "BugReportOpenBot";
+    public static final String BugReportSending = "BugReportSending";
+    public static final String BugReportOpeningBotToast = "BugReportOpeningBotToast";
+    public static final String BugReportCopyFull = "BugReportCopyFull";
+    public static final String BugReportCopiedFull = "BugReportCopiedFull";
+    public static final String BugReportSaveFile = "BugReportSaveFile";
+    public static final String BugReportSavedFile = "BugReportSavedFile";
+    public static final String BugReportSaveFailed = "BugReportSaveFailed";
+    public static final String BugReportClearLogs = "BugReportClearLogs";
+    public static final String BugReportLogsCleared = "BugReportLogsCleared";
 }

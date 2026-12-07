@@ -31,6 +31,7 @@ import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.ConfigPreferences;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.logging.DiagnosticReportBuilder;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.JsonAssetReader;
@@ -61,7 +62,7 @@ public final class CreditsSheet {
     };
 
     @FunctionalInterface
-    private interface SwitchToggleListener {
+    interface SwitchToggleListener {
         void onToggle(boolean checked);
     }
 
@@ -109,6 +110,7 @@ public final class CreditsSheet {
             final LinearLayout content = sheet.content;
             final JSONObject json = loadCreditsData();
             final String appName = json.optString("name", "TeleVip Next");
+            final String supportBot = json.optString("supportBot", DiagnosticReportBuilder.DEFAULT_SUPPORT_BOT);
             final List<JSONObject> specialThanks = collectSpecialThanks(json.optJSONArray("specialThanks"));
             final Map<String, JSONObject> contributorMeta = collectContributorMeta(json.optJSONObject("contributorMeta"));
             final JSONArray sections = json.optJSONArray("sections");
@@ -161,7 +163,16 @@ public final class CreditsSheet {
                 clientsLp.topMargin = dp(activity, 12);
                 content.addView(clientsCard, clientsLp);
 
-                // 3f. Data-driven Credits & Links sections + compact Contributors entry row
+                // 3f. Direct Bug Reporting Card
+                View bugReportCard = buildBugReportCard(
+                        activity, sheet, p, mediumTf, supportBot,
+                        mainHandler, toastView, hideToastHolder);
+                LinearLayout.LayoutParams bugLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                bugLp.topMargin = dp(activity, 12);
+                content.addView(bugReportCard, bugLp);
+
+                // 3g. Data-driven Credits & Links sections + compact Contributors entry row
                 final FrameLayout contribSlot = new FrameLayout(activity);
                 LinearLayout.LayoutParams contribSlotLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -515,6 +526,27 @@ public final class CreditsSheet {
                         activity, sheet, p, mediumTf, boldTf, mainHandler, toastView, hideToastHolder));
     }
 
+    private static View buildBugReportCard(
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            String supportBot,
+            Handler mainHandler,
+            TextView toastView,
+            Runnable[] hideToastHolder) {
+        String handle = DiagnosticReportBuilder.formatDisplayHandle(supportBot);
+        return buildEntryNavigationCard(
+                activity, p, mediumTf,
+                Color.rgb(249, 115, 22), UiDesign.ICON_BUG,
+                Translator.get(Keys.BugReportTitle),
+                Translator.get(Keys.BugReportSubtitle),
+                handle,
+                v -> BugReportSheet.pushInto(
+                        activity, sheet, p, mediumTf, supportBot,
+                        mainHandler, toastView, hideToastHolder));
+    }
+
     private static View buildEntryNavigationCard(
             Activity activity,
             UiDesign.Palette p,
@@ -635,7 +667,7 @@ public final class CreditsSheet {
         return card;
     }
 
-    private static LinearLayout createOptionsCard(
+    static LinearLayout createOptionsCard(
             Activity activity,
             UiDesign.Palette p,
             Typeface mediumTf,
@@ -678,7 +710,7 @@ public final class CreditsSheet {
         return card;
     }
 
-    private static View createSwitchRow(
+    static View createSwitchRow(
             Activity activity,
             UiDesign.Palette p,
             String titleKey,
@@ -1349,7 +1381,7 @@ public final class CreditsSheet {
         if (obj != null) return obj;
         try {
             return new JSONObject(
-                    "{\"name\":\"TeleVip Next\",\"taglineKey\":\"CreditsTagline\",\"sections\":[{\"titleKey\":\"CreditsLinks\",\"icon\":\"telegram\",\"badgeColor\":\"#28A8EA\",\"items\":[{\"nameKey\":\"DeveloperChannel\",\"handle\":\"@televipnext\",\"roleKey\":\"CreditsChannelRole\",\"icon\":\"telegram\",\"avatarBg\":\"#28A8EA\",\"url\":\"https://t.me/televipnext\"},{\"nameKey\":\"CreditsSourceCode\",\"handle\":\"GitHub\",\"roleKey\":\"CreditsSourceCodeRole\",\"icon\":\"code\",\"avatarBg\":\"#34C759\",\"url\":\"https://github.com/doandat943/TeleVip-Next-LSPosed\"}]}],\"contributorMeta\":{\"mustafa1dev\":{\"roleKey\":\"CreditsOriginalAuthorRole\"},\"doandat943\":{\"roleKey\":\"CreditsMaintainerRole\"},\"ronaldiputra09\":{\"lang\":\"id\"}},\"specialThanks\":[{\"name\":\"Crowdboy Web\",\"roleKey\":\"CreditsHelper\",\"avatarBg\":\"#0EA5E9\"}]}");
+                    "{\"name\":\"TeleVip Next\",\"taglineKey\":\"CreditsTagline\",\"supportBot\":\"@televipnext_bot\",\"sections\":[{\"titleKey\":\"CreditsLinks\",\"icon\":\"telegram\",\"badgeColor\":\"#28A8EA\",\"items\":[{\"nameKey\":\"DeveloperChannel\",\"handle\":\"@televipnext\",\"roleKey\":\"CreditsChannelRole\",\"icon\":\"telegram\",\"avatarBg\":\"#28A8EA\",\"url\":\"https://t.me/televipnext\"},{\"nameKey\":\"CreditsSourceCode\",\"handle\":\"GitHub\",\"roleKey\":\"CreditsSourceCodeRole\",\"icon\":\"code\",\"avatarBg\":\"#34C759\",\"url\":\"https://github.com/doandat943/TeleVip-Next-LSPosed\"}]}],\"contributorMeta\":{\"mustafa1dev\":{\"roleKey\":\"CreditsOriginalAuthorRole\"},\"doandat943\":{\"roleKey\":\"CreditsMaintainerRole\"},\"ronaldiputra09\":{\"lang\":\"id\"}},\"specialThanks\":[{\"name\":\"Crowdboy Web\",\"roleKey\":\"CreditsHelper\",\"avatarBg\":\"#0EA5E9\"}]}");
         } catch (Throwable ignored) {
             return new JSONObject();
         }

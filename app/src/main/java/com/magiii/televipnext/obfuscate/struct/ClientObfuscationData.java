@@ -114,4 +114,20 @@ public class ClientObfuscationData {
     public String resolveTlDiscriminator(String originalClass) {
         return tlDiscriminatorMap.get(originalClass);
     }
+
+    public int getClassCount() {
+        return classMap.size();
+    }
+
+    public int getMethodCount() {
+        return methodMap.size();
+    }
+
+    public int getFieldCount() {
+        return fieldMap.size();
+    }
+
+    public int getTlDiscriminatorCount() {
+        return tlDiscriminatorMap.size();
+    }
 }

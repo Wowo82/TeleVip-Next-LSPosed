@@ -2,6 +2,7 @@ package com.magiii.televipnext.logging;
 
 import static com.magiii.televipnext.utils.Utils.pkgName;
 
+import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -16,6 +17,7 @@ public class Logger {
     private static final String TAG = "TeleVip";
 
     public static void w(String text) {
+        DiagnosticLogBuffer.recordDefault("W", text, null);
         XposedCompat.log(Log.WARN, TAG, "[Warning] pkgName: " + pkgName + " " + text);
     }
 
@@ -24,10 +26,12 @@ public class Logger {
     }
 
     public static void e(String text) {
+        DiagnosticLogBuffer.recordDefault("E", text, null);
         XposedCompat.log(Log.ERROR, TAG, "[Error] Ai: " + text);
     }
 
     public static void e(Throwable throwable) {
+        DiagnosticLogBuffer.recordDefault("E", null, throwable);
         try {
             StringBuilder log = new StringBuilder();
 
@@ -36,13 +40,16 @@ public class Logger {
             log.append("appName = ").append(resolverCls != null ? resolverCls.getSimpleName() : pkgName).append("\n");
 
             try {
-                PackageManager pm = ApplicationLoaderHook.getApplicationContext().getPackageManager();
-                PackageInfo info = pm.getPackageInfo(ApplicationLoaderHook.getApplicationContext().getPackageName(), 0);
-                String versionName = info.versionName;
-                int versionCode = info.versionCode;
+                Context ctx = ApplicationLoaderHook.peekApplicationContext();
+                if (ctx != null) {
+                    PackageManager pm = ctx.getPackageManager();
+                    PackageInfo info = pm.getPackageInfo(ctx.getPackageName(), 0);
+                    String versionName = info.versionName;
+                    int versionCode = info.versionCode;
 
-                log.append("versionName: ").append(versionName).append("\n");
-                log.append("versionCode: ").append(versionCode).append("\n");
+                    log.append("versionName: ").append(versionName).append("\n");
+                    log.append("versionCode: ").append(versionCode).append("\n");
+                }
             } catch (Throwable e) {
                 log.append("versionName/versionCode: error retrieving\n");
             }

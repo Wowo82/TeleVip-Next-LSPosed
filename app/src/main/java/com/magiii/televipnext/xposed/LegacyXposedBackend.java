@@ -100,4 +100,35 @@ public final class LegacyXposedBackend implements XposedCompat.Backend {
             XposedBridge.log(tr);
         }
     }
+
+    @Override
+    public String getFrameworkSummary() {
+        String tag = "";
+        try {
+            Field tagField = XposedBridge.class.getDeclaredField("TAG");
+            tagField.setAccessible(true);
+            Object v = tagField.get(null);
+            if (v instanceof String) tag = (String) v;
+        } catch (Throwable ignored) {}
+
+        String loaderDesc = "";
+        boolean hasLspatch = false;
+        try {
+            ClassLoader cl = XposedBridge.class.getClassLoader();
+            if (cl != null) {
+                loaderDesc = cl.toString();
+                try {
+                    cl.loadClass("org.lsposed.lspatch.loader.LSPApplication");
+                    hasLspatch = true;
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {}
+
+        int apiVer = 0;
+        try {
+            apiVer = XposedBridge.getXposedVersion();
+        } catch (Throwable ignored) {}
+
+        return XposedCompat.formatLegacyFrameworkSummary(tag, loaderDesc, hasLspatch, apiVer);
+    }
 }

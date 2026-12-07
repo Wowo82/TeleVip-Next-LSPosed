@@ -63,6 +63,7 @@ public final class UiDesign {
     public static final int ICON_EXPERIMENTAL = 14;
     public static final int ICON_PREMIUM = 15;
     public static final int ICON_DEVICES = 16;
+    public static final int ICON_BUG = 17;
 
     private UiDesign() {}
 
@@ -2286,6 +2287,29 @@ public final class UiDesign {
                             c.drawRoundRect(phone, 2.2f, 2.2f, stroke);
                             c.drawLine(10.5f, 6.2f, 13.5f, 6.2f, stroke);
                             c.drawLine(10.2f, 17.8f, 13.8f, 17.8f, stroke);
+                            break;
+                        }
+                        case ICON_BUG: {
+                            // Crisp minimalist bug icon matching Telegram stroke weight
+                            stroke.setStrokeWidth(1.85f);
+                            // Head cap
+                            RectF head = new RectF(9.0f, 5.2f, 15.0f, 10.6f);
+                            c.drawArc(head, 180f, 180f, false, stroke);
+                            // Antennae
+                            c.drawLine(10.2f, 5.6f, 8.6f, 3.6f, stroke);
+                            c.drawLine(13.8f, 5.6f, 15.4f, 3.6f, stroke);
+                            // Rounded body shell
+                            RectF body = new RectF(7.4f, 8.2f, 16.6f, 19.6f);
+                            c.drawRoundRect(body, 4.6f, 4.6f, stroke);
+                            // Center wing seam
+                            c.drawLine(12.0f, 9.0f, 12.0f, 19.2f, stroke);
+                            // 6 side legs
+                            c.drawLine(7.4f, 10.8f, 4.8f, 9.6f, stroke);
+                            c.drawLine(7.4f, 14.0f, 4.4f, 14.0f, stroke);
+                            c.drawLine(7.6f, 17.2f, 5.0f, 18.6f, stroke);
+                            c.drawLine(16.6f, 10.8f, 19.2f, 9.6f, stroke);
+                            c.drawLine(16.6f, 14.0f, 19.6f, 14.0f, stroke);
+                            c.drawLine(16.4f, 17.2f, 19.0f, 18.6f, stroke);
                             break;
                         }
                         case ICON_RESTART:

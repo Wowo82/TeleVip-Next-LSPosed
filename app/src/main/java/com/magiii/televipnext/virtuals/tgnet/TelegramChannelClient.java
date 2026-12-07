@@ -1,5 +1,6 @@
 package com.magiii.televipnext.virtuals.tgnet;
 
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -8,12 +9,15 @@ import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,6 +50,18 @@ public final class TelegramChannelClient {
         }
     }
 
+    public static final class UserInfo {
+        public final long userId;
+        public final long accessHash;
+        public final String username;
+
+        public UserInfo(long userId, long accessHash, String username) {
+            this.userId = userId;
+            this.accessHash = accessHash;
+            this.username = username;
+        }
+    }
+
     public enum JoinOutcome {
         /** Joined via MTProto (or already a participant). */
         JOINED,
@@ -61,6 +77,10 @@ public final class TelegramChannelClient {
 
     public interface ChannelCallback {
         void onResult(ChannelInfo info);
+    }
+
+    public interface UserCallback {
+        void onResult(UserInfo info);
     }
 
     public interface JoinCallback {
@@ -210,6 +230,216 @@ public final class TelegramChannelClient {
     }
 
     /**
+     * Resolves a Telegram user or bot by {@code @username}, checking {@code MessagesController}'s
+     * RAM cache first and falling back to MTProto {@code contacts.resolveUsername}. When resolved
+     * remotely, registers the returned {@code TLRPC$User} into {@code MessagesController} and
+     * {@code MessagesStorage} so subsequent document sending and {@code ChatActivity} navigation
+     * work even on first contact.
+     */
+    public static Handle resolveUser(int account, String username, UserCallback callback) {
+        return resolveUser(account, username, false, callback);
+    }
+
+    /**
+     * Resolves a public Telegram user or bot by {@code @username}. When {@code preferNetwork} is
+     * {@code true}, queries MTProto {@code contacts.resolveUsername} first (avoiding stale cached
+     * IDs when a bot/username is recreated) and falls back to Telegram's local RAM cache only if
+     * the network call fails or times out.
+     */
+    public static Handle resolveUser(int account, String username, boolean preferNetwork, UserCallback callback) {
+        final Handler mainHandler = new Handler(Looper.getMainLooper());
+        final String clean = normalizeUsername(username);
+        if (clean == null) {
+            return postUser(mainHandler, callback, null);
+        }
+
+        final UserInfo localFallback = findLocalUserInfo(account, clean);
+        if (!preferNetwork && localFallback != null) {
+            return postUser(mainHandler, callback, localFallback);
+        }
+
+        final Object connMgr = getConnectionsManagerInstance(account);
+        if (connMgr == null) {
+            return postUser(mainHandler, callback, localFallback);
+        }
+
+        final AtomicBoolean done = new AtomicBoolean(false);
+        final AtomicInteger activeReqId = new AtomicInteger(0);
+        final Runnable timeoutTask = () -> {
+            if (!done.compareAndSet(false, true)) return;
+            cancelMtprotoRequest(connMgr, activeReqId.get());
+            if (callback != null) callback.onResult(localFallback);
+        };
+        final Handle handle = () -> {
+            if (done.compareAndSet(false, true)) {
+                mainHandler.removeCallbacks(timeoutTask);
+                cancelMtprotoRequest(connMgr, activeReqId.get());
+            }
+        };
+        final UserCallback complete = info -> mainHandler.post(() -> {
+            if (!done.compareAndSet(false, true)) return;
+            mainHandler.removeCallbacks(timeoutTask);
+            if (callback != null) callback.onResult(info != null ? info : localFallback);
+        });
+
+        mainHandler.postDelayed(timeoutTask, RESOLVE_TIMEOUT_MS);
+
+        try {
+            Object req = buildResolveUsernameRequest(clean);
+            if (req == null) {
+                complete.onResult(null);
+                return handle;
+            }
+            Object delegate = RequestDelegate.run((response, error) -> {
+                if (done.get()) return;
+                if (error != null || response == null) {
+                    complete.onResult(null);
+                    return;
+                }
+                UserInfo info = extractAndCacheUserFromResolvedPeer(account, response, clean);
+                complete.onResult(info);
+            });
+            int reqId = sendMtprotoRequest(connMgr, req, delegate);
+            if (reqId < 0) {
+                complete.onResult(null);
+            } else {
+                activeReqId.set(reqId);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+            complete.onResult(null);
+        }
+        return handle;
+    }
+
+    /**
+     * Attaches and sends {@code file} as a Telegram document directly to {@code dialogId} via
+     * Telegram's native {@code SendMessagesHelper.prepareSendingDocument}. Works across official
+     * and R8-obfuscated clients.
+     */
+    public static boolean sendDocumentToPeer(
+            int account, long dialogId, File file, String mimeType, String caption) {
+        if (dialogId == 0L || file == null || !file.isFile() || file.length() <= 0L) return false;
+        try {
+            Class<?> smhClass = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
+            Object accInst = getAccountInstance(account);
+            if (smhClass == null || accInst == null) return false;
+
+            String mapped = Obfuscate.getMethodName("SendMessagesHelper", "prepareSendingDocument");
+            if (mapped == null || mapped.isEmpty()) mapped = "prepareSendingDocument";
+
+            Method target = findPrepareSendingDocumentMethod(smhClass, accInst, mapped);
+            if (target == null && !"prepareSendingDocument".equals(mapped)) {
+                target = findPrepareSendingDocumentMethod(smhClass, accInst, "prepareSendingDocument");
+            }
+            if (target == null) {
+                target = findPrepareSendingDocumentMethod(smhClass, accInst, null);
+            }
+            if (target == null) return false;
+
+            Class<?>[] pt = target.getParameterTypes();
+            Object[] args = new Object[pt.length];
+            args[0] = accInst;
+            args[1] = file.getAbsolutePath();
+            args[2] = file.getAbsolutePath();
+            args[3] = null; // Uri
+            args[4] = caption;
+            args[5] = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "text/plain";
+            args[6] = dialogId;
+
+            int boolIdx = 0;
+            for (int i = 7; i < pt.length; i++) {
+                Class<?> t = pt[i];
+                if (t == boolean.class) {
+                    args[i] = (boolIdx == 0) ? Boolean.TRUE : Boolean.FALSE; // notify=true, rest=false
+                    boolIdx++;
+                } else if (t == int.class) {
+                    args[i] = 0;
+                } else if (t == long.class) {
+                    args[i] = 0L;
+                }
+            }
+            target.setAccessible(true);
+            target.invoke(null, args);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    /**
+     * Sends a plain text message (such as {@code "/start"} when initializing a bot on first
+     * contact) directly to {@code dialogId} via Telegram's native {@code SendMessagesHelper}.
+     */
+    public static boolean sendTextToPeer(int account, long dialogId, String text) {
+        if (dialogId == 0L || text == null || text.isEmpty()) return false;
+        try {
+            Object smh = getSendMessagesHelperInstance(account);
+            Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
+            if (smh == null || paramsCls == null) return false;
+
+            String ofText = Obfuscate.getMethodName("SendMessageParams", "ofText");
+            if (ofText == null || "ofText".equals(ofText)) ofText = "of";
+
+            Method factory = findTextParamsFactory(paramsCls, ofText);
+            if (factory == null && !"of".equals(ofText)) {
+                factory = findTextParamsFactory(paramsCls, "of");
+            }
+            if (factory == null) {
+                factory = findTextParamsFactory(paramsCls, null);
+            }
+            if (factory == null) return false;
+
+            Class<?>[] pt = factory.getParameterTypes();
+            Object[] args = new Object[pt.length];
+            args[0] = text;
+            args[1] = dialogId;
+            int boolIdx = 0;
+            for (int i = 2; i < pt.length; i++) {
+                Class<?> t = pt[i];
+                if (t == boolean.class) {
+                    // boolIdx 0 = webPagePreview (false), boolIdx 1 = notify (true)
+                    args[i] = (boolIdx == 1) ? Boolean.TRUE : Boolean.FALSE;
+                    boolIdx++;
+                } else if (t == int.class) {
+                    args[i] = 0;
+                } else if (t == long.class) {
+                    args[i] = 0L;
+                }
+            }
+            factory.setAccessible(true);
+            Object params = factory.invoke(null, args);
+            if (params == null) return false;
+
+            String sendName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
+            if (sendName == null || "sendMessageParams".equals(sendName)) sendName = "sendMessage";
+            Method sendMethod = ReflectHelper.findMethodExactIfExists(smh.getClass(), sendName, paramsCls);
+            if (sendMethod == null && !"sendMessage".equals(sendName)) {
+                sendMethod = ReflectHelper.findMethodExactIfExists(smh.getClass(), "sendMessage", paramsCls);
+            }
+            if (sendMethod == null) {
+                for (Method m : smh.getClass().getDeclaredMethods()) {
+                    if (!Modifier.isStatic(m.getModifiers())
+                            && m.getReturnType() == void.class
+                            && m.getParameterTypes().length == 1
+                            && m.getParameterTypes()[0] == paramsCls) {
+                        sendMethod = m;
+                        break;
+                    }
+                }
+            }
+            if (sendMethod == null) return false;
+            sendMethod.setAccessible(true);
+            sendMethod.invoke(smh, params);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    /**
      * Joins a public channel on the currently selected account via MTProto
      * {@code channels.joinChannel} and dispatches returned {@code TLRPC$Updates} into
      * {@code MessagesController.processUpdates}.
@@ -284,6 +514,19 @@ public final class TelegramChannelClient {
         };
     }
 
+    private static Handle postUser(Handler mainHandler, UserCallback callback, UserInfo info) {
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        final Runnable task = () -> {
+            if (!cancelled.get() && callback != null) callback.onResult(info);
+        };
+        mainHandler.post(task);
+        return () -> {
+            if (cancelled.compareAndSet(false, true)) {
+                mainHandler.removeCallbacks(task);
+            }
+        };
+    }
+
     private static Handle postOutcome(Handler mainHandler, JoinCallback callback, JoinOutcome outcome) {
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         final Runnable task = () -> {
@@ -318,6 +561,234 @@ public final class TelegramChannelClient {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    private static UserInfo findLocalUserInfo(int account, String cleanUsername) {
+        try {
+            Object mc = getMessagesControllerInstance(account);
+            if (mc == null) return null;
+            Method getUserOrChat = findGetUserOrChatMethod(mc.getClass());
+            if (getUserOrChat == null) return null;
+            Object obj = getUserOrChat.invoke(mc, cleanUsername);
+            if (obj == null) return null;
+
+            Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
+            if (userCls != null && !userCls.isInstance(obj)) {
+                return null;
+            }
+            return extractUserInfo(obj, cleanUsername);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static UserInfo extractUserInfo(Object user, String fallbackUsername) {
+        if (user == null) return null;
+        long id = readLongField(user, "TLRPC$User", "id");
+        if (id <= 0L) return null;
+        long accessHash = readLongField(user, "TLRPC$User", "access_hash");
+        String rawUser = readStringField(user, "TLRPC$User", "username");
+        String canonical = normalizeUsername(rawUser);
+        if (canonical == null) canonical = fallbackUsername;
+        return new UserInfo(id, accessHash, canonical);
+    }
+
+    private static UserInfo extractAndCacheUserFromResolvedPeer(int account, Object resolvedPeer, String fallbackUsername) {
+        try {
+            Class<?> cls = resolvedPeer.getClass();
+            Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
+            List<?> users = null;
+            Field usersField = findMappedField(cls, "TL_contacts_resolvedPeer", "users");
+            if (usersField != null) {
+                Object v = usersField.get(resolvedPeer);
+                if (v instanceof List) users = (List<?>) v;
+            }
+            if (users == null || users.isEmpty()) {
+                for (Field f : cls.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || !List.class.isAssignableFrom(f.getType())) continue;
+                    f.setAccessible(true);
+                    Object v = f.get(resolvedPeer);
+                    if (v instanceof List && !((List<?>) v).isEmpty()) {
+                        Object first = ((List<?>) v).get(0);
+                        if (userCls != null && userCls.isInstance(first)) {
+                            users = (List<?>) v;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (users == null || users.isEmpty()) return null;
+
+            Object targetUser = users.get(0);
+            for (Object candidate : users) {
+                if (candidate == null) continue;
+                String un = normalizeUsername(readStringField(candidate, "TLRPC$User", "username"));
+                if (fallbackUsername != null && fallbackUsername.equalsIgnoreCase(un)) {
+                    targetUser = candidate;
+                    break;
+                }
+            }
+
+            UserInfo info = extractUserInfo(targetUser, fallbackUsername);
+            if (info == null) return null;
+
+            cacheResolvedUserInController(account, users, targetUser, userCls);
+            return info;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return null;
+        }
+    }
+
+    private static void cacheResolvedUserInController(int account, List<?> users, Object targetUser, Class<?> userCls) {
+        try {
+            Object mc = getMessagesControllerInstance(account);
+            if (mc != null && targetUser != null) {
+                Method putUser = findPutUserMethod(mc.getClass(), userCls != null ? userCls : targetUser.getClass());
+                if (putUser != null) {
+                    putUser.invoke(mc, targetUser, Boolean.FALSE);
+                } else if (users != null && !users.isEmpty()) {
+                    Method putUsers = ReflectHelper.findMethodExactIfExists(
+                            mc.getClass(), "putUsers", ArrayList.class, boolean.class);
+                    if (putUsers != null) {
+                        putUsers.setAccessible(true);
+                        putUsers.invoke(mc, new ArrayList<>(users), Boolean.FALSE);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        try {
+            MessagesStorage msWrap = MessagesStorage.getInstance(account);
+            Object ms = msWrap != null ? msWrap.getMessagesStorage() : null;
+            if (ms != null && users != null && !users.isEmpty()) {
+                ArrayList<Object> userArray = new ArrayList<>(users);
+                Method putBoth = ReflectHelper.findMethodExactIfExists(
+                        ms.getClass(), "putUsersAndChats", ArrayList.class, ArrayList.class, boolean.class, boolean.class);
+                if (putBoth != null) {
+                    putBoth.setAccessible(true);
+                    putBoth.invoke(ms, userArray, null, Boolean.FALSE, Boolean.TRUE);
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static Object getSendMessagesHelperInstance(int account) {
+        try {
+            Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
+            if (smhCls == null) return null;
+            String getInst = Obfuscate.getMethodName("SendMessagesHelper", "getInstance");
+            if (getInst == null || getInst.isEmpty()) getInst = "getInstance";
+            Method m = ReflectHelper.findMethodExactIfExists(smhCls, getInst, int.class);
+            if (m == null && !"getInstance".equals(getInst)) {
+                m = ReflectHelper.findMethodExactIfExists(smhCls, "getInstance", int.class);
+            }
+            if (m == null) {
+                for (Method cand : smhCls.getDeclaredMethods()) {
+                    if (Modifier.isStatic(cand.getModifiers())
+                            && cand.getReturnType() == smhCls
+                            && cand.getParameterTypes().length == 1
+                            && cand.getParameterTypes()[0] == int.class) {
+                        m = cand;
+                        break;
+                    }
+                }
+            }
+            if (m == null) return null;
+            m.setAccessible(true);
+            return m.invoke(null, account);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Method findTextParamsFactory(Class<?> paramsCls, String requiredName) {
+        Method best = null;
+        for (Method m : paramsCls.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers())) continue;
+            if (requiredName != null && !requiredName.equals(m.getName())) continue;
+            if (!paramsCls.isAssignableFrom(m.getReturnType())) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length >= 12 && pt.length <= 16
+                    && pt[0] == String.class
+                    && pt[1] == long.class) {
+                if (best == null || pt.length > best.getParameterTypes().length) {
+                    best = m;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static Method findPutUserMethod(Class<?> mcCls, Class<?> userCls) {
+        Method named = ReflectHelper.findMethodExactIfExists(mcCls, "putUser", userCls, boolean.class);
+        if (named != null) {
+            named.setAccessible(true);
+            return named;
+        }
+        Method single = null;
+        for (Method m : mcCls.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers())
+                    && m.getReturnType() == boolean.class
+                    && m.getParameterTypes().length == 2
+                    && m.getParameterTypes()[0].isAssignableFrom(userCls)
+                    && m.getParameterTypes()[1] == boolean.class) {
+                if (single != null) return null;
+                single = m;
+            }
+        }
+        if (single != null) single.setAccessible(true);
+        return single;
+    }
+
+    private static Object getAccountInstance(int account) {
+        try {
+            Class<?> accCls = ClassLoad.getClass(ClassNames.ACCOUNT_INSTANCE, Utils.classLoader, false);
+            if (accCls == null) return null;
+            String getInst = Obfuscate.getMethodName("AccountInstance", "getInstance");
+            if (getInst == null || getInst.isEmpty()) getInst = "getInstance";
+            Method m = ReflectHelper.findMethodExactIfExists(accCls, getInst, int.class);
+            if (m == null && !"getInstance".equals(getInst)) {
+                m = ReflectHelper.findMethodExactIfExists(accCls, "getInstance", int.class);
+            }
+            if (m == null) {
+                for (Method cand : accCls.getDeclaredMethods()) {
+                    if (Modifier.isStatic(cand.getModifiers())
+                            && cand.getReturnType() == accCls
+                            && cand.getParameterTypes().length == 1
+                            && cand.getParameterTypes()[0] == int.class) {
+                        m = cand;
+                        break;
+                    }
+                }
+            }
+            if (m == null) return null;
+            m.setAccessible(true);
+            return m.invoke(null, account);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Method findPrepareSendingDocumentMethod(Class<?> smhClass, Object accInst, String requiredName) {
+        Method best = null;
+        for (Method m : smhClass.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers())) continue;
+            if (requiredName != null && !requiredName.equals(m.getName())) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length >= 12
+                    && pt[0].isInstance(accInst)
+                    && pt[1] == String.class
+                    && pt[2] == String.class
+                    && pt[3] == Uri.class
+                    && pt[4] == String.class
+                    && pt[5] == String.class
+                    && pt[6] == long.class) {
+                if (best == null || pt.length > best.getParameterTypes().length) {
+                    best = m;
+                }
+            }
+        }
+        return best;
     }
 
     private static ChannelInfo extractChannelInfoFromChat(Object chat, String fallbackUsername) {
