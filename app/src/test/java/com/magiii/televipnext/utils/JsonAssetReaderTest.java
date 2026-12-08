@@ -1,92 +1,84 @@
 package com.magiii.televipnext.utils;
 
+import com.magiii.televipnext.language.Translator;
+
 import org.junit.Test;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class JsonAssetReaderTest {
 
+    private static File resolveAssetsDir() {
+        File direct = new File("src/main/assets");
+        if (direct.isDirectory()) return direct;
+        File fromRoot = new File("app/src/main/assets");
+        if (fromRoot.isDirectory()) return fromRoot;
+        throw new AssertionError("Could not locate src/main/assets directory");
+    }
+
     @Test
-    public void selectsPrimaryWhenPresentAndFallsBackToLiveApkWhenDeleted() throws Exception {
-        File tmpDir = Files.createTempDirectory("televip_asset_path_test").toFile();
-        File oldApk = new File(tmpDir, "old_base.apk");
-        File newApk = new File(tmpDir, "new_base.apk");
-        File newerApk = new File(tmpDir, "newer_base.apk");
+    public void readsAllBundledLangsAndCreditsEvenWhenModulePathIsDeletedOrNull() throws Exception {
+        String prevModulePath = Utils.modulePath;
         try {
-            Files.write(oldApk.toPath(), new byte[]{1});
-            Files.write(newApk.toPath(), new byte[]{2});
-            Files.write(newerApk.toPath(), new byte[]{3});
+            // Simulate Android 11-15 stale APK path after hot update (directory deleted by PackageManager
+            // and PackageManager visibility blocked inside Telegram).
+            Utils.modulePath = "/data/app/~~deleted_stale_dir~~/com.magiii.televipnext-dead/base.apk";
+            JsonAssetReader.clearCacheForTests();
 
-            AtomicInteger resolverCalls = new AtomicInteger(0);
+            List<String> langFiles = JsonAssetReader.listFiles("assets/lang/", ".json");
+            int expectedLangCount = Translator.SUPPORTED_LANGS.length - 1; // exclude "auto"
+            assertEquals("All supported language JSON files must be bundled in DEX",
+                    expectedLangCount, langFiles.size());
 
-            // 1. Primary exists -> uses primary immediately without touching live resolver
-            String r1 = JsonAssetReader.selectReadableApkPath(
-                    oldApk.getAbsolutePath(),
-                    null,
-                    () -> {
-                        resolverCalls.incrementAndGet();
-                        return newApk.getAbsolutePath();
-                    });
-            assertEquals(oldApk.getAbsolutePath(), r1);
-            assertEquals(0, resolverCalls.get());
+            File assetsDir = resolveAssetsDir();
+            Set<String> langSet = new HashSet<>(langFiles);
+            for (String code : Translator.SUPPORTED_LANGS) {
+                if (Translator.LANG_AUTO.equals(code)) continue;
+                String fileName = code + ".json";
+                assertTrue("Missing bundled lang: " + fileName, langSet.contains(fileName));
+                String expected = new String(
+                        Files.readAllBytes(new File(assetsDir, "lang/" + fileName).toPath()),
+                        StandardCharsets.UTF_8);
+                String actual = JsonAssetReader.readRaw("assets/lang/" + fileName, true);
+                assertNotNull("Bundled read returned null for " + fileName, actual);
+                assertEquals("Bundled content mismatch for " + fileName, expected, actual);
+            }
 
-            // 2. Hot APK replacement deletes oldApk -> queries live resolver and returns newApk
-            //noinspection ResultOfMethodCallIgnored
-            oldApk.delete();
-            String r2 = JsonAssetReader.selectReadableApkPath(
-                    oldApk.getAbsolutePath(),
-                    null,
-                    () -> {
-                        resolverCalls.incrementAndGet();
-                        return newApk.getAbsolutePath();
-                    });
-            assertEquals(newApk.getAbsolutePath(), r2);
-            assertEquals(1, resolverCalls.get());
-
-            // 3. Cached fallback still exists -> reuses cached fallback without querying PackageManager again
-            String r3 = JsonAssetReader.selectReadableApkPath(
-                    oldApk.getAbsolutePath(),
-                    newApk.getAbsolutePath(),
-                    () -> {
-                        resolverCalls.incrementAndGet();
-                        return newerApk.getAbsolutePath();
-                    });
-            assertEquals(newApk.getAbsolutePath(), r3);
-            assertEquals(1, resolverCalls.get());
-
-            // 4. Second hot update deletes cached fallback too -> re-resolves to newerApk
-            //noinspection ResultOfMethodCallIgnored
-            newApk.delete();
-            String r4 = JsonAssetReader.selectReadableApkPath(
-                    oldApk.getAbsolutePath(),
-                    newApk.getAbsolutePath(),
-                    () -> {
-                        resolverCalls.incrementAndGet();
-                        return newerApk.getAbsolutePath();
-                    });
-            assertEquals(newerApk.getAbsolutePath(), r4);
-            assertEquals(2, resolverCalls.get());
-
-            // 5. All paths missing -> returns primary cleanly (null when null)
-            //noinspection ResultOfMethodCallIgnored
-            newerApk.delete();
-            assertEquals(oldApk.getAbsolutePath(),
-                    JsonAssetReader.selectReadableApkPath(oldApk.getAbsolutePath(), null, () -> null));
-            assertNull(JsonAssetReader.selectReadableApkPath(null, null, () -> null));
+            // Also verify credits.json & leading-slash normalization with modulePath == null
+            Utils.modulePath = null;
+            JsonAssetReader.clearCacheForTests();
+            String expectedCredits = new String(
+                    Files.readAllBytes(new File(assetsDir, "credits.json").toPath()),
+                    StandardCharsets.UTF_8);
+            assertEquals(expectedCredits, JsonAssetReader.readRaw("/assets/credits.json", true));
+            assertNotNull(JsonAssetReader.readRaw("/assets/lang/en.json", true));
         } finally {
-            //noinspection ResultOfMethodCallIgnored
-            oldApk.delete();
-            //noinspection ResultOfMethodCallIgnored
-            newApk.delete();
-            //noinspection ResultOfMethodCallIgnored
-            newerApk.delete();
-            //noinspection ResultOfMethodCallIgnored
-            tmpDir.delete();
+            Utils.modulePath = prevModulePath;
+            JsonAssetReader.clearCacheForTests();
         }
+    }
+
+    @Test
+    public void handlesMissingOrInvalidPathsCleanlyWithoutDiskAccess() {
+        JsonAssetReader.clearCacheForTests();
+        assertNull(JsonAssetReader.readRaw(null, false));
+        assertNull(JsonAssetReader.readRaw("", false));
+        assertNull(JsonAssetReader.readRaw("assets/does_not_exist.json", false));
+        assertTrue(JsonAssetReader.listFiles(null, ".json").isEmpty());
+        assertTrue(JsonAssetReader.listFiles("assets/lang", null).isEmpty());
+        assertTrue(JsonAssetReader.listFiles("assets/unknown", ".json").isEmpty());
+        assertEquals(
+                JsonAssetReader.listFiles("assets/lang/", ".json"),
+                JsonAssetReader.listFiles("/assets/lang", ".json"));
     }
 }

@@ -8,7 +8,6 @@ import com.magiii.televipnext.virtuals.messenger.LocaleController;
 import org.json.JSONObject;
 
 import java.util.IllegalFormatException;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -31,28 +30,33 @@ public class Translator {
     private static LocaleController localeController;
     private static volatile String cachedOverrideLang = null;
     private static volatile boolean overrideLoaded = false;
-    private static volatile long lastLazyReloadAttemptMs = 0L;
 
     public static void init() {
         try {
-            loadAllLanguages();
             localeController = new LocaleController();
+            getOrLoadLanguage("en");
+            String active = getCurrentLangCode();
+            if (!"en".equals(active)) {
+                getOrLoadLanguage(active);
+            }
         } catch (Throwable e) {
             Logger.e(e);
         }
     }
 
-    private static void loadAllLanguages() {
-        List<String> files = JsonAssetReader.listFiles("assets/lang/", ".json");
-
-        for (String fileName : files) {
-            String langCode = fileName.substring(0, fileName.lastIndexOf('.'));
-
-            JSONObject json = JsonAssetReader.readObject("assets/lang/" + fileName);
-            if (json != null) {
-                langMap.put(langCode, json);
-            }
+    private static JSONObject getOrLoadLanguage(String langCode) {
+        if (langCode == null || langCode.isEmpty() || LANG_AUTO.equals(langCode)) {
+            return null;
         }
+        JSONObject existing = langMap.get(langCode);
+        if (existing != null) return existing;
+
+        JSONObject loaded = JsonAssetReader.readObject("assets/lang/" + langCode + ".json");
+        if (loaded != null) {
+            JSONObject prev = langMap.putIfAbsent(langCode, loaded);
+            return prev != null ? prev : loaded;
+        }
+        return null;
     }
 
     static String normalizeLangCode(String langCode) {
@@ -226,27 +230,18 @@ public class Translator {
     public static String getOrDefault(String key, String defaultValue) {
         if (key == null) return defaultValue;
         try {
-            if (langMap.isEmpty()) {
-                long now = System.currentTimeMillis();
-                if (now - lastLazyReloadAttemptMs >= 3000L) {
-                    synchronized (langMap) {
-                        if (langMap.isEmpty() && now - lastLazyReloadAttemptMs >= 3000L) {
-                            lastLazyReloadAttemptMs = now;
-                            loadAllLanguages();
-                        }
-                    }
-                }
-            }
             String lang = getCurrentLangCode();
-            JSONObject langJson = langMap.get(lang);
+            JSONObject langJson = getOrLoadLanguage(lang);
             if (langJson != null && langJson.has(key)) {
                 String val = langJson.optString(key, null);
                 if (val != null) return val;
             }
-            JSONObject enJson = langMap.get("en");
-            if (enJson != null && enJson.has(key)) {
-                String val = enJson.optString(key, null);
-                if (val != null) return val;
+            if (!"en".equals(lang)) {
+                JSONObject enJson = getOrLoadLanguage("en");
+                if (enJson != null && enJson.has(key)) {
+                    String val = enJson.optString(key, null);
+                    if (val != null) return val;
+                }
             }
         } catch (Throwable e) {
             Logger.e(e);

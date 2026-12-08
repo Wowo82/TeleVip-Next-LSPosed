@@ -66,6 +66,8 @@ android {
 
 }
 
+apply from: rootProject.file("gradle/bundled-json-assets.gradle")
+
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(libs.jcal)
