@@ -530,6 +530,8 @@
   "RestartLater": "Senare",
   "RestartRequired": "Omstart krävs",
   "RestartRequiredPromptMessage": "Vissa ändrade inställningar kräver att appen startas om för att träda i kraft. Starta om nu?",
+  "RevealSpoilers": "Visa spoilers automatiskt",
+  "RevealSpoilersDesc": "Visar automatiskt spoiler-dold text, foton, videor och aviseringar som vanliga meddelanden",
   "SaveEditsHistory": "Spara redigeringshistorik för meddelanden",
   "SaveEditsHistoryDesc": "Behåller tidigare versioner av redigerade meddelanden så att du kan se dem i efterhand",
   "SayWhereCopyCameFrom": "Ange varifrån en kopia kommer",

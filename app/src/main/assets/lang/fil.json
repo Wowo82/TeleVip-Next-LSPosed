@@ -530,6 +530,8 @@
   "RestartLater": "Mamaya",
   "RestartRequired": "Kailangang i-restart",
   "RestartRequiredPromptMessage": "Ang ilang binagong setting ay nangangailangan ng pag-restart ng app upang magkabisa. I-restart ngayon?",
+  "RevealSpoilers": "Awtomatikong ipakita ang mga spoiler",
+  "RevealSpoilersDesc": "Awtomatikong ipakita ang mga text, larawan, video, at notification na may spoiler tulad ng normal na mensahe",
   "SaveEditsHistory": "I-save ang History ng mga Pag-edit ng Mensahe",
   "SaveEditsHistoryDesc": "Pinapanatili ang mga mas naunang bersyon ng mga binagong mensahe para may balikan ka",
   "SayWhereCopyCameFrom": "Ipaalam ang Pinanggalingan ng Kopya",

@@ -530,6 +530,8 @@
   "RestartLater": "Keyinroq",
   "RestartRequired": "Qayta ishga tushirish talab etiladi",
   "RestartRequiredPromptMessage": "O‘zgartirilgan ayrim sozlamalar kuchga kirishi uchun ilovani qayta ishga tushirish talab qilinadi. Hozir qayta ishga tushirilsinmi?",
+  "RevealSpoilers": "Spoylerlarni avtomatik ochish",
+  "RevealSpoilersDesc": "Spoyler bilan yashirilgan matn, rasm, video va bildirishnomalarni oddiy xabar kabi avtomatik ko‘rsatadi",
   "SaveEditsHistory": "Xabar tahrirlari tarixini saqlash",
   "SaveEditsHistoryDesc": "Tahrirlangan xabarlarning oldingi versiyalarini saqlab, istaganingizda qayta koʻrib chiqish imkonini beradi",
   "SayWhereCopyCameFrom": "Nusxa manbasini koʻrsatish",

@@ -105,6 +105,7 @@ public final class SettingsBackupCodec {
         allow(Keys.ShowMessageID, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.ShowForwardedDate, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.SaveEditsHistory, ValueType.BOOLEAN, CAT_MESSAGES);
+        allow(Keys.RevealSpoilers, ValueType.BOOLEAN, CAT_MESSAGES);
         allow("showDeletedIgnoreBots", ValueType.BOOLEAN, CAT_MESSAGES);
         allow("showDeletedIgnoreOwn", ValueType.BOOLEAN, CAT_MESSAGES);
         allow("showDeletedArchiveEnabled", ValueType.BOOLEAN, CAT_MESSAGES);

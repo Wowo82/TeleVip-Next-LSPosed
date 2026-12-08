@@ -530,6 +530,8 @@
   "RestartLater": "Sonra",
   "RestartRequired": "Yenidən başlatma tələb olunur",
   "RestartRequiredPromptMessage": "Dəyişdirilmiş bəzi ayarların qüvvəyə minməsi üçün tətbiqi yenidən başlatmaq lazımdır. İndi yenidən başladaq?",
+  "RevealSpoilers": "Spoylerləri avtomatik göstər",
+  "RevealSpoilersDesc": "Spoylerlə gizlədilmiş mətn, foto, video və bildirişləri normal mesaj kimi göstərin",
   "SaveEditsHistory": "Mesajların redaktə tarixçəsini saxla",
   "SaveEditsHistoryDesc": "Redaktə olunmuş mesajların əvvəlki versiyalarını saxlayır ki, sonradan baxa biləsiniz",
   "SayWhereCopyCameFrom": "Kopyanın mənbəyini göstər",

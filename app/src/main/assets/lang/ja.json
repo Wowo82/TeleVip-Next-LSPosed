@@ -530,6 +530,8 @@
   "RestartLater": "後で",
   "RestartRequired": "再起動が必要です",
   "RestartRequiredPromptMessage": "変更した一部の設定を適用するには、アプリの再起動が必要です。今すぐ再起動しますか？",
+  "RevealSpoilers": "スポイラーを自動で表示",
+  "RevealSpoilersDesc": "スポイラーで隠されたテキスト・写真・動画・通知を通常のメッセージとして自動表示します",
   "SaveEditsHistory": "メッセージの編集履歴を保存",
   "SaveEditsHistoryDesc": "編集前のメッセージを保存し、過去の編集履歴を確認できるようにします。",
   "SayWhereCopyCameFrom": "コピー元の情報を表示",

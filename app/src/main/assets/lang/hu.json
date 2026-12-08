@@ -530,6 +530,8 @@
   "RestartLater": "Később",
   "RestartRequired": "Újraindítás szükséges",
   "RestartRequiredPromptMessage": "Néhány módosított beállítás életbe lépéséhez az alkalmazás újraindítása szükséges. Újraindítja most?",
+  "RevealSpoilers": "Spoilerek automatikus felfedése",
+  "RevealSpoilersDesc": "Automatikusan normál üzenetként jeleníti meg a spoilerrel elrejtett szövegeket, fotókat, videókat és értesítéseket",
   "SaveEditsHistory": "Üzenetek szerkesztési előzményeinek mentése",
   "SaveEditsHistoryDesc": "Megőrzi a szerkesztett üzenetek korábbi verzióit, hogy később visszanézhesd őket",
   "SayWhereCopyCameFrom": "Másolás forrásának jelölése",

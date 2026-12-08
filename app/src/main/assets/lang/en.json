@@ -530,6 +530,8 @@
   "RestartLater": "Later",
   "RestartRequired": "Restart required",
   "RestartRequiredPromptMessage": "Some changed settings require restarting the app to take effect. Restart now?",
+  "RevealSpoilers": "Auto-Reveal Spoilers",
+  "RevealSpoilersDesc": "Automatically reveal spoiler-masked text, photos, videos, and notifications like normal messages",
   "SaveEditsHistory": "Save Messages Edits History",
   "SaveEditsHistoryDesc": "Keeps earlier versions of edited messages so you can look back at them",
   "SayWhereCopyCameFrom": "Say where a copy came from",

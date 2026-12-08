@@ -530,6 +530,8 @@
   "RestartLater": "나중에",
   "RestartRequired": "재시작 필요",
   "RestartRequiredPromptMessage": "변경된 일부 설정을 적용하려면 앱을 다시 시작해야 합니다. 지금 다시 시작할까요?",
+  "RevealSpoilers": "스포일러 자동 표시",
+  "RevealSpoilersDesc": "스포일러로 가려진 텍스트, 사진, 동영상 및 알림을 일반 메시지처럼 자동으로 표시합니다",
   "SaveEditsHistory": "메시지 편집 기록 저장",
   "SaveEditsHistoryDesc": "편집된 메시지의 이전 버전을 저장해 나중에 다시 볼 수 있습니다",
   "SayWhereCopyCameFrom": "복사 출처 표시",

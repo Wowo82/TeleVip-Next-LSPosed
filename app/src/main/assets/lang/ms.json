@@ -530,6 +530,8 @@
   "RestartLater": "Kemudian",
   "RestartRequired": "Perlu mulakan semula",
   "RestartRequiredPromptMessage": "Sesetengah tetapan yang diubah memerlukan aplikasi dimulakan semula untuk berkuat kuasa. Mulakan semula sekarang?",
+  "RevealSpoilers": "Dedah spoiler secara automatik",
+  "RevealSpoilersDesc": "Memaparkan teks, foto, video dan pemberitahuan berspoiler secara automatik seperti mesej biasa",
   "SaveEditsHistory": "Simpan Sejarah Suntingan Mesej",
   "SaveEditsHistoryDesc": "Menyimpan versi terdahulu mesej yang disunting supaya anda boleh merujuknya semula",
   "SayWhereCopyCameFrom": "Nyatakan asal salinan",

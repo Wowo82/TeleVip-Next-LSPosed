@@ -530,6 +530,8 @@
   "RestartLater": "Plus tard",
   "RestartRequired": "Redémarrage requis",
   "RestartRequiredPromptMessage": "Certains paramètres modifiés nécessitent le redémarrage de l'application pour prendre effet. Redémarrer maintenant ?",
+  "RevealSpoilers": "Révéler automatiquement les spoilers",
+  "RevealSpoilersDesc": "Affiche automatiquement les textes, photos, vidéos et notifications masqués par un spoiler comme des messages normaux",
   "SaveEditsHistory": "Enregistrer l'historique des modifications de messages",
   "SaveEditsHistoryDesc": "Conserve les versions antérieures des messages modifiés pour que vous puissiez les consulter",
   "SayWhereCopyCameFrom": "Indiquer l'origine d'une copie",

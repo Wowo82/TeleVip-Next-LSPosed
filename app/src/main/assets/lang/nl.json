@@ -530,6 +530,8 @@
   "RestartLater": "Later",
   "RestartRequired": "Herstart vereist",
   "RestartRequiredPromptMessage": "Voor sommige gewijzigde instellingen moet de app opnieuw worden opgestart om van kracht te worden. Nu opnieuw opstarten?",
+  "RevealSpoilers": "Spoilers automatisch onthullen",
+  "RevealSpoilersDesc": "Toont met spoiler verborgen tekst, foto's, video's en meldingen automatisch als gewone berichten",
   "SaveEditsHistory": "Bewerkingsgeschiedenis van berichten opslaan",
   "SaveEditsHistoryDesc": "Bewaart eerdere versies van bewerkte berichten zodat je ze later kunt terugkijken",
   "SayWhereCopyCameFrom": "Vermeld de bron van een kopie",

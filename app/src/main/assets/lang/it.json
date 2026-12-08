@@ -530,6 +530,8 @@
   "RestartLater": "Più tardi",
   "RestartRequired": "Riavvio richiesto",
   "RestartRequiredPromptMessage": "Alcune impostazioni modificate richiedono il riavvio dell'app per avere effetto. Riavviare ora?",
+  "RevealSpoilers": "Rivela spoiler automaticamente",
+  "RevealSpoilersDesc": "Mostra automaticamente testi, foto, video e notifiche nascosti da spoiler come messaggi normali",
   "SaveEditsHistory": "Salva la cronologia delle modifiche dei messaggi",
   "SaveEditsHistoryDesc": "Conserva le versioni precedenti dei messaggi modificati così puoi rivederle",
   "SayWhereCopyCameFrom": "Indica l'origine della copia",

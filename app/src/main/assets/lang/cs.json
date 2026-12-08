@@ -530,6 +530,8 @@
   "RestartLater": "Později",
   "RestartRequired": "Vyžaduje restart",
   "RestartRequiredPromptMessage": "Některá změněná nastavení vyžadují pro uplatnění restart aplikace. Restartovat nyní?",
+  "RevealSpoilers": "Automaticky odkrýt spoilery",
+  "RevealSpoilersDesc": "Automaticky zobrazí text, fotky, videa a oznámení skryté spoilerem jako běžné zprávy",
   "SaveEditsHistory": "Ukládat historii úprav zpráv",
   "SaveEditsHistoryDesc": "Uchovává dřívější verze upravených zpráv, abyste se k nim mohli vracet",
   "SayWhereCopyCameFrom": "Označit zdroj kopie",

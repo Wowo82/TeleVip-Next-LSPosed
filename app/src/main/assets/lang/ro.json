@@ -530,6 +530,8 @@
   "RestartLater": "Mai târziu",
   "RestartRequired": "Necesită repornire",
   "RestartRequiredPromptMessage": "Unele setări modificate necesită repornirea aplicației pentru a intra în vigoare. Reporniți acum?",
+  "RevealSpoilers": "Dezvăluie automat spoilerele",
+  "RevealSpoilersDesc": "Afișează automat textele, fotografiile, videoclipurile și notificările ascunse cu spoiler ca mesaje obișnuite",
   "SaveEditsHistory": "Salvează istoricul editărilor mesajelor",
   "SaveEditsHistoryDesc": "Păstrează versiunile anterioare ale mesajelor editate pentru a le putea revisita",
   "SayWhereCopyCameFrom": "Indică sursa la copiere",

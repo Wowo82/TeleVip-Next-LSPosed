@@ -530,6 +530,8 @@
   "RestartLater": "Später",
   "RestartRequired": "Neustart erforderlich",
   "RestartRequiredPromptMessage": "Einige geänderte Einstellungen erfordern einen Neustart der App, um wirksam zu werden. Jetzt neu starten?",
+  "RevealSpoilers": "Spoiler automatisch aufdecken",
+  "RevealSpoilersDesc": "Deckt als Spoiler markierte Texte, Fotos, Videos und Benachrichtigungen automatisch wie normale Nachrichten auf",
   "SaveEditsHistory": "Bearbeitungsverlauf von Nachrichten speichern",
   "SaveEditsHistoryDesc": "Behält frühere Versionen bearbeiteter Nachrichten, damit du sie später nachsehen kannst",
   "SayWhereCopyCameFrom": "Kopierquelle anzeigen",

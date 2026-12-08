@@ -2058,6 +2058,7 @@ final class CoreMappingResolver {
         // 10. RecyclerView / LinearLayoutManager, HidePhone targets & R8-obfuscated client native settings
         UiMappingResolver.resolveRecyclerView(ctx, scanner);
         UiMappingResolver.resolveHidePhoneTargets(ctx, scanner);
+        UiMappingResolver.resolveSpoilerTargets(ctx, scanner);
         ClientNativeSettingsResolver.resolveClientNativeSettings(ctx, scanner, baseFragmentDesc);
 
     }

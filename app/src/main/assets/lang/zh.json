@@ -530,6 +530,8 @@
   "RestartLater": "稍后",
   "RestartRequired": "需要重新启动",
   "RestartRequiredPromptMessage": "部分已更改的设置需要重启应用才能生效。现在重启吗？",
+  "RevealSpoilers": "自动取消消息遮罩",
+  "RevealSpoilersDesc": "自动以普通消息显示带遮罩的文字、图片、视频及通知",
   "SaveEditsHistory": "保存消息编辑历史",
   "SaveEditsHistoryDesc": "保留已编辑消息的旧版本以便随时回看",
   "SayWhereCopyCameFrom": "显示复制/转发来源",

@@ -530,6 +530,8 @@
   "RestartLater": "Myöhemmin",
   "RestartRequired": "Vaatii uudelleenkäynnistyksen",
   "RestartRequiredPromptMessage": "Jotkin muutetut asetukset edellyttävät sovelluksen uudelleenkäynnistämistä tullakseen voimaan. Käynnistetäänkö uudelleen nyt?",
+  "RevealSpoilers": "Paljasta spoilerit automaattisesti",
+  "RevealSpoilersDesc": "Näyttää spoilerilla peitetyt tekstit, kuvat, videot ja ilmoitukset automaattisesti tavallisina viesteinä",
   "SaveEditsHistory": "Tallenna viestien muokkaushistoria",
   "SaveEditsHistoryDesc": "Säilyttää muokattujen viestien aiemmat versiot, jotta voit palata niihin myöhemmin",
   "SayWhereCopyCameFrom": "Ilmoita kopion lähde",

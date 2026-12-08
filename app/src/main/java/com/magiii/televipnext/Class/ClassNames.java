@@ -60,6 +60,8 @@ public class ClassNames {
     public static final String SETTINGS_ACTIVITY_SETTING_CELL = "org.telegram.ui.SettingsActivity$SettingCell";
     public static final String SETTINGS_ACTIVITY = "org.telegram.ui.SettingsActivity";
     public static final String SPOILERS_TEXT_VIEW = "org.telegram.ui.Components.spoilers.SpoilersTextView";
+    public static final String SPOILER_EFFECT = "org.telegram.ui.Components.spoilers.SpoilerEffect";
+    public static final String CHAT_ACTIVITY_ENTER_VIEW = "org.telegram.ui.Components.ChatActivityEnterView";
     public static final String TEXT_STYLE_SPAN = "org.telegram.ui.Components.TextStyleSpan";
     public static final String TEXT_STYLE_RUN = "org.telegram.ui.Components.TextStyleSpan$TextStyleRun";
     public static final String UNIVERSAL_ADAPTER = "org.telegram.ui.Components.UniversalAdapter";

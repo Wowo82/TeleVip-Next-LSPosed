@@ -3103,4 +3103,249 @@ final class UiMappingResolver {
         }
     }
 
+    static void resolveSpoilerTargets(MappingContext ctx, DexScanner scanner) {
+        // 1. SpoilerEffect + master 8-arg addSpoilers(View, Layout, int, int, Spanned, Stack, List|ArrayList, ArrayList)
+        String seDesc = null;
+        String addSpoilersMethod = null;
+        String stvName = ctx.classMap.get(ClassNames.SPOILERS_TEXT_VIEW);
+        if (stvName != null) {
+            String stvDesc = DexScanner.javaToDesc(stvName);
+            outerSe:
+            for (DexScanner.MethodInfo m : scanner.getMethods(stvDesc)) {
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(stvDesc, m.name, m.paramDescs, null)) {
+                    if (mr.paramDescs.length == 8 && "Ljava/util/Stack;".equals(mr.paramDescs[5])) {
+                        for (DexScanner.MethodInfo sm : scanner.getMethods(mr.ownerDesc)) {
+                            if (isMasterAddSpoilersSignature(sm)) {
+                                seDesc = mr.ownerDesc;
+                                addSpoilersMethod = sm.name;
+                                break outerSe;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (seDesc == null) {
+            final String[] found = new String[2];
+            scanner.findClassByPredicate(null, (desc, fs, ms) -> {
+                for (DexScanner.MethodInfo m : ms) {
+                    if (isMasterAddSpoilersSignature(m)) {
+                        found[0] = desc;
+                        found[1] = m.name;
+                        return true;
+                    }
+                }
+                return false;
+            });
+            seDesc = found[0];
+            addSpoilersMethod = found[1];
+        }
+        if (seDesc != null) {
+            ctx.addClass(ClassNames.SPOILER_EFFECT, seDesc);
+            if (addSpoilersMethod != null) {
+                ctx.addMethod("SpoilerEffect", "addSpoilers", addSpoilersMethod);
+            }
+        }
+
+        // 2. MessageObject: hasMediaSpoilers(), needDrawBluredPreview(), isHiddenSensitive(), TLRPC$MessageMedia.spoiler
+        String moDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE_OBJECT);
+        String mediaDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$MessageMedia");
+        String mcDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGES_CONTROLLER);
+        String hmsMethod = null;
+        if (moDesc != null && mediaDesc != null && mcDesc != null) {
+            List<DexScanner.MethodInfo> moMethods = scanner.getMethods(moDesc);
+            Map<String, DexScanner.MethodInfo> zeroBoolMethods = new HashMap<>();
+            for (DexScanner.MethodInfo m : moMethods) {
+                if (!m.isStatic && m.paramDescs.length == 0 && "Z".equals(m.returnDesc)) {
+                    zeroBoolMethods.put(m.name, m);
+                }
+            }
+            for (DexScanner.MethodInfo m : zeroBoolMethods.values()) {
+                int sz = m.getInsnsSize();
+                if (sz < 20 || sz > 120) continue;
+                List<DexScanner.FieldInfo> rf = scanner.getReadInstanceFieldsInMethod(moDesc, m.name, m.paramDescs, mediaDesc);
+                String zField = null;
+                for (DexScanner.FieldInfo f : rf) {
+                    if ("Z".equals(f.typeDesc)) {
+                        if ("spoiler".equals(f.name)) {
+                            zField = f.name;
+                            break;
+                        }
+                        if (zField == null) zField = f.name;
+                    }
+                }
+                if (zField == null) continue;
+                String blurMethod = null;
+                String sensMethod = null;
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(moDesc, m.name, m.paramDescs, moDesc)) {
+                    if (mr.paramDescs.length != 0 || !"Z".equals(mr.returnDesc)) continue;
+                    DexScanner.MethodInfo callee = zeroBoolMethods.get(mr.name);
+                    if (callee == null) continue;
+                    if (blurMethod == null && callsMathMaxRecursive(scanner, moDesc, moMethods, callee, 1)) {
+                        blurMethod = callee.name;
+                    }
+                    if (sensMethod == null && callee.getInsnsSize() <= 45
+                            && !scanner.getCalledMethodsInMethod(moDesc, callee.name, callee.paramDescs, mcDesc).isEmpty()) {
+                        sensMethod = callee.name;
+                    }
+                }
+                if (blurMethod != null && sensMethod != null) {
+                    hmsMethod = m.name;
+                    ctx.addMethod("MessageObject", "hasMediaSpoilers", hmsMethod);
+                    ctx.addMethod("MessageObject", "needDrawBluredPreview", blurMethod);
+                    ctx.addMethod("MessageObject", "isHiddenSensitive", sensMethod);
+                    ctx.addField("TLRPC$MessageMedia", "spoiler", zField);
+                    break;
+                }
+            }
+        }
+
+        // 3. SendMessagesHelper.retrySendMessage & ChatActivityEnterView.doneEditingMessage (bypass guards)
+        if (hmsMethod != null && moDesc != null) {
+            String smhDesc = ctx.resolvedDescOrRaw(ClassNames.SEND_MESSAGES_HELPER);
+            if (smhDesc != null) {
+                outerRetry:
+                for (DexScanner.MethodInfo m : scanner.getMethods(smhDesc)) {
+                    if (!isRetrySendMessageSignature(m, moDesc)) {
+                        continue;
+                    }
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(smhDesc, m.name, m.paramDescs, moDesc)) {
+                        if (hmsMethod.equals(mr.name) && mr.paramDescs.length == 0 && "Z".equals(mr.returnDesc)) {
+                            ctx.addMethod("SendMessagesHelper", "retrySendMessage", m.name);
+                            break outerRetry;
+                        }
+                    }
+                }
+            }
+
+            List<String> enterViewCandidates = new ArrayList<>();
+            if (MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/ChatActivityEnterView;")) {
+                enterViewCandidates.add("Lorg/telegram/ui/Components/ChatActivityEnterView;");
+            }
+            String caDesc = ctx.resolvedDescOrRaw(ClassNames.CHAT_ACTIVITY);
+            String evField = ctx.fieldMap.get("ChatActivity#chatActivityEnterView");
+            if (caDesc != null && evField != null) {
+                for (DexScanner.FieldInfo f : scanner.getFields(caDesc)) {
+                    if (evField.equals(f.name)) {
+                        String cur = f.typeDesc;
+                        for (int hop = 0; hop < 3 && cur != null && !cur.startsWith("Landroid/"); hop++) {
+                            if (!enterViewCandidates.contains(cur)) enterViewCandidates.add(cur);
+                            cur = scanner.getSuperClass(cur);
+                        }
+                        break;
+                    }
+                }
+            }
+            outerEv:
+            for (String cand : enterViewCandidates) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(cand)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc)
+                            && (m.paramDescs.length == 0 || (m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0])))
+                            && m.getInsnsSize() >= 200) {
+                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(cand, m.name, m.paramDescs, moDesc)) {
+                            if (hmsMethod.equals(mr.name) && mr.paramDescs.length == 0 && "Z".equals(mr.returnDesc)) {
+                                ctx.addClass(ClassNames.CHAT_ACTIVITY_ENTER_VIEW, cand);
+                                ctx.addMethod("ChatActivityEnterView", "doneEditingMessage", m.name);
+                                break outerEv;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. NotificationsController.replaceSpoilers(MessageObject) -> String
+        String ncDesc = ctx.resolvedDescOrRaw(ClassNames.NOTIFICATIONS_CONTROLLER);
+        if (ncDesc != null && moDesc != null) {
+            List<DexScanner.MethodInfo> ncMethods = scanner.getMethods(ncDesc);
+            for (DexScanner.MethodInfo m : ncMethods) {
+                if (m.paramDescs.length == 1 && moDesc.equals(m.paramDescs[0])
+                        && "Ljava/lang/String;".equals(m.returnDesc)) {
+                    int sz = m.getInsnsSize();
+                    if (sz >= 10 && sz <= 200 && usesStringBuilderReplaceRecursive(scanner, ncDesc, ncMethods, m, 1)) {
+                        ctx.addMethod("NotificationsController", "replaceSpoilers", m.name);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean isRetrySendMessageSignature(DexScanner.MethodInfo m, String moDesc) {
+        if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 3) return false;
+        boolean hasLong = false;
+        boolean hasBool = false;
+        boolean hasMsgObj = false;
+        for (String p : m.paramDescs) {
+            if ("J".equals(p)) hasLong = true;
+            else if ("Z".equals(p)) hasBool = true;
+            else if (moDesc.equals(p)) hasMsgObj = true;
+        }
+        return hasLong && hasBool && hasMsgObj;
+    }
+
+    private static boolean isMasterAddSpoilersSignature(DexScanner.MethodInfo m) {
+        if (!m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 8) return false;
+        return "Landroid/view/View;".equals(m.paramDescs[0])
+                && "Landroid/text/Layout;".equals(m.paramDescs[1])
+                && "I".equals(m.paramDescs[2])
+                && "I".equals(m.paramDescs[3])
+                && "Landroid/text/Spanned;".equals(m.paramDescs[4])
+                && "Ljava/util/Stack;".equals(m.paramDescs[5])
+                && ("Ljava/util/List;".equals(m.paramDescs[6]) || "Ljava/util/ArrayList;".equals(m.paramDescs[6]))
+                && "Ljava/util/ArrayList;".equals(m.paramDescs[7]);
+    }
+
+    private static boolean callsMathMaxRecursive(
+            DexScanner scanner,
+            String ownerDesc,
+            List<DexScanner.MethodInfo> ownerMethods,
+            DexScanner.MethodInfo m,
+            int depth) {
+        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(ownerDesc, m.name, m.paramDescs, "Ljava/lang/Math;")) {
+            if ("max".equals(mr.name)) return true;
+        }
+        if (depth > 0) {
+            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(ownerDesc, m.name, m.paramDescs, ownerDesc)) {
+                if ("Z".equals(mr.returnDesc) && mr.paramDescs.length <= 1) {
+                    for (DexScanner.MethodInfo sub : ownerMethods) {
+                        if (sub.name.equals(mr.name)
+                                && java.util.Arrays.equals(sub.paramDescs, mr.paramDescs)
+                                && "Z".equals(sub.returnDesc)
+                                && callsMathMaxRecursive(scanner, ownerDesc, ownerMethods, sub, depth - 1)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean usesStringBuilderReplaceRecursive(
+            DexScanner scanner,
+            String ownerDesc,
+            List<DexScanner.MethodInfo> ownerMethods,
+            DexScanner.MethodInfo m,
+            int depth) {
+        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(ownerDesc, m.name, m.paramDescs, "Ljava/lang/StringBuilder;")) {
+            if ("replace".equals(mr.name) || "setCharAt".equals(mr.name)) return true;
+        }
+        if (depth > 0) {
+            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(ownerDesc, m.name, m.paramDescs, ownerDesc)) {
+                if ("Ljava/lang/String;".equals(mr.returnDesc)) {
+                    for (DexScanner.MethodInfo sub : ownerMethods) {
+                        if (sub.name.equals(mr.name)
+                                && java.util.Arrays.equals(sub.paramDescs, mr.paramDescs)
+                                && "Ljava/lang/String;".equals(sub.returnDesc)
+                                && usesStringBuilderReplaceRecursive(scanner, ownerDesc, ownerMethods, sub, depth - 1)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
 }

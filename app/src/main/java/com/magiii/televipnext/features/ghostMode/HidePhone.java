@@ -42,6 +42,11 @@ public class HidePhone {
     public static final int MODE_HIDE = 1;
     public static final int MODE_SPOILER = 2;
 
+    /** Returns true when {@code view} carries a phone spoiler managed by TeleVip's HidePhone feature. */
+    public static boolean isSpoilerView(View view) {
+        return view instanceof TextView && SpoilerRenderer.isModifiedByHidePhone((TextView) view);
+    }
+
     private static final String BULLET_SEP = " \u2022 ";
     private static final String EXTRA_RESTORE_CG_HIDE = "tv_restore_cg_hide";
     private static final String EXTRA_FALLBACK_BLUR = "tv_fallback_blur";

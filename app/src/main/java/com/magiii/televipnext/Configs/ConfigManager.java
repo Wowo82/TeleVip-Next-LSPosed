@@ -39,6 +39,7 @@ import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.features.ui.MutualContactBadge;
 import com.magiii.televipnext.features.media.PreventMedia;
 import com.magiii.televipnext.features.other.RemovesContentSaving;
+import com.magiii.televipnext.features.messages.RevealSpoilers;
 import com.magiii.televipnext.features.messages.SaveEditsHistory;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.SecretMediaSave;
@@ -98,6 +99,7 @@ public class ConfigManager {
     public static ConfigItem showMessageId;
     public static ConfigItem showForwardedDate;
     public static ConfigItem saveEditsHistory;
+    public static ConfigItem revealSpoilers;
     public static ConfigItem messageFilters;
     public static ConfigItem translatorProvider;
 
@@ -274,6 +276,9 @@ public class ConfigManager {
 
         saveEditsHistory = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SaveEditsHistory, ConfigPreferences.getBoolean(Keys.SaveEditsHistory), SaveEditsHistory::init));
         items.add(saveEditsHistory);
+
+        revealSpoilers = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RevealSpoilers, ConfigPreferences.getBoolean(Keys.RevealSpoilers), RevealSpoilers::init));
+        items.add(revealSpoilers);
 
         messageFilters = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.MessageFilters, MessageFilterConfig.isEnabled(), MessageFilterHooks::init));
         items.add(messageFilters);

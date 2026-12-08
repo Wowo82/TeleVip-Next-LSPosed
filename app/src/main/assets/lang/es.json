@@ -530,6 +530,8 @@
   "RestartLater": "Más tarde",
   "RestartRequired": "Requiere reinicio",
   "RestartRequiredPromptMessage": "Algunos ajustes modificados requieren reiniciar la aplicación para surtir efecto. ¿Reiniciar ahora?",
+  "RevealSpoilers": "Revelar spoilers automáticamente",
+  "RevealSpoilersDesc": "Muestra automáticamente textos, fotos, videos y notificaciones ocultos con spoiler como mensajes normales",
   "SaveEditsHistory": "Guardar historial de ediciones",
   "SaveEditsHistoryDesc": "Guarda versiones anteriores de mensajes editados para consultarlas cuando quieras",
   "SayWhereCopyCameFrom": "Indicar origen al copiar",

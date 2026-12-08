@@ -27,6 +27,7 @@ Take full control of Telegram — more privacy, fewer limits. Free and open-sour
 - **Show Deleted Messages & Centralized Vault** — independent per-account vault unifying deleted messages, edit history, and optional deleted media snapshots with remote wipe guard, customizable deleted badges (trash icon, label, deletion time, 5 color presets), bubble highlighting, in-chat Deletion Info & Jump-to-Message, ignore-own / ignore-bots / per-chat exclusions, chat shortcut, automatic cleanup, and `.zip` / `.json` Vault Backup & Restore (with account protection)
 - **Show Message ID** alongside timestamps (auto-hides temporary negative IDs while sending)
 - **Save Message Edit History** locally in the unified Vault with in-menu diff & history viewer
+- **Auto-Reveal Spoilers** — view spoiler-masked messages, captions, photos, videos, and notifications like normal messages while preserving compose previews, Hide Phone spoilers, View-Once/Stars media, and 18+ sensitive content filters
 - **Local Unlimited Pinned Chats** with automatic top-N cloud sync
 
 ### ⚡ Connections & Speed
