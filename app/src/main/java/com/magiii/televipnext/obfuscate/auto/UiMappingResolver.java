@@ -3195,6 +3195,56 @@ final class UiMappingResolver {
                     ctx.addMethod("MessageObject", "needDrawBluredPreview", blurMethod);
                     ctx.addMethod("MessageObject", "isHiddenSensitive", sensMethod);
                     ctx.addField("TLRPC$MessageMedia", "spoiler", zField);
+
+                    // tgnet-obfuscated fallback (e.g. Nekogram): resolve TLRPC$MessageMedia#ttl_seconds
+                    // from needDrawBluredPreview() and MessageObject#isSecretMedia() from ttl + ttl_seconds.
+                    String ttlSec = ctx.fieldMap.get("TLRPC$MessageMedia#ttl_seconds");
+                    if (ttlSec == null) {
+                        Set<String> blurMediaInts = new HashSet<>();
+                        for (DexScanner.FieldInfo fi : scanner.getReadInstanceFieldsInMethod(
+                                moDesc, blurMethod, new String[0], mediaDesc)) {
+                            if ("I".equals(fi.typeDesc)) {
+                                blurMediaInts.add(fi.name);
+                            }
+                        }
+                        if (blurMediaInts.size() == 1) {
+                            ttlSec = blurMediaInts.iterator().next();
+                            ctx.addField("TLRPC$MessageMedia", "ttl_seconds", ttlSec);
+                        }
+                    }
+                    if (ttlSec != null && !ctx.methodMap.containsKey("MessageObject#isSecretMedia")) {
+                        String msgDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
+                        String msgTtl = ctx.fieldMap.get("TLRPC$Message#ttl");
+                        DexScanner.MethodInfo bestSecMedia = null;
+                        for (DexScanner.MethodInfo cand : zeroBoolMethods.values()) {
+                            if (blurMethod.equals(cand.name)) continue;
+                            boolean readsTtlSec = false;
+                            for (DexScanner.FieldInfo fi : scanner.getReadInstanceFieldsInMethod(
+                                    moDesc, cand.name, cand.paramDescs, mediaDesc)) {
+                                if (ttlSec.equals(fi.name) && "I".equals(fi.typeDesc)) {
+                                    readsTtlSec = true;
+                                    break;
+                                }
+                            }
+                            if (!readsTtlSec) continue;
+                            boolean readsMsgTtl = false;
+                            if (msgDesc != null && msgTtl != null) {
+                                for (DexScanner.FieldInfo fi : scanner.getReadInstanceFieldsInMethod(
+                                        moDesc, cand.name, cand.paramDescs, msgDesc)) {
+                                    if (msgTtl.equals(fi.name) && "I".equals(fi.typeDesc)) {
+                                        readsMsgTtl = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (readsMsgTtl && (bestSecMedia == null || cand.getInsnsSize() < bestSecMedia.getInsnsSize())) {
+                                bestSecMedia = cand;
+                            }
+                        }
+                        if (bestSecMedia != null) {
+                            ctx.addMethod("MessageObject", "isSecretMedia", bestSecMedia.name);
+                        }
+                    }
                     break;
                 }
             }

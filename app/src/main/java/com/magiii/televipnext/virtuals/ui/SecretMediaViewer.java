@@ -46,8 +46,8 @@ public class SecretMediaViewer {
                             MessageObject messageObject = new MessageObject(param.args[0]);
                             if (messageObject.getMessageObject() != null) {
                                 TLRPC.Message messageOwner = messageObject.getMessageOwner();
-                                if (messageOwner.get_Message() != null) {
-                                    messageOwner.setTtl(0);
+                                if (messageOwner != null && messageOwner.get_Message() != null) {
+                                    SecretMediaSave.clearSecretTtl(messageOwner.get_Message(), true, true);
                                 }
                             }
                         }
@@ -55,8 +55,8 @@ public class SecretMediaViewer {
                         if (secretMediaSave && param.args[1] != null) {
                             MessageObject messageObject = new MessageObject(param.args[0]);
                             TLRPC.Message messageOwner = messageObject.getMessageOwner();
-                            if (messageOwner != null && messageOwner.get_Message() != null && messageOwner.getTtl() > 0) {
-                                messageOwner.setTtl(0);
+                            if (messageOwner != null && messageOwner.get_Message() != null) {
+                                SecretMediaSave.clearSecretTtl(messageOwner.get_Message(), true, true);
                             }
 
                             PhotoViewer.PhotoViewerProvider provider = new PhotoViewer.PhotoViewerProvider(param.args[1]);

@@ -651,6 +651,41 @@ final class CoreMappingResolver {
             if (isSecretMethod != null) {
                 ctx.addMethod("MessageObject", "isSecret", isSecretMethod.name);
             }
+
+            // Resolve TLRPC$MessageMedia#ttl_seconds and MessageObject#isSecretMedia()
+            String msgMediaDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$MessageMedia");
+            String ttlSecField = null;
+            if (msgMediaDesc != null && MappingContext.hasFieldNamed(scanner, msgMediaDesc, "ttl_seconds")) {
+                ttlSecField = "ttl_seconds";
+                ctx.addField("TLRPC$MessageMedia", "ttl_seconds", ttlSecField);
+            }
+            if (MappingContext.hasZeroArgMethodNamed(scanner, msgObjDesc, "isSecretMedia")) {
+                ctx.addMethod("MessageObject", "isSecretMedia", "isSecretMedia");
+            } else if (msgMediaDesc != null && ttlSecField != null) {
+                DexScanner.MethodInfo bestIsSecretMedia = null;
+                for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
+                    if (m.isStatic || !"Z".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+                    boolean readsTtlSec = false;
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            msgObjDesc, m.name, m.paramDescs, msgMediaDesc)) {
+                        if (ttlSecField.equals(rf.name) && "I".equals(rf.typeDesc)) {
+                            readsTtlSec = true;
+                            break;
+                        }
+                    }
+                    if (!readsTtlSec) continue;
+                    // isSecretMedia() reads both TLRPC$Message.ttl and TLRPC$MessageMedia.ttl_seconds
+                    // (usually ~70-130 insns, vs shorter ~25-insn isRoundVideo/etc. helpers)
+                    if (m.readsFieldNamed("ttl") || m.checksInstanceOf(secretMsgDesc)) {
+                        if (bestIsSecretMedia == null || m.getInsnsSize() < bestIsSecretMedia.getInsnsSize()) {
+                            bestIsSecretMedia = m;
+                        }
+                    }
+                }
+                if (bestIsSecretMedia != null) {
+                    ctx.addMethod("MessageObject", "isSecretMedia", bestIsSecretMedia.name);
+                }
+            }
             resolveMessageObjectAudio(ctx, scanner, msgObjDesc);
         }
 
