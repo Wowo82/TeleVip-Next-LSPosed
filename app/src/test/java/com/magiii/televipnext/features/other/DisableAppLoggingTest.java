@@ -95,4 +95,50 @@ public class DisableAppLoggingTest {
         assertNull(dummy.unusedNullWriter);
         assertEquals("keep", dummy.keepTag);
     }
+
+    @SuppressWarnings("unused")
+    private static final class FakeDispatchQueue {
+        boolean posted;
+        Runnable lastTask;
+
+        public boolean postRunnable(Runnable r) {
+            posted = true;
+            lastTask = r;
+            return true;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class DummyQueuedFileLogInstance {
+        FakeDispatchQueue logQueue = new FakeDispatchQueue();
+        TrackingWriter streamWriter = new TrackingWriter();
+    }
+
+    @Test
+    public void dispatchCloseWritersPostsToLogQueueInsteadOfClosingOnCallerThread() {
+        DummyQueuedFileLogInstance queued = new DummyQueuedFileLogInstance();
+        TrackingWriter writer = queued.streamWriter;
+
+        assertTrue(DisableAppLogging.dispatchCloseWritersOnInstance(queued));
+        assertTrue(queued.logQueue.posted);
+        // Must not close synchronously on the caller (UI) thread before the queue executes
+        assertFalse(writer.closed);
+
+        queued.logQueue.lastTask.run();
+        assertTrue(writer.flushed);
+        assertTrue(writer.closed);
+        assertNull(queued.streamWriter);
+
+        // Without a queue, returns false safely instead of racing on the caller thread
+        DummyFileLogInstance unqueued = new DummyFileLogInstance();
+        TrackingWriter untouched = unqueued.mtprotoWriter;
+        assertFalse(DisableAppLogging.dispatchCloseWritersOnInstance(unqueued));
+        assertFalse(untouched.closed);
+    }
+
+    @Test
+    public void nativeInitHookIsRestrictedToEarlyStartupOnly() {
+        assertTrue(DisableAppLogging.shouldHookNativeInit(true));
+        assertFalse(DisableAppLogging.shouldHookNativeInit(false));
+    }
 }

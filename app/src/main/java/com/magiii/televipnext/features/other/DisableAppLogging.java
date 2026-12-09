@@ -31,7 +31,8 @@ public class DisableAppLogging {
     private static final String SYSTEM_LOGS_KEY = "logsEnabled";
 
     private static volatile boolean earlyInitDone = false;
-    private static volatile boolean hooksInstalled = false;
+    private static volatile boolean fileLogHooksInstalled = false;
+    private static volatile boolean nativeInitHooksInstalled = false;
     private static volatile Context cachedAppContext = null;
 
     public static void initEarly(Context appContext) {
@@ -45,7 +46,7 @@ public class DisableAppLogging {
                 return;
             }
             ObfuscationManager.initRuntimeResolver(appContext);
-            installAndApply(appContext, false);
+            installAndApply(appContext, false, true);
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -57,23 +58,45 @@ public class DisableAppLogging {
             if (!isDisableLoggingEnabled(ctx)) {
                 return;
             }
-            installAndApply(ctx, true);
+            installAndApply(ctx, true, false);
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
-    private static void installAndApply(Context appContext, boolean applyLoadedClassesNow) {
+    private static void installAndApply(
+            Context appContext, boolean applyLoadedClassesNow, boolean fromEarlyInit) {
         clearSystemConfigPref(appContext);
         if (applyLoadedClassesNow || ApplicationLoaderHook.getApplicationContext() != null) {
             applyBuildVarsDisabled();
             closeActiveFileLogWriters();
         }
-        if (hooksInstalled) return;
-        hooksInstalled = true;
 
-        hookFileLog();
-        hookConnectionsManagerNativeInit();
+        if (!fileLogHooksInstalled) {
+            fileLogHooksInstalled = true;
+            try {
+                hookFileLog();
+            } catch (Throwable t) {
+                fileLogHooksInstalled = false;
+                Logger.e(t);
+            }
+        }
+
+        // Only hook JNI ConnectionsManager.native_init during early startup (before ConnectionsManager
+        // initializes). Avoids hooking static native methods live mid-session on toggle (restartRequired=true).
+        if (shouldHookNativeInit(fromEarlyInit) && !nativeInitHooksInstalled) {
+            nativeInitHooksInstalled = true;
+            try {
+                hookConnectionsManagerNativeInit();
+            } catch (Throwable t) {
+                nativeInitHooksInstalled = false;
+                Logger.e(t);
+            }
+        }
+    }
+
+    static boolean shouldHookNativeInit(boolean fromEarlyInit) {
+        return fromEarlyInit;
     }
 
     private static Context resolveContext(Context appContext) {
@@ -135,7 +158,42 @@ public class DisableAppLogging {
         } catch (Throwable ignored) {
         }
         if (instance == null) return;
-        closeWritersOnInstance(instance);
+        // Serialize writer teardown on FileLog's own DispatchQueue to avoid racing with background writes.
+        dispatchCloseWritersOnInstance(instance);
+    }
+
+    static boolean dispatchCloseWritersOnInstance(Object instance) {
+        if (instance == null) return false;
+        String postName = resolvePostRunnableName();
+        for (Field f : instance.getClass().getDeclaredFields()) {
+            Class<?> ft = f.getType();
+            if (ft.isPrimitive() || ft == String.class || Writer.class.isAssignableFrom(ft)) continue;
+            try {
+                f.setAccessible(true);
+                Object candidate = f.get(instance);
+                if (candidate == null) continue;
+                Method postM = ReflectHelper.findMethodExactIfExists(candidate.getClass(), postName, Runnable.class);
+                if (postM == null && !"postRunnable".equals(postName)) {
+                    postM = ReflectHelper.findMethodExactIfExists(candidate.getClass(), "postRunnable", Runnable.class);
+                }
+                if (postM != null) {
+                    postM.setAccessible(true);
+                    postM.invoke(candidate, (Runnable) () -> closeWritersOnInstance(instance));
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
+    }
+
+    private static String resolvePostRunnableName() {
+        try {
+            String mapped = Obfuscate.getMethodName("DispatchQueue", "postRunnable");
+            return (mapped != null && !mapped.isEmpty()) ? mapped : "postRunnable";
+        } catch (Throwable ignored) {
+            return "postRunnable";
+        }
     }
 
     static void closeWritersOnInstance(Object instance) {
