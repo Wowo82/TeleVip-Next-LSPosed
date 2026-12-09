@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Collect and group Conventional Commits for GitHub Releases, Xposed Repo, and Telegram."""
 
+from __future__ import annotations
+
 import argparse
 import html
 import os
@@ -10,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 CONVENTIONAL_RE = re.compile(r"^([a-zA-Z]+)(?:\(([^)]+)\))?(!)?:\s*(.+)$")
+HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
 @dataclass
@@ -145,39 +148,102 @@ def render_markdown(
     return body
 
 
-def render_telegram_html(grouped: GroupedChangelog, max_items: int = 12) -> str:
+def telegram_visible_len(html_text: str) -> int:
+    """Return length as counted by Telegram Bot API (UTF-16 code units of visible text)."""
+    plain = html.unescape(HTML_TAG_RE.sub("", html_text))
+    return len(plain.encode("utf-16-le")) // 2
+
+
+def _utf16_len(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _truncate_utf16(text: str, max_units: int) -> str:
+    if max_units <= 0:
+        return ""
+    if _utf16_len(text) <= max_units:
+        return text
+    if max_units == 1:
+        return "…"
+    budget = max_units - 1
+    out: list[str] = []
+    used = 0
+    for ch in text:
+        ch_units = _utf16_len(ch)
+        if used + ch_units > budget:
+            break
+        out.append(ch)
+        used += ch_units
+    return "".join(out).rstrip() + "…"
+
+
+def format_telegram_item(item: CommitItem, max_visible_len: int | None = None) -> str:
+    sha_esc = html.escape(item.sha)
+    desc = item.description
+    if item.scope:
+        scope_esc = html.escape(item.scope)
+        rendered = f"• <b>{scope_esc}:</b> {html.escape(desc)} (<code>{sha_esc}</code>)"
+        if max_visible_len is not None and telegram_visible_len(rendered) > max_visible_len:
+            overhead = telegram_visible_len(f"• <b>{scope_esc}:</b>  (<code>{sha_esc}</code>)")
+            trimmed_desc = _truncate_utf16(desc, max(1, max_visible_len - overhead))
+            rendered = f"• <b>{scope_esc}:</b> {html.escape(trimmed_desc)} (<code>{sha_esc}</code>)"
+        return rendered
+
+    rendered = f"• {html.escape(desc)} (<code>{sha_esc}</code>)"
+    if max_visible_len is not None and telegram_visible_len(rendered) > max_visible_len:
+        overhead = telegram_visible_len(f"•  (<code>{sha_esc}</code>)")
+        trimmed_desc = _truncate_utf16(desc, max(1, max_visible_len - overhead))
+        rendered = f"• {html.escape(trimmed_desc)} (<code>{sha_esc}</code>)"
+    return rendered
+
+
+def telegram_sections(
+    grouped: GroupedChangelog,
+    max_items: int | None = None,
+) -> tuple[list[tuple[str, list[CommitItem]]], int]:
     total = len(grouped.features) + len(grouped.fixes) + len(grouped.other)
     if total == 0:
-        return "• Build completed"
+        return [], 0
 
     remaining = max_items
     shown = 0
-    sections: list[str] = []
+    sections: list[tuple[str, list[CommitItem]]] = []
 
     for title, items in (
         ("<b>Features</b>", grouped.features),
         ("<b>Bug Fixes</b>", grouped.fixes),
         ("<b>Other Changes</b>", grouped.other),
     ):
-        if not items or remaining <= 0:
+        if not items:
             continue
-        take = items[:remaining]
-        remaining -= len(take)
+        if remaining is not None:
+            if remaining <= 0:
+                continue
+            take = items[:remaining]
+            remaining -= len(take)
+        else:
+            take = list(items)
         shown += len(take)
-        lines = [title]
-        for item in take:
-            desc_esc = html.escape(item.description)
-            sha_esc = html.escape(item.sha)
-            if item.scope:
-                scope_esc = html.escape(item.scope)
-                lines.append(f"• <b>{scope_esc}:</b> {desc_esc} (<code>{sha_esc}</code>)")
-            else:
-                lines.append(f"• {desc_esc} (<code>{sha_esc}</code>)")
-        sections.append("\n".join(lines))
+        sections.append((title, take))
 
-    result = "\n\n".join(sections)
-    if total > shown:
-        result += f"\n\n• ... (+{total - shown} more commits)"
+    return sections, max(0, total - shown)
+
+
+def render_telegram_html(grouped: GroupedChangelog, max_items: int | None = None) -> str:
+    sections, omitted = telegram_sections(grouped, max_items=max_items)
+    if not sections:
+        return "• Build completed"
+
+    rendered_sections: list[str] = []
+    for title, items in sections:
+        lines = [title]
+        for item in items:
+            lines.append(format_telegram_item(item))
+        rendered_sections.append("\n".join(lines))
+
+    result = "\n\n".join(rendered_sections)
+    if omitted > 0:
+        result += f"\n\n• ... (+{omitted} more commits)"
     return result
 
 
