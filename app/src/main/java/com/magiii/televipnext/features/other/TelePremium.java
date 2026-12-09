@@ -5,6 +5,7 @@ import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.media.EnableSavingStories;
 import com.magiii.televipnext.features.ui.EnableNewsFeed;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
@@ -31,7 +32,8 @@ public class TelePremium {
                 @Override
                 public void beforeMethod(MethodHookParam param) {
                     if ((isLocalPremiumEnabled() && !EnableNewsFeed.isInNewsFeedCheck())
-                            || (LocalFolderOrder.isEnabled() && LocalFolderOrder.isFolderReorderContextActive())) {
+                            || (LocalFolderOrder.isEnabled() && LocalFolderOrder.isFolderReorderContextActive())
+                            || EnableSavingStories.isStorySaveMenuContextActive()) {
                         param.setResult(true);
                     }
                 }

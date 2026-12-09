@@ -80,6 +80,162 @@ final class StoriesMappingResolver {
         if (holderDesc != null && allowMethodHolder[0] != null) {
             ctx.addClass(ClassNames.STORY_ITEM_HOLDER, holderDesc);
             ctx.addMethod("PeerStoriesView$StoryItemHolder", "allowScreenshots", allowMethodHolder[0]);
+            resolvePeerStoriesSaveMenu(ctx, scanner, holderDesc, allowMethodHolder[0]);
+        }
+    }
+
+    private static void resolvePeerStoriesSaveMenu(
+            MappingContext ctx, DexScanner scanner, String holderDesc, String allowMethod) {
+        String tlObjDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
+        String storyItemDesc = null;
+        String storyItemField = null;
+        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                holderDesc, allowMethod, new String[0], holderDesc)) {
+            if ("Lorg/telegram/tgnet/tl/TL_stories$StoryItem;".equals(rf.typeDesc)) {
+                storyItemField = rf.name;
+                storyItemDesc = rf.typeDesc;
+                break;
+            }
+        }
+        if (storyItemField == null) {
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    holderDesc, allowMethod, new String[0], holderDesc)) {
+                if (rf.typeDesc.startsWith("L")
+                        && !rf.typeDesc.startsWith("Ljava/") && !rf.typeDesc.startsWith("Landroid/")
+                        && scanner.isSubclassOf(rf.typeDesc, tlObjDesc)
+                        && scanner.getFields(rf.typeDesc).size() >= 15) {
+                    storyItemField = rf.name;
+                    storyItemDesc = rf.typeDesc;
+                    break;
+                }
+            }
+        }
+        if (storyItemField != null) {
+            ctx.addField("PeerStoriesView$StoryItemHolder", "storyItem", storyItemField);
+        }
+        if (storyItemDesc != null) {
+            String mediaField = null;
+            if (MappingContext.hasFieldNamed(scanner, storyItemDesc, "media")) {
+                mediaField = "media";
+            } else {
+                String msgMediaDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$MessageMedia");
+                if (msgMediaDesc != null) {
+                    mediaField = scanner.findSingleField(storyItemDesc, false, msgMediaDesc);
+                }
+            }
+            if (mediaField != null) {
+                ctx.addField("TL_stories$StoryItem", "media", mediaField);
+            }
+        }
+
+        final String[] updMethodHolder = new String[1];
+        String psvDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                        && "Z".equals(m.paramDescs[0]) && m.getInsnsSize() > 1500) {
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                            desc, m.name, m.paramDescs, holderDesc)) {
+                        if (allowMethod.equals(mr.name) && mr.paramDescs.length == 0
+                                && "Z".equals(mr.returnDesc)) {
+                            updMethodHolder[0] = m.name;
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        });
+        if (psvDesc == null) return;
+
+        ctx.addClass(ClassNames.PEER_STORIES_VIEW, psvDesc);
+        String currentStoryField = scanner.findSingleField(psvDesc, false, holderDesc);
+        if (currentStoryField != null) {
+            ctx.addField("PeerStoriesView", "currentStory", currentStoryField);
+        }
+
+        // PeerStoriesView#updatePosition writes allowShare three times in sequence:
+        // base -> allowScreenshots && isPublic -> pinned || !isExpired.
+        String allowShareField = null;
+        if (updMethodHolder[0] != null) {
+            List<String> zWrites = new ArrayList<>();
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    psvDesc, updMethodHolder[0], new String[]{"Z"}, psvDesc)) {
+                if ("Z".equals(wf.typeDesc)) {
+                    zWrites.add(wf.name);
+                }
+            }
+            for (int i = 0; i + 2 < zWrites.size(); i++) {
+                String candidate = zWrites.get(i);
+                if (candidate.equals(zWrites.get(i + 1)) && candidate.equals(zWrites.get(i + 2))) {
+                    allowShareField = candidate;
+                    break;
+                }
+            }
+        }
+        if (allowShareField == null && MappingContext.hasFieldNamed(scanner, psvDesc, "allowShare")) {
+            allowShareField = "allowShare";
+        }
+        if (allowShareField != null) {
+            ctx.addField("PeerStoriesView", "allowShare", allowShareField);
+        }
+
+        final String finalPsvDesc = psvDesc;
+        final String[] menuPsvFieldHolder = new String[1];
+        final String[] menuOnCreateHolder = new String[1];
+        final String[] menuParamDescHolder = new String[1];
+        String menuDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            String psvFld = null;
+            for (DexScanner.FieldInfo f : fields) {
+                if (!f.isStatic && finalPsvDesc.equals(f.typeDesc)) {
+                    psvFld = f.name;
+                    break;
+                }
+            }
+            if (psvFld == null) return false;
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                        && m.getInsnsSize() > 1000
+                        && scanner.isSubclassOf(m.paramDescs[0], "Landroid/widget/FrameLayout;")) {
+                    menuPsvFieldHolder[0] = psvFld;
+                    menuOnCreateHolder[0] = m.name;
+                    menuParamDescHolder[0] = m.paramDescs[0];
+                    return true;
+                }
+            }
+            return false;
+        });
+        if (menuDesc != null && menuOnCreateHolder[0] != null) {
+            ctx.addClass(ClassNames.PEER_STORIES_VIEW_MENU, menuDesc);
+            ctx.addField("PeerStoriesView$8", "this$0", menuPsvFieldHolder[0]);
+            ctx.addMethod("PeerStoriesView$8", "onCreate", menuOnCreateHolder[0]);
+            ctx.addClass(ClassNames.ACTION_BAR_POPUP_WINDOW_LAYOUT, menuParamDescHolder[0]);
+
+            // Optional: PeerStoriesView#createStealthModeItem(ActionBarPopupWindowLayout)V
+            // Distinguishes Stealth Mode from createQualityItem by checking currentStory read + UserConfig#isPremium().
+            String ucDesc = ctx.resolvedDescOrRaw(ClassNames.USER_CONFIG);
+            String isPremMethod = ctx.methodMap.getOrDefault("UserConfig#isPremium", "isPremium");
+            if (currentStoryField != null && ucDesc != null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(psvDesc)) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                            || !menuParamDescHolder[0].equals(m.paramDescs[0])) {
+                        continue;
+                    }
+                    if (!m.readsFieldNamed(currentStoryField)) continue;
+                    boolean callsPrem = false;
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                            psvDesc, m.name, m.paramDescs, ucDesc)) {
+                        if (isPremMethod.equals(mr.name) && mr.paramDescs.length == 0
+                                && "Z".equals(mr.returnDesc)) {
+                            callsPrem = true;
+                            break;
+                        }
+                    }
+                    if (callsPrem) {
+                        ctx.addMethod("PeerStoriesView", "createStealthModeItem", m.name);
+                        break;
+                    }
+                }
+            }
         }
     }
 
