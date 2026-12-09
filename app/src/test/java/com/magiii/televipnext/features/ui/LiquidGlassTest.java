@@ -157,4 +157,28 @@ public class LiquidGlassTest {
         assertFalse(LiquidGlass.isDefaultTuning(100, 100, 100, 150, 0, 80, false));
         assertFalse(LiquidGlass.isDefaultTuning(55, 120, 140, 165, 35, 80, false));
     }
+
+    @Test
+    public void resumeRefreshPolicyTriggersOnColdStartOverrideAndConfigChangesOnly() {
+        assertFalse(LiquidGlass.hasActiveOverride(LiquidGlass.MODE_DEFAULT, true));
+        assertTrue(LiquidGlass.hasActiveOverride(LiquidGlass.MODE_DEFAULT, false));
+        assertTrue(LiquidGlass.hasActiveOverride(LiquidGlass.MODE_ON, true));
+        assertTrue(LiquidGlass.hasActiveOverride(LiquidGlass.MODE_OFF, true));
+        assertTrue(LiquidGlass.hasActiveOverride(LiquidGlass.MODE_NO_BLUR, true));
+
+        // Cold start without any override: no redundant refresh
+        assertFalse(LiquidGlass.shouldRefreshOnResume(false, null, 1));
+        // Cold start with active override: refresh on first resume after views attach
+        assertTrue(LiquidGlass.shouldRefreshOnResume(true, null, 1));
+        // Subsequent resume with unchanged generation: skip
+        assertFalse(LiquidGlass.shouldRefreshOnResume(true, 2, 2));
+        // Resume after live settings change (including reverting back to default): refresh once
+        assertTrue(LiquidGlass.shouldRefreshOnResume(true, 2, 3));
+        assertTrue(LiquidGlass.shouldRefreshOnResume(false, 2, 3));
+        // Unseen fragment resuming after a live toggle from default -> custom: refresh once
+        assertTrue(LiquidGlass.shouldRefreshOnResume(true, null, 2));
+        assertTrue(LiquidGlass.shouldRefreshOnResume(false, null, 2));
+        // Invalid generation
+        assertFalse(LiquidGlass.shouldRefreshOnResume(true, null, 0));
+    }
 }
