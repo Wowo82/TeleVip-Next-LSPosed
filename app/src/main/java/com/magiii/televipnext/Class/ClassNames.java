@@ -92,6 +92,16 @@ public class ClassNames {
     public static final String TL_MESSAGES_SET_ENCRYPTED_TYPING = "org.telegram.tgnet.TLRPC$TL_messages_setEncryptedTyping";
     public static final String TL_STORIES_READ_STORIES = "org.telegram.tgnet.tl.TL_stories$TL_stories_readStories";
     public static final String TL_STORIES_INCREMENT_STORY_VIEWS = "org.telegram.tgnet.tl.TL_stories$TL_stories_incrementStoryViews";
+    public static final String TL_STORIES_SEND_STORY = "org.telegram.tgnet.tl.TL_stories$TL_stories_sendStory";
+    public static final String STORY_PRIVACY_SELECTOR = "org.telegram.ui.Stories.recorder.StoryPrivacySelector";
+    public static final String STORY_ENTRY = "org.telegram.ui.Stories.recorder.StoryEntry";
+    public static final String UPLOADING_STORY = "org.telegram.ui.Stories.StoriesController$UploadingStory";
+    public static final String CAPTION_CONTAINER_VIEW = "org.telegram.ui.Stories.recorder.CaptionContainerView";
+    public static final String CAPTION_STORY = "org.telegram.ui.Stories.recorder.CaptionStory";
+    public static final String CAPTION_STORY_PERIOD_CLICK = "org.telegram.ui.Stories.recorder.CaptionStory$PeriodClick";
+    public static final String STORY_PAINT_VIEW = "org.telegram.ui.Stories.recorder.PaintView";
+    public static final String STORY_PAINT_WIDGET_DELEGATE = "org.telegram.ui.Stories.recorder.PaintView$22";
+    public static final String STORY_PAINT_LINK_CLICK = "org.telegram.ui.Stories.recorder.PaintView$LinkClick";
     public static final String TL_MESSAGES_GET_SPONSORED_MESSAGES = "org.telegram.tgnet.TLRPC$TL_messages_getSponsoredMessages";
     public static final String TL_CONTACTS_GET_SPONSORED_PEERS = "org.telegram.tgnet.TLRPC$TL_contacts_getSponsoredPeers";
     public static final String LONG_SPARES_ARRAY = "androidx.collection.LongSparseArray";

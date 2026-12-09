@@ -880,4 +880,199 @@ final class StoriesMappingResolver {
         }
     }
 
+    static void resolveStoryPostingGuard(MappingContext ctx, DexScanner scanner) {
+        String ucDesc = ctx.resolvedDescOrRaw(ClassNames.USER_CONFIG);
+        String isPremMethod = ctx.methodMap.getOrDefault("UserConfig#isPremium", "isPremium");
+        if (ucDesc == null || isPremMethod == null) return;
+
+        // 1. StoriesController#checkStoryLimit()StoryLimit
+        String scDesc = ctx.resolvedDescOrRaw(ClassNames.STORIES_CONTROLLER);
+        if (scDesc != null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(scDesc)) {
+                if (!m.isStatic && m.paramDescs.length == 0 && m.returnDesc.startsWith("L")
+                        && callsZeroArgBoolean(scanner, scDesc, m, ucDesc, isPremMethod)) {
+                    ctx.addMethod("StoriesController", "checkStoryLimit", m.name);
+                    break;
+                }
+            }
+        }
+
+        // 2. StoryPrivacySelector#applySaved(int, StoryEntry)V + StoryEntry#setupMultipleStoriesSelector()V
+        final String[] savedMethodHolder = new String[1];
+        final String[] storyEntryDescHolder = new String[1];
+        String privacySelDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                        && "I".equals(m.paramDescs[0]) && m.paramDescs[1].startsWith("L")
+                        && m.usesString("story_period")
+                        && callsZeroArgBoolean(scanner, desc, m, ucDesc, isPremMethod)) {
+                    savedMethodHolder[0] = m.name;
+                    storyEntryDescHolder[0] = m.paramDescs[1];
+                    return true;
+                }
+            }
+            return false;
+        });
+        if (privacySelDesc != null && savedMethodHolder[0] != null) {
+            ctx.addClass(ClassNames.STORY_PRIVACY_SELECTOR, privacySelDesc);
+            ctx.addMethod("StoryPrivacySelector", "applySaved", savedMethodHolder[0]);
+        }
+        if (storyEntryDescHolder[0] != null) {
+            String seDesc = storyEntryDescHolder[0];
+            ctx.addClass(ClassNames.STORY_ENTRY, seDesc);
+            for (DexScanner.MethodInfo m : scanner.getMethods(seDesc)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
+                        && callsZeroArgBoolean(scanner, seDesc, m, ucDesc, isPremMethod)) {
+                    ctx.addMethod("StoryEntry", "setupMultipleStoriesSelector", m.name);
+                    break;
+                }
+            }
+        }
+
+        // 3. StoriesController$UploadingStory#sendUploadedRequest(TLRPC$InputFile)V
+        String sendStoryDesc = ctx.resolvedDescOrRaw(ClassNames.TL_STORIES_SEND_STORY);
+        if (sendStoryDesc != null) {
+            final String[] sendReqMethodHolder = new String[1];
+            String upStoryDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                if (sendStoryDesc.equals(desc)) return false;
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && m.paramDescs[0].startsWith("L") && m.getInsnsSize() > 400
+                            && !scanner.getWrittenFieldsInMethod(desc, m.name, m.paramDescs, sendStoryDesc).isEmpty()) {
+                        sendReqMethodHolder[0] = m.name;
+                        return true;
+                    }
+                }
+                return false;
+            });
+            if (upStoryDesc != null && sendReqMethodHolder[0] != null) {
+                ctx.addClass(ClassNames.UPLOADING_STORY, upStoryDesc);
+                ctx.addMethod("StoriesController$UploadingStory", "sendUploadedRequest", sendReqMethodHolder[0]);
+            }
+        }
+
+        // 4. CaptionStory period popup + CaptionStory + CaptionContainerView#getCaptionLimit()I
+        final String[] periodClickMethodHolder = new String[1];
+        String periodClickDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.usesString("StoryPeriodHint")
+                        && callsZeroArgBoolean(scanner, desc, m, ucDesc, isPremMethod)) {
+                    periodClickMethodHolder[0] = m.name;
+                    return true;
+                }
+            }
+            return false;
+        });
+        if (periodClickDesc != null && periodClickMethodHolder[0] != null) {
+            ctx.addClass(ClassNames.CAPTION_STORY_PERIOD_CLICK, periodClickDesc);
+            ctx.addMethod("CaptionStory$PeriodClick", "onClick", periodClickMethodHolder[0]);
+
+            String captionStoryDesc = null;
+            if (scanner.isSubclassOf(periodClickDesc, "Landroid/widget/FrameLayout;")) {
+                captionStoryDesc = periodClickDesc;
+            } else {
+                final String targetClickDesc = periodClickDesc;
+                captionStoryDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                    if (fields.size() < 25 || !scanner.isSubclassOf(desc, "Landroid/widget/FrameLayout;")) {
+                        return false;
+                    }
+                    String sup = scanner.getSuperClass(desc);
+                    if (sup == null || "Landroid/widget/FrameLayout;".equals(sup)) return false;
+                    boolean callsClickCtor = false;
+                    for (DexScanner.MethodInfo m : methods) {
+                        if ("<init>".equals(m.name)) {
+                            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                    desc, m.name, m.paramDescs, targetClickDesc)) {
+                                if ("<init>".equals(mr.name)) {
+                                    callsClickCtor = true;
+                                    break;
+                                }
+                            }
+                            if (callsClickCtor) break;
+                        }
+                    }
+                    if (!callsClickCtor) return false;
+                    return findCaptionLimitMethod(scanner, sup, ucDesc, isPremMethod) != null;
+                });
+            }
+            if (captionStoryDesc != null) {
+                ctx.addClass(ClassNames.CAPTION_STORY, captionStoryDesc);
+                String ccvDesc = scanner.getSuperClass(captionStoryDesc);
+                if (ccvDesc != null) {
+                    String capLimitMethod = findCaptionLimitMethod(scanner, ccvDesc, ucDesc, isPremMethod);
+                    if (capLimitMethod != null) {
+                        ctx.addClass(ClassNames.CAPTION_CONTAINER_VIEW, ccvDesc);
+                        ctx.addMethod("CaptionContainerView", "getCaptionLimit", capLimitMethod);
+                    }
+                }
+            }
+        }
+
+        // 5. PaintView$22#canClickWidget + PaintView + PaintView link widget click handler
+        final String[] canClickMethodHolder = new String[1];
+        String widgetDelegateDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 1
+                        && m.usesString("StoryPremiumWidgets2")
+                        && callsZeroArgBoolean(scanner, desc, m, ucDesc, isPremMethod)) {
+                    canClickMethodHolder[0] = m.name;
+                    return true;
+                }
+            }
+            return false;
+        });
+        if (widgetDelegateDesc != null && canClickMethodHolder[0] != null) {
+            ctx.addClass(ClassNames.STORY_PAINT_WIDGET_DELEGATE, widgetDelegateDesc);
+            ctx.addMethod("PaintView$22", "canClickWidget", canClickMethodHolder[0]);
+            for (DexScanner.FieldInfo f : scanner.getFields(widgetDelegateDesc)) {
+                if (!f.isStatic && f.typeDesc.startsWith("L")
+                        && !f.typeDesc.startsWith("Ljava/") && !f.typeDesc.startsWith("Landroid/")
+                        && scanner.getFields(f.typeDesc).size() >= 50) {
+                    ctx.addClass(ClassNames.STORY_PAINT_VIEW, f.typeDesc);
+                    break;
+                }
+            }
+        }
+
+        final String[] linkClickMethodHolder = new String[1];
+        String linkClickDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.usesString("StoryLinkLimitMessage")
+                        && callsZeroArgBoolean(scanner, desc, m, ucDesc, isPremMethod)) {
+                    linkClickMethodHolder[0] = m.name;
+                    return true;
+                }
+            }
+            return false;
+        });
+        if (linkClickDesc != null && linkClickMethodHolder[0] != null) {
+            ctx.addClass(ClassNames.STORY_PAINT_LINK_CLICK, linkClickDesc);
+            ctx.addMethod("PaintView$LinkClick", "run", linkClickMethodHolder[0]);
+        }
+    }
+
+    private static String findCaptionLimitMethod(
+            DexScanner scanner, String ccvDesc, String ucDesc, String isPremMethod) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(ccvDesc)) {
+            if (!m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 0
+                    && callsZeroArgBoolean(scanner, ccvDesc, m, ucDesc, isPremMethod)) {
+                return m.name;
+            }
+        }
+        return null;
+    }
+
+    private static boolean callsZeroArgBoolean(
+            DexScanner scanner, String ownerDesc, DexScanner.MethodInfo method,
+            String targetOwnerDesc, String targetMethodName) {
+        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                ownerDesc, method.name, method.paramDescs, targetOwnerDesc)) {
+            if (targetMethodName.equals(mr.name) && mr.paramDescs.length == 0
+                    && "Z".equals(mr.returnDesc)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
 }

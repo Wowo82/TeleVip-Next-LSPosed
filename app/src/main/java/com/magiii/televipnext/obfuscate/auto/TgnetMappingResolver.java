@@ -417,6 +417,7 @@ final class TgnetMappingResolver {
         ctorTargets.put(0x791451ed, ClassNames.TL_MESSAGES_SET_ENCRYPTED_TYPING);
         ctorTargets.put(0xa556dac8, ClassNames.TL_STORIES_READ_STORIES);
         ctorTargets.put(0xb2028afb, ClassNames.TL_STORIES_INCREMENT_STORY_VIEWS);
+        ctorTargets.put(0x8f9e6898, ClassNames.TL_STORIES_SEND_STORY);
         ctorTargets.put(0x3d6ce850, ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
         ctorTargets.put(0x9bd2f439, ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
         ctorTargets.put(0xec210fbf, ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
@@ -563,6 +564,13 @@ final class TgnetMappingResolver {
             if (accessHashField != null) {
                 ctx.addField("TLRPC$InputPeer", "access_hash", accessHashField);
             }
+        }
+
+        // Resolve TL_stories_sendStory (flags, peer, period) via serializeToStream wire order
+        String sendStoryDesc = ctx.classMap.containsKey(ClassNames.TL_STORIES_SEND_STORY)
+                ? found.get(ClassNames.TL_STORIES_SEND_STORY) : null;
+        if (sendStoryDesc != null) {
+            resolveSendStoryFields(ctx, scanner, sendStoryDesc, inputPeerDesc);
         }
 
         // Resolve TL_contacts_resolveUsername, TL_contacts_resolvedPeer, TL_messages_getHistory fields
@@ -1436,15 +1444,26 @@ final class TgnetMappingResolver {
             ctx.addMethod("MessagesController", "storyEntitiesAllowed", entitiesZeroMethod);
         }
         String storiesEnabledMethod = null;
-        for (DexScanner.MethodInfo m : zeroArgStoryMethods) {
-            if (m.name.equals(entitiesZeroMethod)) continue;
-            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, new String[0], msgCtrlDesc)) {
-                if ("Ljava/lang/String;".equals(rf.typeDesc)) {
+        if (MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "storiesEnabled")) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+                if (!m.isStatic && "storiesEnabled".equals(m.name)
+                        && "Z".equals(m.returnDesc) && m.paramDescs.length == 0) {
                     storiesEnabledMethod = m.name;
                     break;
                 }
             }
-            if (storiesEnabledMethod != null) break;
+        }
+        if (storiesEnabledMethod == null) {
+            for (DexScanner.MethodInfo m : zeroArgStoryMethods) {
+                if (m.name.equals(entitiesZeroMethod)) continue;
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, new String[0], msgCtrlDesc)) {
+                    if ("Ljava/lang/String;".equals(rf.typeDesc)) {
+                        storiesEnabledMethod = m.name;
+                        break;
+                    }
+                }
+                if (storiesEnabledMethod != null) break;
+            }
         }
         if (storiesEnabledMethod == null) {
             for (DexScanner.MethodInfo m : zeroArgStoryMethods) {
@@ -1867,6 +1886,57 @@ final class TgnetMappingResolver {
                     return;
                 }
             }
+        }
+    }
+
+    private static void resolveSendStoryFields(
+            MappingContext ctx, DexScanner scanner, String sendStoryDesc, String inputPeerDesc) {
+        if (sendStoryDesc == null) return;
+        DexScanner.MethodInfo serMethod = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(sendStoryDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                    && m.containsConstInt(0x8f9e6898)) {
+                serMethod = m;
+                break;
+            }
+        }
+        if (serMethod == null) return;
+
+        String flagsField = MappingContext.hasFieldNamed(scanner, sendStoryDesc, "flags") ? "flags" : null;
+        if (flagsField == null) {
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    sendStoryDesc, serMethod.name, serMethod.paramDescs, sendStoryDesc)) {
+                if ("I".equals(wf.typeDesc)) {
+                    flagsField = wf.name;
+                    break;
+                }
+            }
+        }
+        String peerField = MappingContext.hasFieldNamed(scanner, sendStoryDesc, "peer") ? "peer" : null;
+        String periodField = MappingContext.hasFieldNamed(scanner, sendStoryDesc, "period") ? "period" : null;
+        if (peerField == null || periodField == null) {
+            boolean seenLong = false;
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    sendStoryDesc, serMethod.name, serMethod.paramDescs, sendStoryDesc)) {
+                if (peerField == null && inputPeerDesc != null && inputPeerDesc.equals(rf.typeDesc)) {
+                    peerField = rf.name;
+                }
+                if ("J".equals(rf.typeDesc)) {
+                    seenLong = true;
+                } else if (seenLong && periodField == null && "I".equals(rf.typeDesc)
+                        && !rf.name.equals(flagsField)) {
+                    periodField = rf.name;
+                }
+            }
+        }
+        if (flagsField != null) {
+            ctx.addField("TL_stories$TL_stories_sendStory", "flags", flagsField);
+        }
+        if (peerField != null) {
+            ctx.addField("TL_stories$TL_stories_sendStory", "peer", peerField);
+        }
+        if (periodField != null) {
+            ctx.addField("TL_stories$TL_stories_sendStory", "period", periodField);
         }
     }
 

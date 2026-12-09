@@ -1583,6 +1583,7 @@ final class CoreMappingResolver {
         resolveDialogCell(ctx, scanner, msgObjDesc);
         UiMappingResolver.resolveMainTabs(ctx, scanner, userConfigDesc);
         StoriesMappingResolver.resolveStoriesController(ctx, scanner);
+        StoriesMappingResolver.resolveStoryPostingGuard(ctx, scanner);
 
         String sharedConfigDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", null, "mainconfig", "saveIncomingPhotos");
         if (sharedConfigDesc != null) {
