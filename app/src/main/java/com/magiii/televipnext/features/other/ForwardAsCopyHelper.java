@@ -9,6 +9,7 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.language.Keys;
@@ -22,16 +23,20 @@ import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 
 import java.io.File;
+import java.io.RandomAccessFile;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -48,11 +53,12 @@ import com.magiii.televipnext.xposed.ReflectHelper;
  */
 public class ForwardAsCopyHelper {
 
-    private static final int RESULT_OK = 0;
-    private static final int RESULT_MISSING_MEDIA = 1;
-    private static final int RESULT_SEND_FAILED = 2;
+    static final int RESULT_OK = 0;
+    static final int RESULT_MISSING_MEDIA = 1;
+    static final int RESULT_SEND_FAILED = 2;
 
     private static final int[] MEDIA_DIRS = {4, 5, 2, 3, 0, 1, 6, 100, 101};
+    private static final int MIN_FALLBACK_PHOTO_DIM = 320;
 
     private static final long POLL_INTERVAL_MS = 400L;
     private static final long RETRIGGER_DOWNLOAD_MS = 15_000L;
@@ -72,6 +78,7 @@ public class ForwardAsCopyHelper {
 
     private static final ThreadLocal<Boolean> BYPASS_INTERCEPT = new ThreadLocal<>();
     private static final ThreadLocal<ChatForwardPanelSnapshot> ACTIVE_CHAT_PANEL = new ThreadLocal<>();
+    private static final CopyOnWriteArrayList<PendingForwardTask> ACTIVE_PENDING_TASKS = new CopyOnWriteArrayList<>();
     private static PendingForwardBatch activePickerBatch = null;
     private static boolean initialized = false;
     private static volatile Field cachedOwnerField = null;
@@ -79,6 +86,7 @@ public class ForwardAsCopyHelper {
     private static volatile Method cachedLoadDocMethod = null;
     private static volatile Method cachedLoadImageMethod = null;
     private static volatile Method cachedGetForPhotoMethod = null;
+    private static volatile Method cachedGetLocalFileMethod = null;
     private static volatile Method cachedGetDirMethod = null;
     private static volatile boolean getDirMethodScanned = false;
 
@@ -188,6 +196,46 @@ public class ForwardAsCopyHelper {
             initForwardFromMyNameHook(smhClass);
             initPlusShareForwardHook(smhClass);
             initChatForwardPanelHook();
+            initFileLoadNotificationHook();
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void initFileLoadNotificationHook() {
+        try {
+            Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, Utils.classLoader, false);
+            if (ncCls == null) return;
+            String postName = Obfuscate.getMethodName("NotificationCenter", "postNotificationName");
+            if (TextUtils.isEmpty(postName)) postName = "postNotificationName";
+            XposedCompat.hookAllMethods(ncCls, postName, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (ACTIVE_PENDING_TASKS.isEmpty() || param.args == null || param.args.length < 2) {
+                        return;
+                    }
+                    Object[] payload = null;
+                    if (param.args[1] instanceof Object[]) {
+                        payload = (Object[]) param.args[1];
+                    } else if (param.args[0] instanceof Object[]) {
+                        payload = (Object[]) param.args[0];
+                    }
+                    if (payload == null || payload.length < 2 || !(payload[0] instanceof String)) {
+                        return;
+                    }
+                    String fileName = (String) payload[0];
+                    if (payload[1] instanceof File) {
+                        for (PendingForwardTask task : ACTIVE_PENDING_TASKS) {
+                            task.onFileLoaded(fileName);
+                        }
+                    } else if (payload[1] instanceof Integer) {
+                        int state = (Integer) payload[1];
+                        for (PendingForwardTask task : ACTIVE_PENDING_TASKS) {
+                            task.onFileLoadFailed(fileName, state);
+                        }
+                    }
+                }
+            });
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -757,23 +805,21 @@ public class ForwardAsCopyHelper {
     private static boolean isRestrictedMessage(Object msgObj, int account) {
         try {
             Object owner = getOwner(msgObj);
-            if (owner != null) {
-                try {
-                    if (ReflectHelper.getBooleanField(owner, "noforwards")) return true;
-                } catch (Throwable ignored) {}
+            if (owner != null && getMappedBooleanField(owner, "TLRPC$Message", "noforwards")) {
+                return true;
             }
             long dialogId = getMessageDialogId(msgObj, owner);
             MessagesController mcWrapper = MessagesController.getInstance(account);
             Object mc = mcWrapper != null ? mcWrapper.getMessagesControllerObject() : null;
             if (dialogId < 0) {
                 Object chat = getChatById(mc, -dialogId);
-                if (chat != null && getBooleanField(chat, "noforwards")) {
+                if (chat != null && getMappedBooleanField(chat, "TLRPC$Chat", "noforwards")) {
                     return true;
                 }
             } else if (dialogId > 0) {
                 Object userFull = getUserFullById(mc, dialogId);
-                if (userFull != null && (getBooleanField(userFull, "noforwards_peer_enabled")
-                        || getBooleanField(userFull, "noforwards_my_enabled"))) {
+                if (userFull != null && (getMappedBooleanField(userFull, "TLRPC$UserFull", "noforwards_peer_enabled")
+                        || getMappedBooleanField(userFull, "TLRPC$UserFull", "noforwards_my_enabled"))) {
                     return true;
                 }
             }
@@ -793,20 +839,14 @@ public class ForwardAsCopyHelper {
                 long did = ReflectHelper.getLongField(owner, Obfuscate.getFieldName("Message", "dialog_id"));
                 if (did != 0L) return did;
             } catch (Throwable ignored) {}
-            Object peerId = getField(owner, "peer_id");
+            Object peerId = getMappedField(owner, "TLRPC$Message", "peer_id");
             if (peerId != null) {
-                try {
-                    long channelId = ReflectHelper.getLongField(peerId, "channel_id");
-                    if (channelId != 0L) return -channelId;
-                } catch (Throwable ignored) {}
-                try {
-                    long chatId = ReflectHelper.getLongField(peerId, "chat_id");
-                    if (chatId != 0L) return -chatId;
-                } catch (Throwable ignored) {}
-                try {
-                    long userId = ReflectHelper.getLongField(peerId, "user_id");
-                    if (userId != 0L) return userId;
-                } catch (Throwable ignored) {}
+                long channelId = getMappedLongField(peerId, "TLRPC$Peer", "channel_id");
+                if (channelId != 0L) return -channelId;
+                long chatId = getMappedLongField(peerId, "TLRPC$Peer", "chat_id");
+                if (chatId != 0L) return -chatId;
+                long userId = getMappedLongField(peerId, "TLRPC$Peer", "user_id");
+                if (userId != 0L) return userId;
             }
         }
         return 0L;
@@ -853,7 +893,7 @@ public class ForwardAsCopyHelper {
         if (mLongFb != null) {
             try { return mLongFb.invoke(mc, userId); } catch (Throwable ignored) {}
         }
-        Class<?> userFullCls = ReflectHelper.findClassIfExists("org.telegram.tgnet.TLRPC$UserFull", Utils.classLoader);
+        Class<?> userFullCls = ClassLoad.getClass(ClassNames.TLRPC_USER_FULL, Utils.classLoader, false);
         if (userFullCls != null) {
             for (Method m : mc.getClass().getDeclaredMethods()) {
                 Class<?>[] pt = m.getParameterTypes();
@@ -905,12 +945,7 @@ public class ForwardAsCopyHelper {
 
         for (Object msgObj : messages) {
             Object owner = getOwner(msgObj);
-            long groupedId = 0L;
-            if (owner != null) {
-                try {
-                    groupedId = ReflectHelper.getLongField(owner, "grouped_id");
-                } catch (Throwable ignored) {}
-            }
+            long groupedId = owner != null ? getMappedLongField(owner, "TLRPC$Message", "grouped_id") : 0L;
             long key = groupedId != 0L ? groupedId : (syntheticKey--);
             List<Object> bucket = albumBuckets.get(key);
             if (bucket == null) {
@@ -928,9 +963,9 @@ public class ForwardAsCopyHelper {
         int idx = 0;
         boolean missingMediaNotified = false;
         boolean sendFailedNotified = false;
-        while (idx < orderedBuckets.size() && isBucketReady(orderedBuckets.get(idx), account, allowServerMediaRef)) {
+        while (idx < orderedBuckets.size() && isBucketReady(orderedBuckets.get(idx), account, allowServerMediaRef, false)) {
             int r = sendBucket(smh, account, orderedBuckets.get(idx), peer, forwardFromMyName, hideCaption,
-                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, attrConfig);
+                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, false, attrConfig);
             if (r == RESULT_MISSING_MEDIA) missingMediaNotified = true;
             else if (r == RESULT_SEND_FAILED) sendFailedNotified = true;
             idx++;
@@ -944,7 +979,7 @@ public class ForwardAsCopyHelper {
         boolean startedAny = false;
         for (int i = idx; i < orderedBuckets.size(); i++) {
             List<Object> b = orderedBuckets.get(i);
-            if (!isBucketReady(b, account, allowServerMediaRef)) {
+            if (!isBucketReady(b, account, allowServerMediaRef, false)) {
                 if (triggerDownloadsForBucket(b, account)) {
                     startedAny = true;
                 }
@@ -953,10 +988,19 @@ public class ForwardAsCopyHelper {
 
         if (!startedAny) {
             for (int i = idx; i < orderedBuckets.size(); i++) {
-                int r = sendBucket(smh, account, orderedBuckets.get(i), peer, forwardFromMyName, hideCaption,
-                        notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, attrConfig);
-                if (r == RESULT_MISSING_MEDIA) missingMediaNotified = true;
-                else if (r == RESULT_SEND_FAILED) sendFailedNotified = true;
+                List<Object> b = orderedBuckets.get(i);
+                List<Object> readyItems = new ArrayList<>();
+                List<Object> unreadyItems = new ArrayList<>();
+                partitionBucketReadiness(b, account, allowServerMediaRef, true, readyItems, unreadyItems);
+                if (!readyItems.isEmpty()) {
+                    int r = sendBucket(smh, account, readyItems, peer, forwardFromMyName, hideCaption,
+                            notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, true, attrConfig);
+                    if (r == RESULT_MISSING_MEDIA) missingMediaNotified = true;
+                    else if (r == RESULT_SEND_FAILED) sendFailedNotified = true;
+                }
+                if (!unreadyItems.isEmpty()) {
+                    missingMediaNotified = true;
+                }
             }
             notifyErrorToast(missingMediaNotified, sendFailedNotified);
             return;
@@ -987,8 +1031,11 @@ public class ForwardAsCopyHelper {
         int nextIdx;
         long bucketStartMs;
         boolean retriggered;
+        int headFailCount;
+        Set<String> headExpectedFiles;
         boolean missingToastShown;
         boolean failedToastShown;
+        volatile boolean finished;
         volatile ScheduledFuture<?> future;
 
         PendingForwardTask(Object smh, int account, List<List<Object>> buckets, int startIdx, long peer,
@@ -1010,19 +1057,59 @@ public class ForwardAsCopyHelper {
             this.allowServerMediaRef = allowServerMediaRef;
             this.attrConfig = attrConfig;
             this.bucketStartMs = System.currentTimeMillis();
+            this.headExpectedFiles = collectExpectedFileNames(
+                    startIdx < buckets.size() ? buckets.get(startIdx) : null, account);
         }
 
         void start() {
+            ACTIVE_PENDING_TASKS.add(this);
             future = DOWNLOAD_POLL_EXECUTOR.scheduleAtFixedRate(
                     this::pollTick, POLL_INTERVAL_MS, POLL_INTERVAL_MS, TimeUnit.MILLISECONDS);
         }
 
+        void onFileLoaded(String fileName) {
+            if (finished || TextUtils.isEmpty(fileName)) return;
+            DOWNLOAD_POLL_EXECUTOR.execute(() -> {
+                if (finished) return;
+                if (headExpectedFiles == null || headExpectedFiles.isEmpty()
+                        || headExpectedFiles.contains(fileName)) {
+                    pollTick();
+                }
+            });
+        }
+
+        void onFileLoadFailed(String fileName, int state) {
+            if (finished || TextUtils.isEmpty(fileName)) return;
+            DOWNLOAD_POLL_EXECUTOR.execute(() -> {
+                if (finished || nextIdx >= buckets.size()) return;
+                if (headExpectedFiles == null || !headExpectedFiles.contains(fileName)) {
+                    return;
+                }
+                List<Object> head = buckets.get(nextIdx);
+                if (isBucketReady(head, account, allowServerMediaRef, false)) {
+                    pollTick();
+                    return;
+                }
+                headFailCount++;
+                if (!retriggered && state != 1) {
+                    retriggered = true;
+                    MainHandlerHolder.INSTANCE.post(() -> triggerDownloadsForBucket(head, account));
+                    return;
+                }
+                if (state == 1 || headFailCount >= 2) {
+                    dispatchReadyOnlyAndAdvance(head);
+                    pollTick();
+                }
+            });
+        }
+
         private void pollTick() {
+            if (finished) return;
             try {
                 while (nextIdx < buckets.size()) {
                     List<Object> head = buckets.get(nextIdx);
-                    if (isBucketReady(head, account, allowServerMediaRef)) {
-                        dispatchBucket(head);
+                    if (isBucketReady(head, account, allowServerMediaRef, false)) {
+                        dispatchBucket(head, false);
                         advance();
                         continue;
                     }
@@ -1034,26 +1121,43 @@ public class ForwardAsCopyHelper {
                         MainHandlerHolder.INSTANCE.post(() -> triggerDownloadsForBucket(head, account));
                     }
                     if (elapsed >= timeoutMs) {
-                        dispatchBucket(head);
-                        advance();
+                        dispatchReadyOnlyAndAdvance(head);
                         continue;
                     }
                     break;
                 }
 
                 if (nextIdx >= buckets.size()) {
-                    ScheduledFuture<?> f = future;
-                    if (f != null) f.cancel(false);
+                    finish();
                 }
             } catch (Throwable t) {
                 Logger.e(t);
             }
         }
 
-        private void dispatchBucket(List<Object> head) {
+        private void dispatchReadyOnlyAndAdvance(List<Object> head) {
+            List<Object> readyItems = new ArrayList<>();
+            List<Object> unreadyItems = new ArrayList<>();
+            partitionBucketReadiness(head, account, allowServerMediaRef, true, readyItems, unreadyItems);
+            if (!readyItems.isEmpty()) {
+                dispatchBucket(readyItems, true);
+            }
+            if (!unreadyItems.isEmpty()) {
+                MainHandlerHolder.INSTANCE.post(() -> {
+                    if (!missingToastShown) {
+                        missingToastShown = true;
+                        showToast(Translator.get(Keys.DownloadMediaForForwardFailed));
+                    }
+                });
+            }
+            advance();
+        }
+
+        private void dispatchBucket(List<Object> items, boolean allowFallbackPhotoSize) {
             MainHandlerHolder.INSTANCE.post(() -> {
-                int r = sendBucket(smh, account, head, peer, forwardFromMyName, hideCaption,
-                        notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, attrConfig);
+                int r = sendBucket(smh, account, items, peer, forwardFromMyName, hideCaption,
+                        notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer,
+                        allowServerMediaRef, allowFallbackPhotoSize, attrConfig);
                 if (r == RESULT_MISSING_MEDIA && !missingToastShown) {
                     missingToastShown = true;
                     showToast(Translator.get(Keys.DownloadMediaForForwardFailed));
@@ -1068,6 +1172,17 @@ public class ForwardAsCopyHelper {
             nextIdx++;
             bucketStartMs = System.currentTimeMillis();
             retriggered = false;
+            headFailCount = 0;
+            headExpectedFiles = nextIdx < buckets.size()
+                    ? collectExpectedFileNames(buckets.get(nextIdx), account)
+                    : Collections.emptySet();
+        }
+
+        private void finish() {
+            finished = true;
+            ACTIVE_PENDING_TASKS.remove(this);
+            ScheduledFuture<?> f = future;
+            if (f != null) f.cancel(false);
         }
     }
 
@@ -1083,18 +1198,20 @@ public class ForwardAsCopyHelper {
                                   boolean forwardFromMyName, boolean hideCaption,
                                   boolean notify, int scheduleDate, int scheduleRepeat,
                                   Object replyToTopMsg, long monoForumPeer, boolean allowServerMediaRef,
-                                  CopyAttributionFormatter.Config attrConfig) {
+                                  boolean allowFallbackPhotoSize, CopyAttributionFormatter.Config attrConfig) {
         if (bucket == null || bucket.isEmpty()) return RESULT_OK;
         if (bucket.size() > 1) {
             if (sendMediaAlbum(account, bucket, peer, forwardFromMyName, hideCaption,
-                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, attrConfig)) {
+                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer,
+                    allowFallbackPhotoSize, attrConfig)) {
                 return RESULT_OK;
             }
         }
         int status = RESULT_OK;
         for (Object m : bucket) {
             int r = sendSingleCopy(smh, account, m, peer, forwardFromMyName, hideCaption,
-                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, attrConfig);
+                    notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer,
+                    allowServerMediaRef, allowFallbackPhotoSize, attrConfig);
             if (r == RESULT_MISSING_MEDIA) {
                 status = RESULT_MISSING_MEDIA;
             } else if (r == RESULT_SEND_FAILED && status == RESULT_OK) {
@@ -1104,80 +1221,128 @@ public class ForwardAsCopyHelper {
         return status;
     }
 
-    private static boolean isBucketReady(List<Object> bucket, int account, boolean allowServerMediaRef) {
+    private static void partitionBucketReadiness(
+            List<Object> bucket,
+            int account,
+            boolean allowServerMediaRef,
+            boolean allowFallbackPhotoSize,
+            List<Object> readyOut,
+            List<Object> unreadyOut) {
+        if (bucket == null) return;
+        for (Object msgObj : bucket) {
+            boolean ready = (allowServerMediaRef && bucket.size() == 1 && canUseServerMediaRef(msgObj))
+                    || isMediaReadyForMessage(msgObj, account, allowFallbackPhotoSize);
+            if (ready) {
+                readyOut.add(msgObj);
+            } else {
+                unreadyOut.add(msgObj);
+            }
+        }
+    }
+
+    private static boolean isBucketReady(
+            List<Object> bucket, int account, boolean allowServerMediaRef, boolean allowFallbackPhotoSize) {
         if (bucket == null || bucket.isEmpty()) return true;
         if (allowServerMediaRef && bucket.size() == 1 && canUseServerMediaRef(bucket.get(0))) {
             return true;
         }
         for (Object msgObj : bucket) {
-            if (!isMediaReadyForMessage(msgObj, account)) {
+            if (!isMediaReadyForMessage(msgObj, account, allowFallbackPhotoSize)) {
                 return false;
             }
         }
         return true;
     }
 
+    private static Set<String> collectExpectedFileNames(List<Object> bucket, int account) {
+        if (bucket == null || bucket.isEmpty()) return Collections.emptySet();
+        Set<String> names = new HashSet<>();
+        try {
+            FileLoader fl = FileLoader.getInstance(account);
+            for (Object msgObj : bucket) {
+                Object owner = getOwner(msgObj);
+                if (owner == null) continue;
+                Object media = getMappedField(owner, "TLRPC$Message", "media");
+                if (isEmptyOrWebPageMedia(media)) continue;
+                Object photo = getMappedField(media, "TLRPC$MessageMedia", "photo");
+                if (!isEmptyPhoto(photo)) {
+                    List<Object> sizesDesc = getPhotoSizesDesc(photo);
+                    if (!sizesDesc.isEmpty()) {
+                        Object best = sizesDesc.get(0);
+                        Object imgLoc = createImageLocationForPhoto(best, photo);
+                        File lf = imgLoc != null ? callGetLocalFile(fl, imgLoc) : null;
+                        if (lf != null && !TextUtils.isEmpty(lf.getName())) names.add(lf.getName());
+                        File af = callGetPathToAttach(fl, best);
+                        if (af != null && !TextUtils.isEmpty(af.getName())) names.add(af.getName());
+                    }
+                    continue;
+                }
+                Object document = getMappedField(media, "TLRPC$MessageMedia", "document");
+                if (!isEmptyDocument(document) && !isStickerMessage(msgObj, document)) {
+                    File mf = callGetPathToMessage(fl, owner);
+                    if (mf != null && !TextUtils.isEmpty(mf.getName())) names.add(mf.getName());
+                    File af = callGetPathToAttach(fl, document);
+                    if (af != null && !TextUtils.isEmpty(af.getName())) names.add(af.getName());
+                }
+            }
+        } catch (Throwable ignored) {}
+        return names;
+    }
+
     private static boolean canUseServerMediaRef(Object msgObj) {
         Object owner = getOwner(msgObj);
         if (owner == null) return false;
-        Object media = getField(owner, "media");
+        Object media = getMappedField(owner, "TLRPC$Message", "media");
         if (isEmptyOrWebPageMedia(media)) return true;
 
-        Object photo = getField(media, "photo");
-        if (photo != null && !photo.getClass().getSimpleName().contains("Empty")) {
-            return hasServerRef(photo);
+        Object photo = getMappedField(media, "TLRPC$MessageMedia", "photo");
+        if (!isEmptyPhoto(photo)) {
+            return hasServerRef(photo, "TLRPC$Photo");
         }
-        Object document = getField(media, "document");
-        if (document != null && !document.getClass().getSimpleName().contains("Empty")) {
+        Object document = getMappedField(media, "TLRPC$MessageMedia", "document");
+        if (!isEmptyDocument(document)) {
             if (isStickerMessage(msgObj, document)) return true;
-            return hasServerRef(document);
+            return hasServerRef(document, "TLRPC$Document");
         }
         return true;
     }
 
-    private static boolean hasServerRef(Object tlMediaObj) {
+    private static boolean hasServerRef(Object tlMediaObj, String ownerKey) {
         return tlMediaObj != null
-                && getLongOrIntField(tlMediaObj, "id") != 0L
-                && getLongOrIntField(tlMediaObj, "access_hash") != 0L;
+                && getMappedLongOrIntField(tlMediaObj, ownerKey, "id") != 0L
+                && getMappedLongOrIntField(tlMediaObj, ownerKey, "access_hash") != 0L;
     }
 
     private static boolean hasLargeMedia(List<Object> bucket) {
         if (bucket == null) return false;
         for (Object msgObj : bucket) {
             Object owner = getOwner(msgObj);
-            Object media = getField(owner, "media");
-            Object doc = getField(media, "document");
-            if (doc != null && getLongOrIntField(doc, "size") > LARGE_MEDIA_THRESHOLD_BYTES) {
+            Object media = getMappedField(owner, "TLRPC$Message", "media");
+            Object doc = getMappedField(media, "TLRPC$MessageMedia", "document");
+            if (doc != null && getMappedLongOrIntField(doc, "TLRPC$Document", "size") > LARGE_MEDIA_THRESHOLD_BYTES) {
                 return true;
             }
         }
         return false;
     }
 
-    private static boolean isMediaReadyForMessage(Object msgObj, int account) {
+    private static boolean isMediaReadyForMessage(Object msgObj, int account, boolean allowFallbackPhotoSize) {
         Object owner = getOwner(msgObj);
         if (owner == null) return true;
-        Object media = getField(owner, "media");
+        Object media = getMappedField(owner, "TLRPC$Message", "media");
         if (isEmptyOrWebPageMedia(media)) return true;
 
-        Object photo = getField(media, "photo");
-        if (photo != null && !photo.getClass().getSimpleName().contains("Empty")) {
-            if (checkAttachPath(owner) != null) return true;
-            FileLoader fl = FileLoader.getInstance(account);
-            List<Object> sizesDesc = getPhotoSizesDesc(photo);
-            if (!sizesDesc.isEmpty()) {
-                return resolveExistingFile(callGetPathToAttach(fl, sizesDesc.get(0))) != null;
-            }
-            return resolvePhotoFile(account, owner, photo) != null;
+        Object photo = getMappedField(media, "TLRPC$MessageMedia", "photo");
+        if (!isEmptyPhoto(photo)) {
+            return resolvePhotoFile(account, owner, photo, allowFallbackPhotoSize) != null;
         }
 
-        Object document = getField(media, "document");
-        if (document != null && !document.getClass().getSimpleName().contains("Empty")) {
+        Object document = getMappedField(media, "TLRPC$MessageMedia", "document");
+        if (!isEmptyDocument(document)) {
             if (isStickerMessage(msgObj, document)) return true;
             File f = resolveDocumentFile(account, owner, document);
-            if (!existsNonEmpty(f)) return false;
-            long expectedSize = getLongOrIntField(document, "size");
-            return expectedSize <= 0L || f.length() >= expectedSize;
+            long expectedSize = getMappedLongOrIntField(document, "TLRPC$Document", "size");
+            return isCompleteDocumentFile(f, expectedSize);
         }
         return true;
     }
@@ -1186,13 +1351,13 @@ public class ForwardAsCopyHelper {
         if (bucket == null || bucket.isEmpty()) return false;
         boolean triggered = false;
         for (Object msgObj : bucket) {
-            if (isMediaReadyForMessage(msgObj, account)) continue;
+            if (isMediaReadyForMessage(msgObj, account, false)) continue;
             Object owner = getOwner(msgObj);
-            Object media = getField(owner, "media");
+            Object media = getMappedField(owner, "TLRPC$Message", "media");
             if (media == null) continue;
 
-            Object photo = getField(media, "photo");
-            if (photo != null && !photo.getClass().getSimpleName().contains("Empty")) {
+            Object photo = getMappedField(media, "TLRPC$MessageMedia", "photo");
+            if (!isEmptyPhoto(photo)) {
                 List<Object> sizesDesc = getPhotoSizesDesc(photo);
                 Object bestSize = !sizesDesc.isEmpty() ? sizesDesc.get(0) : null;
                 if (bestSize != null && triggerPhotoDownload(account, photo, bestSize, msgObj)) {
@@ -1201,9 +1366,8 @@ public class ForwardAsCopyHelper {
                 continue;
             }
 
-            Object document = getField(media, "document");
-            if (document != null && !document.getClass().getSimpleName().contains("Empty")
-                    && !isStickerMessage(msgObj, document)) {
+            Object document = getMappedField(media, "TLRPC$MessageMedia", "document");
+            if (!isEmptyDocument(document) && !isStickerMessage(msgObj, document)) {
                 if (triggerDocumentDownload(account, document, msgObj)) {
                     triggered = true;
                 }
@@ -1335,47 +1499,48 @@ public class ForwardAsCopyHelper {
                                       boolean forwardFromMyName, boolean hideCaption,
                                       boolean notify, int scheduleDate, int scheduleRepeat,
                                       Object replyToTopMsg, long monoForumPeer, boolean allowServerMediaRef,
-                                      CopyAttributionFormatter.Config attrConfig) {
+                                      boolean allowFallbackPhotoSize, CopyAttributionFormatter.Config attrConfig) {
         try {
             Object owner = getOwner(msgObj);
             if (owner == null) return RESULT_OK;
 
             ResolvedHeader resolved = buildAttribution(account, msgObj, owner, forwardFromMyName, attrConfig);
             CopyAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
-            Object media = getField(owner, "media");
-            String rawText = getStringField(owner, "message");
-            ArrayList<Object> rawEntities = getListField(owner, "entities");
+            Object media = getMappedField(owner, "TLRPC$Message", "media");
+            String rawText = getMappedStringField(owner, "TLRPC$Message", "message");
+            ArrayList<Object> rawEntities = getMappedListField(owner, "TLRPC$Message", "entities");
 
             if (isEmptyOrWebPageMedia(media)) {
                 CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
                         header, attrConfig, rawText, CopyAttributionFormatter.MAX_TEXT_LENGTH, false);
                 if (TextUtils.isEmpty(composed.text)) return RESULT_OK;
                 ArrayList<Object> entities = combineEntities(resolved, composed, rawEntities, true);
-                Object webPage = media != null ? getField(media, "webpage") : null;
+                Object webPage = media != null ? getMappedField(media, "TLRPC$MessageMedia", "webpage") : null;
                 boolean ok = sendTextParams(smh, composed.text, peer, replyToTopMsg, monoForumPeer, webPage, entities, notify, scheduleDate, scheduleRepeat);
                 if (!ok) Logger.w("ForwardAsCopy: sendTextParams failed peer=" + peer);
                 return ok ? RESULT_OK : RESULT_SEND_FAILED;
             }
 
-            Object photo = getField(media, "photo");
-            if (photo != null && !photo.getClass().getSimpleName().contains("Empty")) {
+            Object photo = getMappedField(media, "TLRPC$MessageMedia", "photo");
+            if (!isEmptyPhoto(photo)) {
                 String body = hideCaption ? "" : rawText;
                 CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
                         header, attrConfig, body, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
                 ArrayList<Object> entities = combineEntities(resolved, composed, rawEntities, !hideCaption);
 
-                File f = resolvePhotoFile(account, owner, photo);
-                if (allowServerMediaRef && hasServerRef(photo)) {
+                File f = resolvePhotoFile(account, owner, photo, allowFallbackPhotoSize);
+                if (allowServerMediaRef && hasServerRef(photo, "TLRPC$Photo")) {
                     if (sendExistingPhotoParams(smh, photo, f, peer, replyToTopMsg, monoForumPeer,
                             composed.text, entities, notify, scheduleDate, scheduleRepeat, msgObj)) {
                         return RESULT_OK;
                     }
                 }
-                if (f == null || !f.exists()) {
-                    Logger.w("ForwardAsCopy: photo file missing f=" + f);
+                if (f == null || !isCompletePhotoFile(f, 0L)) {
+                    Logger.w("ForwardAsCopy: photo file missing or incomplete f=" + f);
                     return RESULT_MISSING_MEDIA;
                 }
-                boolean ok = sendPhotoFile(account, f, peer, replyToTopMsg, monoForumPeer, composed.text, entities, notify, scheduleDate);
+                boolean ok = sendPhotoFile(account, f, peer, replyToTopMsg, monoForumPeer, composed.text, entities,
+                        notify, scheduleDate, scheduleRepeat);
                 if (!ok) {
                     ok = sendSingleFileAsMedia(account, f, false, false, peer, replyToTopMsg, monoForumPeer, composed.text, entities,
                             notify, scheduleDate, scheduleRepeat);
@@ -1384,8 +1549,8 @@ public class ForwardAsCopyHelper {
                 return ok ? RESULT_OK : RESULT_SEND_FAILED;
             }
 
-            Object document = getField(media, "document");
-            if (document != null && !document.getClass().getSimpleName().contains("Empty")) {
+            Object document = getMappedField(media, "TLRPC$MessageMedia", "document");
+            if (!isEmptyDocument(document)) {
                 if (isStickerMessage(msgObj, document)) {
                     boolean bottomAttr = attrConfig != null && attrConfig.position == CopyAttributionFormatter.POS_BOTTOM;
                     if (!bottomAttr && resolved != null) {
@@ -1404,19 +1569,23 @@ public class ForwardAsCopyHelper {
                 ArrayList<Object> entities = combineEntities(resolved, composed, rawEntities, !hideCaption);
 
                 File f = resolveDocumentFile(account, owner, document);
-                if (allowServerMediaRef && hasServerRef(document)) {
+                long expectedSize = getMappedLongOrIntField(document, "TLRPC$Document", "size");
+                if (allowServerMediaRef && hasServerRef(document, "TLRPC$Document")) {
                     if (sendExistingDocumentParams(smh, document, f, peer, replyToTopMsg, monoForumPeer,
                             composed.text, entities, notify, scheduleDate, scheduleRepeat, msgObj)) {
                         return RESULT_OK;
                     }
                 }
-                if (f == null || !f.exists()) {
-                    Logger.w("ForwardAsCopy: document file missing f=" + f);
+                if (!isCompleteDocumentFile(f, expectedSize)) {
+                    Logger.w("ForwardAsCopy: document file missing or incomplete f=" + f
+                            + " len=" + (f != null ? f.length() : -1) + " expected=" + expectedSize);
                     return RESULT_MISSING_MEDIA;
                 }
-                if (isVideoDocument(document)) {
-                    if (sendSingleVideoAsMedia(account, f, peer, replyToTopMsg, monoForumPeer, composed.text, entities,
-                            notify, scheduleDate, scheduleRepeat)) {
+                boolean isVideo = isVideoDocument(document);
+                boolean isGif = isAnimatedGifDocument(document);
+                if (isVideo || isGif) {
+                    if (sendSingleFileAsMedia(account, f, isVideo, false, peer, replyToTopMsg, monoForumPeer,
+                            composed.text, entities, notify, scheduleDate, scheduleRepeat)) {
                         return RESULT_OK;
                     }
                 } else {
@@ -1425,7 +1594,7 @@ public class ForwardAsCopyHelper {
                         return RESULT_OK;
                     }
                 }
-                String mime = getStringField(document, "mime_type");
+                String mime = getMappedStringField(document, "TLRPC$Document", "mime_type");
                 String fallbackCap = header != null
                         ? CopyAttributionFormatter.compose(
                                 new CopyAttributionFormatter.FormattedHeader(header.plainFallback, header.plainFallback, header.entities),
@@ -1437,8 +1606,7 @@ public class ForwardAsCopyHelper {
             }
 
             boolean bottomAttr = attrConfig != null && attrConfig.position == CopyAttributionFormatter.POS_BOTTOM;
-            String mediaClassName = media.getClass().getSimpleName();
-            if (mediaClassName.contains("Geo") || mediaClassName.contains("Venue")) {
+            if (isGeoOrVenueMedia(media)) {
                 if (!bottomAttr && resolved != null) {
                     sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, monoForumPeer, notify, scheduleDate, scheduleRepeat);
                 }
@@ -1449,7 +1617,7 @@ public class ForwardAsCopyHelper {
                 return ok ? RESULT_OK : RESULT_SEND_FAILED;
             }
 
-            String phone = getStringField(media, "phone_number");
+            String phone = getMappedStringField(media, "TLRPC$MessageMedia", "phone_number");
             if (phone != null) {
                 if (!bottomAttr && resolved != null) {
                     sendSeparateAttribution(smh, resolved, peer, replyToTopMsg, monoForumPeer, notify, scheduleDate, scheduleRepeat);
@@ -1469,11 +1637,17 @@ public class ForwardAsCopyHelper {
                 return sendTextParams(smh, composed.text, peer, replyToTopMsg, monoForumPeer, null, entities, notify, scheduleDate, scheduleRepeat)
                         ? RESULT_OK : RESULT_SEND_FAILED;
             }
+            Logger.w("ForwardAsCopy: unsupported media without text: " + media.getClass().getName());
+            return classifyUnsupportedFallbackResult(true, false);
         } catch (Throwable t) {
             Logger.e(t);
             return RESULT_SEND_FAILED;
         }
-        return RESULT_OK;
+    }
+
+    static int classifyUnsupportedFallbackResult(boolean hasNonEmptyUnsupportedMedia, boolean hasFallbackText) {
+        if (hasFallbackText) return RESULT_OK;
+        return hasNonEmptyUnsupportedMedia ? RESULT_SEND_FAILED : RESULT_OK;
     }
 
     private static void sendSeparateAttribution(
@@ -1489,12 +1663,14 @@ public class ForwardAsCopyHelper {
     private static boolean sendMediaAlbum(int account, List<Object> bucket, long peer,
                                           boolean forwardFromMyName, boolean hideCaption,
                                           boolean notify, int scheduleDate, int scheduleRepeat,
-                                          Object replyToTopMsg, long monoForumPeer, CopyAttributionFormatter.Config attrConfig) {
+                                          Object replyToTopMsg, long monoForumPeer,
+                                          boolean allowFallbackPhotoSize, CopyAttributionFormatter.Config attrConfig) {
         try {
             Class<?> smiClass = ClassLoad.getClass(ClassNames.SENDING_MEDIA_INFO, Utils.classLoader, false);
             if (smiClass == null) return false;
 
             String pathField = Obfuscate.getFieldName("SendingMediaInfo", "path");
+            String origPathField = Obfuscate.getFieldName("SendingMediaInfo", "originalPath");
             String captionField = Obfuscate.getFieldName("SendingMediaInfo", "caption");
             String entitiesField = Obfuscate.getFieldName("SendingMediaInfo", "entities");
             String isVideoField = Obfuscate.getFieldName("SendingMediaInfo", "isVideo");
@@ -1503,36 +1679,45 @@ public class ForwardAsCopyHelper {
             for (Object msgObj : bucket) {
                 Object owner = getOwner(msgObj);
                 if (owner == null) continue;
-                Object media = getField(owner, "media");
+                Object media = getMappedField(owner, "TLRPC$Message", "media");
                 if (media == null) return false;
 
                 File f = null;
                 boolean isVideo = false;
-                Object photo = getField(media, "photo");
-                Object doc = getField(media, "document");
-                if (photo != null && !photo.getClass().getSimpleName().contains("Empty")) {
-                    f = resolvePhotoFile(account, owner, photo);
-                } else if (doc != null && !doc.getClass().getSimpleName().contains("Empty")) {
+                Object photo = getMappedField(media, "TLRPC$MessageMedia", "photo");
+                Object doc = getMappedField(media, "TLRPC$MessageMedia", "document");
+                if (!isEmptyPhoto(photo)) {
+                    f = resolvePhotoFile(account, owner, photo, allowFallbackPhotoSize);
+                    if (!isCompletePhotoFile(f, 0L)) return false;
+                } else if (!isEmptyDocument(doc)) {
                     f = resolveDocumentFile(account, owner, doc);
+                    long expectedSize = getMappedLongOrIntField(doc, "TLRPC$Document", "size");
+                    if (!isCompleteDocumentFile(f, expectedSize)) return false;
                     isVideo = isVideoDocument(doc);
                 }
                 if (f == null || !f.exists()) return false;
 
                 Object smi = smiClass.newInstance();
-                ReflectHelper.setObjectField(smi, pathField, f.getAbsolutePath());
+                String absPath = f.getAbsolutePath();
+                ReflectHelper.setObjectField(smi, pathField, absPath);
+                if (!TextUtils.isEmpty(origPathField)
+                        && ReflectHelper.findFieldIfExists(smiClass, origPathField) != null) {
+                    ReflectHelper.setObjectField(smi, origPathField, absPath);
+                }
                 ReflectHelper.setBooleanField(smi, isVideoField, isVideo);
 
                 ResolvedHeader resolved = mediaList.isEmpty()
                         ? buildAttribution(account, msgObj, owner, forwardFromMyName, attrConfig)
                         : null;
                 CopyAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
-                String rawCap = hideCaption ? "" : getStringField(owner, "message");
+                String rawCap = hideCaption ? "" : getMappedStringField(owner, "TLRPC$Message", "message");
                 CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
                         header, attrConfig, rawCap, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
                 if (!TextUtils.isEmpty(composed.text)) {
                     ReflectHelper.setObjectField(smi, captionField, composed.text);
                 }
-                ArrayList<Object> ents = combineEntities(resolved, composed, getListField(owner, "entities"), !hideCaption);
+                ArrayList<Object> ents = combineEntities(resolved, composed,
+                        getMappedListField(owner, "TLRPC$Message", "entities"), !hideCaption);
                 if (ents != null && !ents.isEmpty()) {
                     ReflectHelper.setObjectField(smi, entitiesField, ents);
                 }
@@ -1545,12 +1730,6 @@ public class ForwardAsCopyHelper {
             Logger.e(t);
             return false;
         }
-    }
-
-    private static boolean sendSingleVideoAsMedia(int account, File file, long peer, Object replyToTopMsg, long monoForumPeer,
-                                                  String caption, ArrayList<Object> entities,
-                                                  boolean notify, int scheduleDate, int scheduleRepeat) {
-        return sendSingleFileAsMedia(account, file, true, false, peer, replyToTopMsg, monoForumPeer, caption, entities, notify, scheduleDate, scheduleRepeat);
     }
 
     private static boolean sendSingleDocumentAsMedia(int account, File file, long peer, Object replyToTopMsg, long monoForumPeer,
@@ -1567,7 +1746,13 @@ public class ForwardAsCopyHelper {
             Class<?> smiClass = ClassLoad.getClass(ClassNames.SENDING_MEDIA_INFO, Utils.classLoader, false);
             if (smiClass == null) return false;
             Object smi = smiClass.newInstance();
-            ReflectHelper.setObjectField(smi, Obfuscate.getFieldName("SendingMediaInfo", "path"), file.getAbsolutePath());
+            String absPath = file.getAbsolutePath();
+            ReflectHelper.setObjectField(smi, Obfuscate.getFieldName("SendingMediaInfo", "path"), absPath);
+            String origPathField = Obfuscate.getFieldName("SendingMediaInfo", "originalPath");
+            if (!TextUtils.isEmpty(origPathField)
+                    && ReflectHelper.findFieldIfExists(smiClass, origPathField) != null) {
+                ReflectHelper.setObjectField(smi, origPathField, absPath);
+            }
             ReflectHelper.setBooleanField(smi, Obfuscate.getFieldName("SendingMediaInfo", "isVideo"), isVideo);
             if (!TextUtils.isEmpty(caption)) {
                 ReflectHelper.setObjectField(smi, Obfuscate.getFieldName("SendingMediaInfo", "caption"), caption);
@@ -1675,13 +1860,16 @@ public class ForwardAsCopyHelper {
     private static boolean sendContactParams(Object smh, Object media, String phone, long peer,
                                              Object replyToTopMsg, long monoForumPeer, boolean notify, int scheduleDate, int scheduleRepeat) {
         try {
-            Class<?> userOldCls = ReflectHelper.findClassIfExists("org.telegram.tgnet.TLRPC$TL_userContact_old2", Utils.classLoader);
-            if (userOldCls == null) return false;
-            Object user = userOldCls.newInstance();
-            ReflectHelper.setObjectField(user, "phone", phone);
-            ReflectHelper.setObjectField(user, "first_name", getStringField(media, "first_name"));
-            ReflectHelper.setObjectField(user, "last_name", getStringField(media, "last_name"));
-            try { ReflectHelper.setLongField(user, "id", ReflectHelper.getLongField(media, "user_id")); } catch (Throwable ignored) {}
+            Object user = ClassLoad.newTlInstance(ClassNames.TLRPC_TL_USER_CONTACT_OLD2);
+            if (user == null) {
+                Class<?> userOldCls = ReflectHelper.findClassIfExists(ClassNames.TLRPC_TL_USER_CONTACT_OLD2, Utils.classLoader);
+                if (userOldCls == null) return false;
+                user = userOldCls.newInstance();
+            }
+            setMappedObjectField(user, "TLRPC$User", "phone", phone);
+            setMappedObjectField(user, "TLRPC$User", "first_name", getMappedStringField(media, "TLRPC$MessageMedia", "first_name"));
+            setMappedObjectField(user, "TLRPC$User", "last_name", getMappedStringField(media, "TLRPC$MessageMedia", "last_name"));
+            setMappedLongField(user, "TLRPC$User", "id", getMappedLongField(media, "TLRPC$MessageMedia", "user_id"));
 
             Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
             if (paramsCls == null) return false;
@@ -1889,7 +2077,7 @@ public class ForwardAsCopyHelper {
 
     private static boolean sendPhotoFile(int account, File file, long peer, Object replyToTopMsg, long monoForumPeer,
                                          String caption, ArrayList<Object> entities,
-                                         boolean notify, int scheduleDate) {
+                                         boolean notify, int scheduleDate, int scheduleRepeat) {
         Class<?> smhClass = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
         Object accInst = getAccountInstance(account);
         if (smhClass == null || accInst == null) return false;
@@ -1910,10 +2098,41 @@ public class ForwardAsCopyHelper {
         }
         if (best == null) return false;
 
-        Class<?>[] pt = best.getParameterTypes();
+        Object[] args = buildPrepareSendingPhotoArgs(
+                best.getParameterTypes(), accInst, file.getAbsolutePath(), peer,
+                replyToTopMsg, monoForumPeer, caption, entities, notify, scheduleDate, scheduleRepeat);
+        try {
+            best.setAccessible(true);
+            best.invoke(null, args);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    static Object[] buildPrepareSendingPhotoArgs(
+            Class<?>[] pt,
+            Object accInst,
+            String absPath,
+            long peer,
+            Object replyToTopMsg,
+            long monoForumPeer,
+            String caption,
+            ArrayList<Object> entities,
+            boolean notify,
+            int scheduleDate,
+            int scheduleRepeat) {
         Object[] args = new Object[pt.length];
         args[0] = accInst;
-        args[1] = file.getAbsolutePath();
+        args[1] = absPath;
+        if (pt.length > 2 && pt[2] == String.class) {
+            args[2] = absPath;
+        }
+        int totalIntsAfter2 = 0;
+        for (int i = 2; i < pt.length; i++) {
+            if (pt[i] == int.class) totalIntsAfter2++;
+        }
         int boolIdx = 0;
         int intIdx = 0;
         int listIdx = 0;
@@ -1921,6 +2140,9 @@ public class ForwardAsCopyHelper {
         int msgObjIdx = 0;
         for (int i = 2; i < pt.length; i++) {
             Class<?> t = pt[i];
+            if (i == 2 && t == String.class) {
+                continue;
+            }
             if (t == long.class) {
                 args[i] = (longIdx == 0) ? peer : (longIdx == 3 ? monoForumPeer : 0L);
                 longIdx++;
@@ -1928,7 +2150,13 @@ public class ForwardAsCopyHelper {
                 args[i] = (boolIdx == 0) ? notify : Boolean.FALSE;
                 boolIdx++;
             } else if (t == int.class) {
-                args[i] = (intIdx == 1) ? scheduleDate : 0;
+                if (intIdx == 1) {
+                    args[i] = scheduleDate;
+                } else if (intIdx == 2 && totalIntsAfter2 >= 3) {
+                    args[i] = scheduleRepeat;
+                } else {
+                    args[i] = 0;
+                }
                 intIdx++;
             } else if (t == CharSequence.class) {
                 args[i] = caption;
@@ -1940,14 +2168,7 @@ public class ForwardAsCopyHelper {
                 msgObjIdx++;
             }
         }
-        try {
-            best.setAccessible(true);
-            best.invoke(null, args);
-            return true;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return false;
-        }
+        return args;
     }
 
     private static boolean sendDocumentFile(int account, File file, String mime, long peer, Object replyToTopMsg,
@@ -2081,29 +2302,190 @@ public class ForwardAsCopyHelper {
         }
     }
 
-    private static File resolvePhotoFile(int account, Object owner, Object photo) {
+    private static File resolvePhotoFile(int account, Object owner, Object photo, boolean allowFallbackSize) {
         File attach = checkAttachPath(owner);
-        if (attach != null) return attach;
+        if (attach != null && isCompletePhotoFile(attach, 0L)) return attach;
 
         FileLoader fl = FileLoader.getInstance(account);
         List<Object> sizesDesc = getPhotoSizesDesc(photo);
-        for (Object ps : sizesDesc) {
-            File f = resolveExistingFile(callGetPathToAttach(fl, ps));
-            if (f != null) return f;
+        if (!sizesDesc.isEmpty()) {
+            Object best = sizesDesc.get(0);
+            File bestFile = resolvePhotoFileForSize(fl, photo, best);
+            if (isCompletePhotoFile(bestFile, getExpectedPhotoSizeBytes(best))) {
+                return bestFile;
+            }
+            if (allowFallbackSize) {
+                for (int i = 1; i < sizesDesc.size(); i++) {
+                    Object ps = sizesDesc.get(i);
+                    if (photoMaxDim(ps) < MIN_FALLBACK_PHOTO_DIM && i < sizesDesc.size() - 1) {
+                        continue;
+                    }
+                    File f = resolvePhotoFileForSize(fl, photo, ps);
+                    if (isCompletePhotoFile(f, getExpectedPhotoSizeBytes(ps))) {
+                        return f;
+                    }
+                }
+            } else {
+                return null;
+            }
         }
         File f = resolveExistingFile(callGetPathToAttach(fl, photo));
-        if (f != null) return f;
-        return resolveExistingFile(callGetPathToMessage(fl, owner));
+        if (isCompletePhotoFile(f, 0L)) return f;
+        File mf = resolveExistingFile(callGetPathToMessage(fl, owner));
+        return isCompletePhotoFile(mf, 0L) ? mf : null;
+    }
+
+    private static File resolvePhotoFileForSize(FileLoader fl, Object photo, Object photoSize) {
+        if (fl == null || photoSize == null) return null;
+        if (photo != null) {
+            Object imgLoc = createImageLocationForPhoto(photoSize, photo);
+            if (imgLoc != null) {
+                File local = resolveExistingFile(callGetLocalFile(fl, imgLoc));
+                if (local != null) return local;
+            }
+        }
+        return resolveExistingFile(callGetPathToAttach(fl, photoSize));
+    }
+
+    private static File callGetLocalFile(FileLoader fl, Object imgLoc) {
+        if (fl == null || imgLoc == null) return null;
+        Object flObj = fl.getFileLoaderObject();
+        if (flObj == null) return null;
+        Method target = cachedGetLocalFileMethod;
+        if (target == null) {
+            String mapped = Obfuscate.getMethodName("FileLoader", "getLocalFile");
+            Class<?> flCls = flObj.getClass();
+            Method fallback = null;
+            for (Method m : flCls.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != File.class) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length == 1 && pt[0].isInstance(imgLoc)) {
+                    if (mapped != null && m.getName().equals(mapped)) {
+                        target = m;
+                        break;
+                    }
+                    if ("getLocalFile".equals(m.getName()) || fallback == null) {
+                        fallback = m;
+                    }
+                }
+            }
+            if (target == null) target = fallback;
+            if (target != null) cachedGetLocalFileMethod = target;
+        }
+        return target != null ? invokeFileMethod(target, flObj, imgLoc) : null;
+    }
+
+    static long getExpectedPhotoSizeBytes(Object photoSize) {
+        if (photoSize == null) return 0L;
+        long size = getMappedLongOrIntField(photoSize, "TLRPC$PhotoSize", "size");
+        if (ClassLoad.isTlInstance(photoSize, ClassNames.TLRPC_TL_PHOTO_SIZE_PROGRESSIVE, "TL_photoSizeProgressive")
+                || photoSize.getClass().getSimpleName().contains("Progressive")) {
+            ArrayList<Object> progSizes = getMappedListField(photoSize, "TLRPC$TL_photoSizeProgressive", "sizes");
+            if (progSizes != null && !progSizes.isEmpty()) {
+                Object last = progSizes.get(progSizes.size() - 1);
+                if (last instanceof Number) {
+                    size = Math.max(size, ((Number) last).longValue());
+                }
+            }
+        }
+        return Math.max(0L, size);
+    }
+
+    static boolean isCompletePhotoFile(File file, long expectedBytes) {
+        if (!existsNonEmpty(file) || !file.canRead()) return false;
+        long len = file.length();
+        if (expectedBytes > 0L && len < expectedBytes) {
+            return false;
+        }
+        return hasValidImageHeaderAndTail(file);
+    }
+
+    static boolean isCompleteDocumentFile(File file, long expectedBytes) {
+        if (!existsNonEmpty(file) || !file.canRead()) return false;
+        return expectedBytes <= 0L || file.length() >= expectedBytes;
+    }
+
+    static boolean hasValidImageHeaderAndTail(File file) {
+        if (file == null || !file.isFile()) return false;
+        long len = file.length();
+        if (len < 12L) return false;
+        try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
+            byte[] head = new byte[12];
+            int hRead = raf.read(head);
+            if (hRead < 12) return false;
+
+            // JPEG: starts with SOI (FF D8) and must contain EOI (FF D9) near EOF
+            if ((head[0] & 0xFF) == 0xFF && (head[1] & 0xFF) == 0xD8) {
+                int tailLen = (int) Math.min(len, 64L);
+                byte[] tail = new byte[tailLen];
+                raf.seek(len - tailLen);
+                int tRead = raf.read(tail);
+                if (tRead < 2) return false;
+                for (int i = tRead - 2; i >= 0; i--) {
+                    if ((tail[i] & 0xFF) == 0xFF && (tail[i + 1] & 0xFF) == 0xD9) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            // PNG: 89 50 4E 47 0D 0A 1A 0A ... IEND
+            if ((head[0] & 0xFF) == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G'
+                    && head[4] == 0x0D && head[5] == 0x0A && head[6] == 0x1A && head[7] == 0x0A) {
+                int tailLen = (int) Math.min(len, 64L);
+                byte[] tail = new byte[tailLen];
+                raf.seek(len - tailLen);
+                int tRead = raf.read(tail);
+                for (int i = tRead - 4; i >= 0; i--) {
+                    if (tail[i] == 'I' && tail[i + 1] == 'E' && tail[i + 2] == 'N' && tail[i + 3] == 'D') {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            // WebP: RIFF <uint32-le size> WEBP
+            if (head[0] == 'R' && head[1] == 'I' && head[2] == 'F' && head[3] == 'F'
+                    && head[8] == 'W' && head[9] == 'E' && head[10] == 'B' && head[11] == 'P') {
+                long riffPayload = (head[4] & 0xFFL)
+                        | ((head[5] & 0xFFL) << 8)
+                        | ((head[6] & 0xFFL) << 16)
+                        | ((head[7] & 0xFFL) << 24);
+                return riffPayload >= 4L && len >= riffPayload + 8L;
+            }
+
+            // GIF: GIF87a / GIF89a ending with trailer 0x3B
+            if (head[0] == 'G' && head[1] == 'I' && head[2] == 'F' && head[3] == '8'
+                    && (head[4] == '7' || head[4] == '9') && head[5] == 'a') {
+                int tailLen = (int) Math.min(len, 16L);
+                byte[] tail = new byte[tailLen];
+                raf.seek(len - tailLen);
+                int tRead = raf.read(tail);
+                for (int i = tRead - 1; i >= 0; i--) {
+                    int b = tail[i] & 0xFF;
+                    if (b == 0x00) continue;
+                    return b == 0x3B;
+                }
+                return false;
+            }
+
+            // Unknown format (e.g., HEIC/AVIF): require minimum plausible header size
+            return len >= 64L;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static File resolveDocumentFile(int account, Object owner, Object document) {
         File attach = checkAttachPath(owner);
         if (attach != null) return attach;
 
-        String localPath = getStringField(document, "localPath");
-        if (!TextUtils.isEmpty(localPath)) {
-            File localFile = new File(localPath);
-            if (existsNonEmpty(localFile)) return localFile;
+        if (!ClientManager.isTgnetObfuscated()) {
+            String localPath = getStringField(document, "localPath");
+            if (!TextUtils.isEmpty(localPath)) {
+                File localFile = new File(localPath);
+                if (existsNonEmpty(localFile)) return localFile;
+            }
         }
 
         FileLoader fl = FileLoader.getInstance(account);
@@ -2119,7 +2501,7 @@ public class ForwardAsCopyHelper {
     }
 
     private static File checkAttachPath(Object owner) {
-        String p = getStringField(owner, "attachPath");
+        String p = getMappedStringField(owner, "TLRPC$Message", "attachPath");
         if (p != null && !p.isEmpty()) {
             File f = new File(p);
             if (existsNonEmpty(f)) return f;
@@ -2128,13 +2510,11 @@ public class ForwardAsCopyHelper {
     }
 
     private static List<Object> getPhotoSizesDesc(Object photo) {
-        ArrayList<Object> sizes = getListField(photo, "sizes");
+        ArrayList<Object> sizes = getMappedListField(photo, "TLRPC$Photo", "sizes");
         if (sizes == null || sizes.isEmpty()) return Collections.emptyList();
         List<Object> candidates = new ArrayList<>();
         for (Object ps : sizes) {
-            if (ps == null) continue;
-            String sn = ps.getClass().getSimpleName();
-            if (sn.contains("Empty") || sn.contains("Stripped")) continue;
+            if (!isDownloadablePhotoSize(ps)) continue;
             candidates.add(ps);
         }
         Collections.sort(candidates, new Comparator<Object>() {
@@ -2146,11 +2526,30 @@ public class ForwardAsCopyHelper {
         return candidates;
     }
 
+    private static boolean isDownloadablePhotoSize(Object ps) {
+        if (ps == null) return false;
+        if (ClassLoad.isTlInstance(ps, ClassNames.TLRPC_TL_PHOTO_SIZE, "TL_photoSize")
+                || ClassLoad.isTlInstance(ps, ClassNames.TLRPC_TL_PHOTO_SIZE_PROGRESSIVE, "TL_photoSizeProgressive")) {
+            return true;
+        }
+        if (ClientManager.isTgnetObfuscated()) {
+            return false;
+        }
+        String sn = ps.getClass().getSimpleName();
+        return !sn.contains("Empty") && !sn.contains("Stripped")
+                && !sn.contains("Path") && !sn.contains("Cached");
+    }
+
     private static long photoArea(Object ps) {
-        int w = 0, h = 0;
-        try { w = ReflectHelper.getIntField(ps, "w"); } catch (Throwable ignored) {}
-        try { h = ReflectHelper.getIntField(ps, "h"); } catch (Throwable ignored) {}
+        int w = getMappedIntField(ps, "TLRPC$PhotoSize", "w");
+        int h = getMappedIntField(ps, "TLRPC$PhotoSize", "h");
         return (long) w * h;
+    }
+
+    private static int photoMaxDim(Object ps) {
+        int w = getMappedIntField(ps, "TLRPC$PhotoSize", "w");
+        int h = getMappedIntField(ps, "TLRPC$PhotoSize", "h");
+        return Math.max(w, h);
     }
 
     private static File callGetPathToMessage(FileLoader fl, Object owner) {
@@ -2288,31 +2687,82 @@ public class ForwardAsCopyHelper {
         return !name.endsWith(".temp") && !name.endsWith(".preload");
     }
 
+    private static boolean isEmptyPhoto(Object photo) {
+        if (photo == null) return true;
+        if (!ClientManager.isTgnetObfuscated() && photo.getClass().getSimpleName().contains("Empty")) {
+            return true;
+        }
+        ArrayList<Object> sizes = getMappedListField(photo, "TLRPC$Photo", "sizes");
+        long id = getMappedLongOrIntField(photo, "TLRPC$Photo", "id");
+        return id == 0L && (sizes == null || sizes.isEmpty());
+    }
+
+    private static boolean isEmptyDocument(Object document) {
+        if (document == null) return true;
+        if (!ClientManager.isTgnetObfuscated() && document.getClass().getSimpleName().contains("Empty")) {
+            return true;
+        }
+        long id = getMappedLongOrIntField(document, "TLRPC$Document", "id");
+        long size = getMappedLongOrIntField(document, "TLRPC$Document", "size");
+        ArrayList<Object> attrs = getMappedListField(document, "TLRPC$Document", "attributes");
+        return id == 0L && size == 0L && (attrs == null || attrs.isEmpty());
+    }
+
     private static boolean isEmptyOrWebPageMedia(Object media) {
         if (media == null) return true;
-        String sn = media.getClass().getSimpleName();
-        return sn.contains("MediaEmpty") || sn.contains("MediaWebPage");
+        if (ClassLoad.isTlInstance(media, ClassNames.TLRPC_MESSAGE_MEDIA_EMPTY, "MediaEmpty")
+                || ClassLoad.isTlInstance(media, ClassNames.TLRPC_MESSAGE_MEDIA_WEBPAGE, "MediaWebPage")) {
+            return true;
+        }
+        return getMappedField(media, "TLRPC$MessageMedia", "webpage") != null;
+    }
+
+    private static boolean isGeoOrVenueMedia(Object media) {
+        if (media == null) return false;
+        if (getMappedField(media, "TLRPC$MessageMedia", "geo") != null) return true;
+        if (!ClientManager.isTgnetObfuscated()) {
+            String sn = media.getClass().getSimpleName();
+            return sn.contains("Geo") || sn.contains("Venue");
+        }
+        return false;
     }
 
     private static boolean isStickerMessage(Object msgObj, Object document) {
-        ArrayList<Object> attrs = getListField(document, "attributes");
+        ArrayList<Object> attrs = getMappedListField(document, "TLRPC$Document", "attributes");
         if (attrs != null) {
             for (Object a : attrs) {
-                if (a != null && a.getClass().getSimpleName().contains("Sticker")) return true;
+                if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER, "Sticker")) {
+                    return true;
+                }
             }
         }
         return false;
     }
 
     private static boolean isVideoDocument(Object document) {
-        ArrayList<Object> attrs = getListField(document, "attributes");
+        ArrayList<Object> attrs = getMappedListField(document, "TLRPC$Document", "attributes");
         if (attrs != null) {
             for (Object a : attrs) {
-                if (a != null && a.getClass().getSimpleName().contains("AttributeVideo")) return true;
+                if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "AttributeVideo")) {
+                    return true;
+                }
             }
         }
-        String mime = getStringField(document, "mime_type");
+        String mime = getMappedStringField(document, "TLRPC$Document", "mime_type");
         return mime != null && mime.startsWith("video/");
+    }
+
+    private static boolean isAnimatedGifDocument(Object document) {
+        ArrayList<Object> attrs = getMappedListField(document, "TLRPC$Document", "attributes");
+        if (attrs != null) {
+            for (Object a : attrs) {
+                if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED, "AttributeAnimated")) {
+                    return true;
+                }
+            }
+        }
+        String mime = getMappedStringField(document, "TLRPC$Document", "mime_type");
+        return "image/gif".equalsIgnoreCase(mime);
     }
 
     private static final class ResolvedHeader {
@@ -2339,8 +2789,8 @@ public class ForwardAsCopyHelper {
         long did = getMessageDialogId(msgObj, owner);
         if (did == 0L) return null;
 
-        int msgId = getIntField(owner, "id");
-        long dateEpochSec = getLongOrIntField(owner, "date");
+        int msgId = getMappedIntField(owner, "TLRPC$Message", "id");
+        long dateEpochSec = getMappedLongOrIntField(owner, "TLRPC$Message", "date");
         String chatTitle = null;
         String messageUrl = null;
         String senderName = null;
@@ -2349,28 +2799,30 @@ public class ForwardAsCopyHelper {
         Object mc = null;
 
         try {
-            mc = MessagesController.getMessagesController().getMessagesControllerObject();
+            MessagesController mcWrapper = MessagesController.getInstance(account);
+            mc = mcWrapper != null ? mcWrapper.getMessagesControllerObject() : null;
             if (did < 0) {
                 long chatAbsId = -did;
                 Object chat = getChatById(mc, chatAbsId);
                 if (chat != null) {
-                    chatTitle = getStringField(chat, "title");
+                    chatTitle = getMappedStringField(chat, "TLRPC$Chat", "title");
                 }
 
-                String chatUsername = getActiveUsername(chat);
-                Object peerId = getField(owner, "peer_id");
-                long channelId = peerId != null ? getLongField(peerId, "channel_id") : 0L;
+                String chatUsername = getActiveUsername(chat, "TLRPC$Chat");
+                Object peerId = getMappedField(owner, "TLRPC$Message", "peer_id");
+                long channelId = peerId != null ? getMappedLongField(peerId, "TLRPC$Peer", "channel_id") : 0L;
                 if (channelId == 0L && chat != null
-                        && (getBooleanField(chat, "megagroup") || getBooleanField(chat, "broadcast"))) {
+                        && (getMappedBooleanField(chat, "TLRPC$Chat", "megagroup")
+                        || getMappedBooleanField(chat, "TLRPC$Chat", "broadcast"))) {
                     channelId = chatAbsId;
                 }
 
                 int topicId = 0;
-                Object replyTo = getField(owner, "reply_to");
-                if (replyTo != null && getBooleanField(replyTo, "forum_topic")) {
-                    topicId = getIntField(replyTo, "reply_to_top_id");
+                Object replyTo = getMappedField(owner, "TLRPC$Message", "reply_to");
+                if (replyTo != null && getMappedBooleanField(replyTo, "TLRPC$MessageReplyHeader", "forum_topic")) {
+                    topicId = getMappedIntField(replyTo, "TLRPC$MessageReplyHeader", "reply_to_top_id");
                     if (topicId <= 0) {
-                        topicId = getIntField(replyTo, "reply_to_msg_id");
+                        topicId = getMappedIntField(replyTo, "TLRPC$MessageReplyHeader", "reply_to_msg_id");
                     }
                 }
 
@@ -2386,22 +2838,22 @@ public class ForwardAsCopyHelper {
                     }
                 }
 
-                Object fromPeer = getField(owner, "from_id");
+                Object fromPeer = getMappedField(owner, "TLRPC$Message", "from_id");
                 if (fromPeer != null) {
-                    long fromUserId = getLongField(fromPeer, "user_id");
-                    long fromChannelId = getLongField(fromPeer, "channel_id");
+                    long fromUserId = getMappedLongField(fromPeer, "TLRPC$Peer", "user_id");
+                    long fromChannelId = getMappedLongField(fromPeer, "TLRPC$Peer", "channel_id");
                     if (fromUserId != 0L) {
                         senderUser = getUserById(mc, fromUserId);
                         senderName = formatUserName(senderUser, fromUserId);
-                        String su = getActiveUsername(senderUser);
+                        String su = getActiveUsername(senderUser, "TLRPC$User");
                         if (!TextUtils.isEmpty(su)) {
                             senderUrl = "https://t.me/" + su;
                         }
                     } else if (fromChannelId != 0L && fromChannelId != chatAbsId) {
                         Object sChat = getChatById(mc, fromChannelId);
                         if (sChat != null) {
-                            senderName = getStringField(sChat, "title");
-                            String scu = getActiveUsername(sChat);
+                            senderName = getMappedStringField(sChat, "TLRPC$Chat", "title");
+                            String scu = getActiveUsername(sChat, "TLRPC$Chat");
                             if (!TextUtils.isEmpty(scu)) {
                                 senderUrl = "https://t.me/" + scu;
                             }
@@ -2409,7 +2861,7 @@ public class ForwardAsCopyHelper {
                     }
                 }
                 if (TextUtils.isEmpty(senderName)) {
-                    String postAuthor = getStringField(owner, "post_author");
+                    String postAuthor = getMappedStringField(owner, "TLRPC$Message", "post_author");
                     if (!TextUtils.isEmpty(postAuthor)) {
                         senderName = postAuthor;
                     }
@@ -2421,7 +2873,7 @@ public class ForwardAsCopyHelper {
                 }
             } else {
                 long senderUserId = did;
-                if (getBooleanField(owner, "out")) {
+                if (getMappedBooleanField(owner, "TLRPC$Message", "out")) {
                     try {
                         UserConfig uc = UserConfig.getInstance(account);
                         long selfId = uc != null ? uc.getClientUserId() : 0L;
@@ -2430,7 +2882,7 @@ public class ForwardAsCopyHelper {
                 }
                 senderUser = getUserById(mc, senderUserId);
                 senderName = formatUserName(senderUser, senderUserId);
-                String su = getActiveUsername(senderUser);
+                String su = getActiveUsername(senderUser, "TLRPC$User");
                 if (!TextUtils.isEmpty(su)) {
                     senderUrl = "https://t.me/" + su;
                 }
@@ -2485,11 +2937,11 @@ public class ForwardAsCopyHelper {
             Object senderUser) {
         switch (spec.kind) {
             case ITALIC:
-                return createSimpleEntity("org.telegram.tgnet.TLRPC$TL_messageEntityItalic", off, len);
+                return createSimpleEntity(ClassNames.TLRPC_TL_MESSAGE_ENTITY_ITALIC, off, len);
             case BOLD:
-                return createSimpleEntity("org.telegram.tgnet.TLRPC$TL_messageEntityBold", off, len);
+                return createSimpleEntity(ClassNames.TLRPC_TL_MESSAGE_ENTITY_BOLD, off, len);
             case BLOCKQUOTE:
-                return createSimpleEntity("org.telegram.tgnet.TLRPC$TL_messageEntityBlockquote", off, len);
+                return createSimpleEntity(ClassNames.TLRPC_TL_MESSAGE_ENTITY_BLOCKQUOTE, off, len);
             case TEXT_URL:
                 return createTextUrlEntity(off, len, spec.url);
             case MENTION_NAME:
@@ -2503,27 +2955,26 @@ public class ForwardAsCopyHelper {
 
     private static Object createSimpleEntity(String className, int offset, int length) {
         try {
-            Class<?> cls = ReflectHelper.findClassIfExists(className, Utils.classLoader);
-            if (cls == null) return null;
-            Object ent = cls.newInstance();
-            ReflectHelper.setIntField(ent, "offset", offset);
-            ReflectHelper.setIntField(ent, "length", length);
+            Object ent = ClassLoad.newTlInstance(className);
+            if (ent == null) return null;
+            setMappedIntField(ent, "TLRPC$MessageEntity", "offset", offset);
+            setMappedIntField(ent, "TLRPC$MessageEntity", "length", length);
             return ent;
         } catch (Throwable ignored) {
             return null;
         }
     }
 
-    private static String getActiveUsername(Object obj) {
+    private static String getActiveUsername(Object obj, String ownerKey) {
         if (obj == null) return null;
-        String u = getStringField(obj, "username");
+        String u = getMappedStringField(obj, ownerKey, "username");
         if (!TextUtils.isEmpty(u)) return u;
-        ArrayList<Object> list = getListField(obj, "usernames");
+        ArrayList<Object> list = getMappedListField(obj, ownerKey, "usernames");
         if (list != null) {
             for (Object item : list) {
                 if (item == null) continue;
-                if (getBooleanField(item, "active")) {
-                    String name = getStringField(item, "username");
+                if (getMappedBooleanField(item, "TLRPC$TL_username", "active")) {
+                    String name = getMappedStringField(item, "TLRPC$TL_username", "username");
                     if (!TextUtils.isEmpty(name)) return name;
                 }
             }
@@ -2533,11 +2984,11 @@ public class ForwardAsCopyHelper {
 
     private static String formatUserName(Object user, long fallbackId) {
         if (user != null) {
-            String fn = getStringField(user, "first_name");
-            String ln = getStringField(user, "last_name");
+            String fn = getMappedStringField(user, "TLRPC$User", "first_name");
+            String ln = getMappedStringField(user, "TLRPC$User", "last_name");
             String full = ((fn != null ? fn : "") + (ln != null && !ln.isEmpty() ? " " + ln : "")).trim();
             if (!full.isEmpty()) return full;
-            String uname = getActiveUsername(user);
+            String uname = getActiveUsername(user, "TLRPC$User");
             if (!TextUtils.isEmpty(uname)) return "@" + uname;
         }
         return fallbackId != 0L ? ("User " + fallbackId) : null;
@@ -2545,12 +2996,11 @@ public class ForwardAsCopyHelper {
 
     private static Object createTextUrlEntity(int offset, int length, String url) {
         try {
-            Class<?> cls = ReflectHelper.findClassIfExists("org.telegram.tgnet.TLRPC$TL_messageEntityTextUrl", Utils.classLoader);
-            if (cls == null) return null;
-            Object ent = cls.newInstance();
-            ReflectHelper.setIntField(ent, "offset", offset);
-            ReflectHelper.setIntField(ent, "length", length);
-            ReflectHelper.setObjectField(ent, "url", url);
+            Object ent = ClassLoad.newTlInstance(ClassNames.TLRPC_TL_MESSAGE_ENTITY_TEXT_URL);
+            if (ent == null) return null;
+            setMappedIntField(ent, "TLRPC$MessageEntity", "offset", offset);
+            setMappedIntField(ent, "TLRPC$MessageEntity", "length", length);
+            setMappedObjectField(ent, "TLRPC$MessageEntity", "url", url);
             return ent;
         } catch (Throwable ignored) {
             return null;
@@ -2561,12 +3011,11 @@ public class ForwardAsCopyHelper {
         try {
             Object inputUser = getInputUser(mc, user);
             if (inputUser == null) return null;
-            Class<?> cls = ReflectHelper.findClassIfExists("org.telegram.tgnet.TLRPC$TL_inputMessageEntityMentionName", Utils.classLoader);
-            if (cls == null) return null;
-            Object ent = cls.newInstance();
-            ReflectHelper.setIntField(ent, "offset", offset);
-            ReflectHelper.setIntField(ent, "length", length);
-            ReflectHelper.setObjectField(ent, "user_id", inputUser);
+            Object ent = ClassLoad.newTlInstance(ClassNames.TLRPC_TL_INPUT_MESSAGE_ENTITY_MENTION_NAME);
+            if (ent == null) return null;
+            setMappedIntField(ent, "TLRPC$MessageEntity", "offset", offset);
+            setMappedIntField(ent, "TLRPC$MessageEntity", "length", length);
+            setMappedObjectField(ent, "TLRPC$TL_inputMessageEntityMentionName", "user_id", inputUser);
             return ent;
         } catch (Throwable ignored) {
             return null;
@@ -2575,8 +3024,18 @@ public class ForwardAsCopyHelper {
 
     private static Object getInputUser(Object mc, Object user) {
         if (mc == null || user == null) return null;
-        Class<?> inputUserCls = ReflectHelper.findClassIfExists("org.telegram.tgnet.TLRPC$InputUser", Utils.classLoader);
         Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
+        String mapped = Obfuscate.getMethodName("MessagesController", "getInputUser");
+        if (mapped != null && userCls != null) {
+            Method m = ReflectHelper.findMethodExactIfExists(mc.getClass(), mapped, userCls);
+            if (m != null && !Modifier.isStatic(m.getModifiers())) {
+                try {
+                    m.setAccessible(true);
+                    return m.invoke(mc, user);
+                } catch (Throwable ignored) {}
+            }
+        }
+        Class<?> inputUserCls = ClassLoad.getClass(ClassNames.TLRPC_INPUT_USER, Utils.classLoader, false);
         if (inputUserCls != null && userCls != null) {
             for (Method m : mc.getClass().getDeclaredMethods()) {
                 if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == inputUserCls) {
@@ -2603,20 +3062,22 @@ public class ForwardAsCopyHelper {
         for (Object ent : entities) {
             if (ent == null) continue;
             try {
-                int origOff = ReflectHelper.getIntField(ent, "offset");
-                int origLen = ReflectHelper.getIntField(ent, "length");
+                int origOff = getMappedIntField(ent, "TLRPC$MessageEntity", "offset");
+                int origLen = getMappedIntField(ent, "TLRPC$MessageEntity", "length");
                 if (origOff < 0 || origOff >= bodyLimit || origLen <= 0) continue;
                 int clampedLen = Math.min(origLen, bodyLimit - origOff);
                 if (clampedLen <= 0) continue;
 
                 Object copy = ent.getClass().newInstance();
-                for (Field f : ent.getClass().getFields()) {
-                    if (Modifier.isStatic(f.getModifiers()) || Modifier.isFinal(f.getModifiers())) continue;
-                    f.setAccessible(true);
-                    f.set(copy, f.get(ent));
+                for (Class<?> c = ent.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                    for (Field f : c.getDeclaredFields()) {
+                        if (Modifier.isStatic(f.getModifiers()) || Modifier.isFinal(f.getModifiers())) continue;
+                        f.setAccessible(true);
+                        f.set(copy, f.get(ent));
+                    }
                 }
-                ReflectHelper.setIntField(copy, "offset", origOff + shift);
-                ReflectHelper.setIntField(copy, "length", clampedLen);
+                setMappedIntField(copy, "TLRPC$MessageEntity", "offset", origOff + shift);
+                setMappedIntField(copy, "TLRPC$MessageEntity", "length", clampedLen);
                 out.add(copy);
             } catch (Throwable ignored) {}
         }
@@ -2671,6 +3132,132 @@ public class ForwardAsCopyHelper {
         return null;
     }
 
+    private static String resolveFieldName(String ownerKey, String rawField) {
+        if (ownerKey == null || rawField == null) return rawField;
+        String mapped = Obfuscate.getFieldName(ownerKey, rawField);
+        return (mapped != null && !mapped.isEmpty()) ? mapped : rawField;
+    }
+
+    private static Object getMappedField(Object obj, String ownerKey, String rawField) {
+        if (obj == null) return null;
+        String mapped = resolveFieldName(ownerKey, rawField);
+        Object val = getField(obj, mapped);
+        if (val != null || mapped.equals(rawField)) return val;
+        return getField(obj, rawField);
+    }
+
+    private static String getMappedStringField(Object obj, String ownerKey, String rawField) {
+        Object val = getMappedField(obj, ownerKey, rawField);
+        return val instanceof String ? (String) val : null;
+    }
+
+    private static int getMappedIntField(Object obj, String ownerKey, String rawField) {
+        if (obj == null) return 0;
+        String mapped = resolveFieldName(ownerKey, rawField);
+        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), mapped);
+        if (f == null && !mapped.equals(rawField)) {
+            f = ReflectHelper.findFieldIfExists(obj.getClass(), rawField);
+        }
+        if (f != null) {
+            try {
+                f.setAccessible(true);
+                return f.getInt(obj);
+            } catch (Throwable ignored) {}
+        }
+        return 0;
+    }
+
+    private static long getMappedLongField(Object obj, String ownerKey, String rawField) {
+        if (obj == null) return 0L;
+        String mapped = resolveFieldName(ownerKey, rawField);
+        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), mapped);
+        if (f == null && !mapped.equals(rawField)) {
+            f = ReflectHelper.findFieldIfExists(obj.getClass(), rawField);
+        }
+        if (f != null) {
+            try {
+                f.setAccessible(true);
+                return f.getLong(obj);
+            } catch (Throwable ignored) {}
+        }
+        return 0L;
+    }
+
+    private static long getMappedLongOrIntField(Object obj, String ownerKey, String rawField) {
+        if (obj == null) return 0L;
+        String mapped = resolveFieldName(ownerKey, rawField);
+        long v = getLongOrIntField(obj, mapped);
+        if (v != 0L || mapped.equals(rawField)) return v;
+        return getLongOrIntField(obj, rawField);
+    }
+
+    private static boolean getMappedBooleanField(Object obj, String ownerKey, String rawField) {
+        if (obj == null) return false;
+        String mapped = resolveFieldName(ownerKey, rawField);
+        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), mapped);
+        if (f == null && !mapped.equals(rawField)) {
+            f = ReflectHelper.findFieldIfExists(obj.getClass(), rawField);
+        }
+        if (f != null) {
+            try {
+                f.setAccessible(true);
+                return f.getBoolean(obj);
+            } catch (Throwable ignored) {}
+        }
+        return false;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ArrayList<Object> getMappedListField(Object obj, String ownerKey, String rawField) {
+        Object val = getMappedField(obj, ownerKey, rawField);
+        return val instanceof ArrayList ? (ArrayList<Object>) val : null;
+    }
+
+    private static void setMappedObjectField(Object obj, String ownerKey, String rawField, Object value) {
+        if (obj == null) return;
+        String mapped = resolveFieldName(ownerKey, rawField);
+        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), mapped);
+        if (f == null && !mapped.equals(rawField)) {
+            f = ReflectHelper.findFieldIfExists(obj.getClass(), rawField);
+        }
+        if (f != null) {
+            try {
+                f.setAccessible(true);
+                f.set(obj, value);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void setMappedIntField(Object obj, String ownerKey, String rawField, int value) {
+        if (obj == null) return;
+        String mapped = resolveFieldName(ownerKey, rawField);
+        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), mapped);
+        if (f == null && !mapped.equals(rawField)) {
+            f = ReflectHelper.findFieldIfExists(obj.getClass(), rawField);
+        }
+        if (f != null) {
+            try {
+                f.setAccessible(true);
+                f.setInt(obj, value);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void setMappedLongField(Object obj, String ownerKey, String rawField, long value) {
+        if (obj == null) return;
+        String mapped = resolveFieldName(ownerKey, rawField);
+        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), mapped);
+        if (f == null && !mapped.equals(rawField)) {
+            f = ReflectHelper.findFieldIfExists(obj.getClass(), rawField);
+        }
+        if (f != null) {
+            try {
+                f.setAccessible(true);
+                f.setLong(obj, value);
+            } catch (Throwable ignored) {}
+        }
+    }
+
     private static Object getField(Object obj, String field) {
         if (obj == null) return null;
         try {
@@ -2685,24 +3272,6 @@ public class ForwardAsCopyHelper {
         return val instanceof String ? (String) val : null;
     }
 
-    private static int getIntField(Object obj, String field) {
-        if (obj == null) return 0;
-        try {
-            return ReflectHelper.getIntField(obj, field);
-        } catch (Throwable ignored) {
-            return 0;
-        }
-    }
-
-    private static long getLongField(Object obj, String field) {
-        if (obj == null) return 0L;
-        try {
-            return ReflectHelper.getLongField(obj, field);
-        } catch (Throwable ignored) {
-            return 0L;
-        }
-    }
-
     private static long getLongOrIntField(Object obj, String field) {
         if (obj == null) return 0L;
         try {
@@ -2714,20 +3283,5 @@ public class ForwardAsCopyHelper {
             }
         } catch (Throwable ignored) {}
         return 0L;
-    }
-
-    private static boolean getBooleanField(Object obj, String field) {
-        if (obj == null) return false;
-        try {
-            return ReflectHelper.getBooleanField(obj, field);
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static ArrayList<Object> getListField(Object obj, String field) {
-        Object val = getField(obj, field);
-        return val instanceof ArrayList ? (ArrayList<Object>) val : null;
     }
 }

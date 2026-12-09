@@ -3290,6 +3290,7 @@ final class CoreMappingResolver {
                     }
                 }
                 if (writtenStrs.size() >= 1) ctx.addField("SendingMediaInfo", "path", writtenStrs.get(0));
+                if (writtenStrs.size() >= 2) ctx.addField("SendingMediaInfo", "originalPath", writtenStrs.get(1));
                 if (writtenStrs.size() >= 3) ctx.addField("SendingMediaInfo", "caption", writtenStrs.get(2));
                 if (firstList != null) ctx.addField("SendingMediaInfo", "entities", firstList);
             }
