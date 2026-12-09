@@ -1710,10 +1710,17 @@ final class TgnetMappingResolver {
                 {"dialogFiltersPinnedLimitDefault", "dialog_filters_pinned_limit_default", "dialogFiltersPinnedLimitDefault"},
                 {"dialogFiltersPinnedLimitPremium", "dialog_filters_pinned_limit_premium", "dialogFiltersPinnedLimitPremium"}
         };
+        String folderDefField = null;
+        String folderPremField = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
             if (m.isStatic || m.codeOff == 0) continue;
             if (!"<init>".equals(m.name) && !"V".equals(m.returnDesc)) continue;
-            if (!m.usesString("maxPinnedDialogsCountDefault") && !m.usesString("pinned_dialogs_count_max_default")) {
+            if (!m.usesString("maxPinnedDialogsCountDefault")
+                    && !m.usesString("pinned_dialogs_count_max_default")
+                    && !m.usesString("maxPinnedDialogsCountPremium")
+                    && !m.usesString("pinned_dialogs_count_max_premium")
+                    && !m.usesString("dialogFiltersPinnedLimitDefault")
+                    && !m.usesString("dialog_filters_pinned_limit_default")) {
                 continue;
             }
             if (!"<init>".equals(m.name) && m.usesString("dialog_filters_pinned_limit_default")) {
@@ -1730,6 +1737,56 @@ final class TgnetMappingResolver {
                 if (fi != null) {
                     ctx.addField("MessagesController", spec[0], fi.name);
                 }
+            }
+            if (folderDefField == null && m.usesString("maxFolderPinnedDialogsCountDefault")) {
+                DexScanner.FieldInfo fi = scanner.findInstanceFieldWrittenAfterString(
+                        msgCtrlDesc, m.name, m.paramDescs, "maxFolderPinnedDialogsCountDefault", msgCtrlDesc, "I", 12);
+                if (fi != null) folderDefField = fi.name;
+            }
+            if (folderPremField == null && m.usesString("maxFolderPinnedDialogsCountPremium")) {
+                DexScanner.FieldInfo fi = scanner.findInstanceFieldWrittenAfterString(
+                        msgCtrlDesc, m.name, m.paramDescs, "maxFolderPinnedDialogsCountPremium", msgCtrlDesc, "I", 12);
+                if (fi != null) folderPremField = fi.name;
+            }
+        }
+
+        // Fallback for forks (e.g. Telegraph) that omit the "maxPinnedDialogsCountDefault" pref string
+        // in MessagesController.<init>: DialogsActivity's pin-limit check reads exactly
+        // (maxPinnedDialogsCountDefault, maxPinnedDialogsCountPremium, maxFolderPinnedDialogsCountDefault, maxFolderPinnedDialogsCountPremium).
+        String premField = ctx.fieldMap.get("MessagesController#maxPinnedDialogsCountPremium");
+        if (!ctx.fieldMap.containsKey("MessagesController#maxPinnedDialogsCountDefault")
+                && premField != null && folderDefField != null && folderPremField != null) {
+            final String pF = premField;
+            final String fdF = folderDefField;
+            final String fpF = folderPremField;
+            final String[] foundDef = new String[1];
+            scanner.findClassByPredicate("Lorg/telegram/ui/", (desc, fs, ms) -> {
+                for (DexScanner.MethodInfo m : ms) {
+                    if (m.isStatic || m.codeOff == 0) continue;
+                    Set<String> intFields = new HashSet<>();
+                    for (DexScanner.FieldInfo fi : scanner.getReadInstanceFieldsInMethod(
+                            desc, m.name, m.paramDescs, msgCtrlDesc)) {
+                        if ("I".equals(fi.typeDesc)) {
+                            intFields.add(fi.name);
+                        }
+                    }
+                    if (intFields.size() == 4
+                            && intFields.contains(pF)
+                            && intFields.contains(fdF)
+                            && intFields.contains(fpF)) {
+                        intFields.remove(pF);
+                        intFields.remove(fdF);
+                        intFields.remove(fpF);
+                        if (intFields.size() == 1) {
+                            foundDef[0] = intFields.iterator().next();
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            });
+            if (foundDef[0] != null) {
+                ctx.addField("MessagesController", "maxPinnedDialogsCountDefault", foundDef[0]);
             }
         }
     }

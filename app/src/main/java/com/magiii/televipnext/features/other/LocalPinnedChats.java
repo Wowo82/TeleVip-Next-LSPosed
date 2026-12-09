@@ -388,8 +388,7 @@ public final class LocalPinnedChats {
         // Legacy MessagesController int fields (Telegram <= 13.3 & forks)
         Class<?> mcCls = getMessagesControllerClass();
         if (mcCls == null) return;
-        String defField = Obfuscate.getFieldName("MessagesController", "maxPinnedDialogsCountDefault");
-        if (ReflectHelper.findFieldIfExists(mcCls, defField) != null) {
+        if (hasAnyLegacyLimitField(mcCls)) {
             for (Constructor<?> ctor : mcCls.getDeclaredConstructors()) {
                 HMethod.hookConstructor(ctor, new BaseMethodHook() {
                     @Override
@@ -399,25 +398,20 @@ public final class LocalPinnedChats {
                 });
             }
             String applyAppCfg = Obfuscate.getMethodName("MessagesController", "applyAppConfig");
-            if (applyAppCfg != null) {
-                Method m = ReflectHelper.findMethodExactIfExists(mcCls, applyAppCfg);
-                if (m != null) {
-                    HMethod.hookMethod(m, new BaseMethodHook() {
-                        @Override
-                        protected void afterMethod(MethodHookParam param) {
-                            applyLimitFieldsToInstance(param.thisObject);
-                        }
-                    });
-                }
+            for (Method m : findApplyAppConfigMethods(mcCls, applyAppCfg)) {
+                HMethod.hookMethod(m, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        applyLimitFieldsToInstance(param.thisObject);
+                    }
+                });
             }
         }
     }
 
     private static void applyLiveLimits() {
         Class<?> mcCls = getMessagesControllerClass();
-        if (mcCls == null) return;
-        String defField = Obfuscate.getFieldName("MessagesController", "maxPinnedDialogsCountDefault");
-        if (ReflectHelper.findFieldIfExists(mcCls, defField) == null) return;
+        if (mcCls == null || !hasAnyLegacyLimitField(mcCls)) return;
 
         String getInstName = Obfuscate.getMethodName("MessagesController", "getInstance");
         Method getInst = ReflectHelper.findMethodExactIfExists(mcCls, getInstName, int.class);
@@ -444,14 +438,42 @@ public final class LocalPinnedChats {
         return 4;
     }
 
+    private static final String[] LEGACY_LIMIT_FIELD_KEYS = {
+            "maxPinnedDialogsCountDefault",
+            "maxPinnedDialogsCountPremium",
+            "dialogFiltersPinnedLimitDefault",
+            "dialogFiltersPinnedLimitPremium"
+    };
+
+    private static boolean hasAnyLegacyLimitField(Class<?> mcCls) {
+        if (mcCls == null) return false;
+        for (String key : LEGACY_LIMIT_FIELD_KEYS) {
+            String fName = Obfuscate.getFieldName("MessagesController", key);
+            if (ReflectHelper.findFieldIfExists(mcCls, fName) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static List<Method> findApplyAppConfigMethods(Class<?> mcCls, String name) {
+        List<Method> result = new ArrayList<>();
+        if (mcCls == null || name == null || name.isEmpty()) return result;
+        for (Method m : mcCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class || !name.equals(m.getName())) {
+                continue;
+            }
+            int pc = m.getParameterCount();
+            if (pc == 0 || (pc == 1 && !m.getParameterTypes()[0].isPrimitive())) {
+                result.add(m);
+            }
+        }
+        return result;
+    }
+
     private static void applyLimitFieldsToInstance(Object mc) {
         if (mc == null) return;
-        String[] fieldKeys = {
-                "maxPinnedDialogsCountDefault",
-                "maxPinnedDialogsCountPremium",
-                "dialogFiltersPinnedLimitDefault",
-                "dialogFiltersPinnedLimitPremium"
-        };
+        String[] fieldKeys = LEGACY_LIMIT_FIELD_KEYS;
         int[] saved = LEGACY_ORIGINAL_LIMITS.get(mc);
         boolean enabled = isEnabled();
         if (enabled) {

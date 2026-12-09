@@ -212,4 +212,21 @@ public class LocalPinnedChatsTest {
                 Arrays.asList(true, true, true, true),
                 expected));
     }
+
+    @SuppressWarnings("unused")
+    private static class FakeMessagesController {
+        public void r() {}
+        public void r(Object tlJsonObject) {}
+        public void r(int unrelatedPrimitive) {}
+        public static void r(String staticUnrelated) {}
+        public int r(Object a, Object b) { return 0; }
+    }
+
+    @Test
+    public void findApplyAppConfigMethodsMatchesZeroArgAndSingleObjectArgOnly() {
+        List<java.lang.reflect.Method> found = LocalPinnedChats.findApplyAppConfigMethods(FakeMessagesController.class, "r");
+        assertEquals(2, found.size());
+        assertTrue(LocalPinnedChats.findApplyAppConfigMethods(FakeMessagesController.class, "missing").isEmpty());
+        assertTrue(LocalPinnedChats.findApplyAppConfigMethods(null, "r").isEmpty());
+    }
 }
