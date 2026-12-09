@@ -3430,20 +3430,25 @@ final class CoreMappingResolver {
         String uploadConnField = null;
 
         if (startMethod != null) {
-            List<String> uniqInts = new ArrayList<>();
+            List<DexScanner.FieldInfo> uniqNums = new ArrayList<>();
+            Set<String> seenNums = new HashSet<>();
             for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(fuoDesc, startMethod, new String[0], fuoDesc)) {
                 if ("[B".equals(wf.typeDesc) && readBufferField == null) {
                     readBufferField = wf.name;
-                } else if ("I".equals(wf.typeDesc) && !uniqInts.contains(wf.name)) {
-                    uniqInts.add(wf.name);
+                } else if (("I".equals(wf.typeDesc) || "B".equals(wf.typeDesc) || "S".equals(wf.typeDesc))
+                        && seenNums.add(wf.name)) {
+                    uniqNums.add(wf);
                 }
             }
-            for (String f : uniqInts) {
-                if (f.equals(uploadChunkField)) continue;
+            for (DexScanner.FieldInfo f : uniqNums) {
+                if (f.name.equals(uploadChunkField)) continue;
                 if (maxReqField == null) {
-                    maxReqField = f;
+                    if ("I".equals(f.typeDesc)) {
+                        maxReqField = f.name;
+                    }
                 } else if (uploadConnField == null) {
-                    uploadConnField = f;
+                    // R8 narrows uploadConnectionsCount (values 4/8) to byte on Telegram 13.4+ clients.
+                    uploadConnField = f.name;
                     break;
                 }
             }
