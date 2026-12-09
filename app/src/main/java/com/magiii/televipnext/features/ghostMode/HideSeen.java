@@ -340,6 +340,10 @@ public class HideSeen {
 
             if (req == null) return;
             markAllowedReadRequest(req);
+            Long dialogId = getDialogId(peer);
+            if (dialogId != null && dialogId != 0L) {
+                LocalReadWatermark.onServerCaughtUp(UserConfig.getSelectedAccount(), dialogId, messageId);
+            }
             ConnectionsManager.getConnectionsManager().sendRequest(req, RequestDelegate.run((response, error) -> {
                 if (error == null && response != null) {
                     Class<?> affectedCls = ClassLoad.getClass(ClassNames.TL_MESSAGES_AFFECTED);

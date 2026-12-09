@@ -23,6 +23,7 @@ public class GhostMode {
             if (cmClass == null) return;
 
             isEnable = true;
+            LocalReadWatermark.init();
             HMethod.hookMethod(cmClass, Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal"), ArgsResolver.merge("sendRequestInternal", new Class[]{ClassLoad.getClass(ClassNames.TL_OBJECT), ClassLoad.getClass(ClassNames.REQUEST_DELEGATE), ClassLoad.getClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP), ClassLoad.getClass(ClassNames.QUICK_ACK_DELEGATE), ClassLoad.getClass(ClassNames.WRITE_TO_SOCKET_DELEGATE), int.class, int.class, int.class, boolean.class, int.class}, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
@@ -43,6 +44,7 @@ public class GhostMode {
                         }
 
                         if (HideSeen.isHideSeenEnabled() && HideSeen.isReadMessageRequest(object)) {
+                            LocalReadWatermark.recordBlockedReadRequest(param.thisObject, object);
                             HideSeen.sendFakeReadResponse(object, param.args[1]);
                             param.setResult(null);
                             return;
@@ -59,6 +61,7 @@ public class GhostMode {
                         }
 
                         HideSeen.handleReadAfterSend(object);
+                        LocalReadWatermark.onAllowedOutgoingRequest(param.thisObject, param.args);
                     } catch (Throwable e) {
                         Logger.e(e);
                     }

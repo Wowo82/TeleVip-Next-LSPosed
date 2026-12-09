@@ -148,8 +148,15 @@ public class ClassNames {
     public static final String TL_MESSAGES_REORDER_PINNED_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_reorderPinnedDialogs";
     public static final String TL_MESSAGES_GET_PINNED_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_getPinnedDialogs";
     public static final String TL_MESSAGES_GET_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_getDialogs";
+    public static final String TL_MESSAGES_GET_PEER_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_getPeerDialogs";
     public static final String TL_MESSAGES_PEER_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_peerDialogs";
     public static final String TL_MESSAGES_DIALOGS = "org.telegram.tgnet.TLRPC$messages_Dialogs";
+    public static final String TL_UPDATES_GET_CHANNEL_DIFFERENCE = "org.telegram.tgnet.TLRPC$TL_updates_getChannelDifference";
+    public static final String TL_UPDATES_CHANNEL_DIFFERENCE_TOO_LONG = "org.telegram.tgnet.TLRPC$TL_updates_channelDifferenceTooLong";
+    public static final String TL_CHANNELS_GET_FULL_CHANNEL = "org.telegram.tgnet.TLRPC$TL_channels_getFullChannel";
+    public static final String TL_MESSAGES_CHAT_FULL = "org.telegram.tgnet.TLRPC$TL_messages_chatFull";
+    public static final String TL_UPDATE_READ_HISTORY_INBOX = "org.telegram.tgnet.tl.TL_update$TL_updateReadHistoryInbox";
+    public static final String TL_UPDATE_READ_CHANNEL_INBOX = "org.telegram.tgnet.tl.TL_update$TL_updateReadChannelInbox";
     public static final String TL_BOOL_TRUE = "org.telegram.tgnet.TLRPC$TL_boolTrue";
     public static final String TL_CHANNELS_LEAVE_CHANNEL = "org.telegram.tgnet.TLRPC$TL_channels_leaveChannel";
     public static final String TL_MESSAGES_DELETE_HISTORY = "org.telegram.tgnet.TLRPC$TL_messages_deleteHistory";

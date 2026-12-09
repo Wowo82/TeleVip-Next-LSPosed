@@ -453,6 +453,22 @@ final class TgnetMappingResolver {
         ctorTargets.put(0xc4b9f9bb, ClassNames.TL_ERROR);
         ctorTargets.put(0xa731e257, ClassNames.TL_MESSAGES_TOGGLE_DIALOG_PIN);
         ctorTargets.put(0x3b1adf37, ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS);
+        ctorTargets.put(0xa0f4cb4f, ClassNames.TL_MESSAGES_GET_DIALOGS);
+        ctorTargets.put(0xd6b94df2, ClassNames.TL_MESSAGES_GET_PINNED_DIALOGS);
+        ctorTargets.put(0xe470bcfd, ClassNames.TL_MESSAGES_GET_PEER_DIALOGS);
+        ctorTargets.put(0x3371c354, ClassNames.TL_MESSAGES_PEER_DIALOGS);
+        ctorTargets.put(0xa749f3e5, ClassNames.TL_MESSAGES_PEER_DIALOGS);
+        ctorTargets.put(0x03173d78, ClassNames.TL_UPDATES_GET_CHANNEL_DIFFERENCE);
+        ctorTargets.put(0xa4bcc6fe, ClassNames.TL_UPDATES_CHANNEL_DIFFERENCE_TOO_LONG);
+        ctorTargets.put(0x15b37781, ClassNames.TL_UPDATES_CHANNEL_DIFFERENCE_TOO_LONG);
+        ctorTargets.put(0x08736a09, ClassNames.TL_CHANNELS_GET_FULL_CHANNEL);
+        ctorTargets.put(0xe5d7d19c, ClassNames.TL_MESSAGES_CHAT_FULL);
+        ctorTargets.put(0x9c974fdf, ClassNames.TL_UPDATE_READ_HISTORY_INBOX);
+        ctorTargets.put(0x9e84bc99, ClassNames.TL_UPDATE_READ_HISTORY_INBOX);
+        ctorTargets.put(0x922e6e10, ClassNames.TL_UPDATE_READ_CHANNEL_INBOX);
+        ctorTargets.put(0xb08f922a, ClassNames.TL_MESSAGES_DELETE_HISTORY);
+        ctorTargets.put(0xf836aa95, ClassNames.TL_CHANNELS_LEAVE_CHANNEL);
+        ctorTargets.put(0x71bd134c, ClassNames.TLRPC_TL_DIALOG_FOLDER);
 
         // Peer, InputPeer, Dialog & Document concrete subtypes
         final String PEER_USER_KEY = "_TL_peerUser";
@@ -461,6 +477,8 @@ final class TgnetMappingResolver {
         final String INPUT_PEER_USER_KEY = "_TL_inputPeerUser";
         final String INPUT_PEER_CHAT_KEY = "_TL_inputPeerChat";
         final String TL_DIALOG_KEY = "_TL_dialog";
+        final String TL_MESSAGES_DIALOGS_KEY = "_TL_messages_dialogs";
+        final String TL_CHANNEL_FULL_KEY = "_TL_channelFull";
         final String TL_DOCUMENT_KEY = "_TL_document";
         ctorTargets.put(0x59511722, PEER_USER_KEY);
         ctorTargets.put(0x36c6019a, PEER_CHAT_KEY);
@@ -469,6 +487,11 @@ final class TgnetMappingResolver {
         ctorTargets.put(0x35a95cb9, INPUT_PEER_CHAT_KEY);
         ctorTargets.put(0xd58a08c6, TL_DIALOG_KEY);
         ctorTargets.put(0xfc89f7f3, TL_DIALOG_KEY);
+        ctorTargets.put(0x15ba6c40, TL_MESSAGES_DIALOGS_KEY);
+        ctorTargets.put(0x2dfdd993, TL_MESSAGES_DIALOGS_KEY);
+        ctorTargets.put(0x71e094f3, TL_MESSAGES_DIALOGS_KEY);
+        ctorTargets.put(0xd1747044, TL_MESSAGES_DIALOGS_KEY);
+        ctorTargets.put(0xc4c4dd40, TL_CHANNEL_FULL_KEY);
         ctorTargets.put(0x8fd4c4d8, TL_DOCUMENT_KEY);
 
         Map<String, String> found = new HashMap<>();
@@ -803,7 +826,8 @@ final class TgnetMappingResolver {
             }
         }
         // Resolve TLRPC$Dialog and TLRPC$Document base classes from concrete TL subtypes
-        String dialogBase = findTlBaseClass(scanner, found.get(TL_DIALOG_KEY), tlObjectDesc);
+        String dialogSubDesc = found.get(TL_DIALOG_KEY);
+        String dialogBase = findTlBaseClass(scanner, dialogSubDesc, tlObjectDesc);
         if (dialogBase != null) {
             ctx.addClass("org.telegram.tgnet.TLRPC$Dialog", dialogBase);
             if (peerDesc != null && !MappingContext.hasFieldNamed(scanner, dialogBase, "peer")) {
@@ -812,7 +836,12 @@ final class TgnetMappingResolver {
                     ctx.addField("TLRPC$Dialog", "peer", dialogPeer);
                 }
             }
+            resolveDialogSyncFields(ctx, scanner, dialogSubDesc, dialogBase, targetMatchedCtor.get(TL_DIALOG_KEY));
         }
+        resolveDialogSyncContainersAndUpdates(
+                ctx, scanner, tlObjectDesc, found, peerDesc,
+                resolvedInputPeerForSend, inputChannelBaseDesc, dialogBase,
+                TL_MESSAGES_DIALOGS_KEY, TL_CHANNEL_FULL_KEY);
         String docBase = findTlBaseClass(scanner, found.get(TL_DOCUMENT_KEY), tlObjectDesc);
         if (docBase != null) {
             ctx.addClass("org.telegram.tgnet.TLRPC$Document", docBase);
@@ -821,6 +850,297 @@ final class TgnetMappingResolver {
         resolveObfuscatedMediaFields(ctx, scanner, tlObjectDesc);
 
         return found.get(ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
+    }
+
+    private static void resolveDialogSyncFields(
+            MappingContext ctx,
+            DexScanner scanner,
+            String dialogSubDesc,
+            String dialogBase,
+            Integer matchedCtor) {
+        if (dialogSubDesc == null || dialogBase == null) return;
+        if (MappingContext.hasFieldNamed(scanner, dialogBase, "read_inbox_max_id")
+                && MappingContext.hasFieldNamed(scanner, dialogBase, "unread_count")
+                && MappingContext.hasFieldNamed(scanner, dialogBase, "top_message")) {
+            return;
+        }
+        List<String> ints = collectDistinctReadFieldsInSerialize(scanner, dialogSubDesc, dialogBase, "I");
+        // MTProto TL_dialog wire order:
+        // [0]=flags, [1]=top_message, [2]=read_inbox_max_id, [3]=read_outbox_max_id,
+        // [4]=unread_count, [5]=unread_mentions_count, [6]=unread_reactions_count,
+        // [7]=unread_poll_votes_count (layer 223+, ctor 0xfc89f7f3)
+        if (ints.size() >= 7) {
+            ctx.addField("TLRPC$Dialog", "top_message", ints.get(1));
+            ctx.addField("TLRPC$Dialog", "read_inbox_max_id", ints.get(2));
+            ctx.addField("TLRPC$Dialog", "unread_count", ints.get(4));
+            ctx.addField("TLRPC$Dialog", "unread_mentions_count", ints.get(5));
+            ctx.addField("TLRPC$Dialog", "unread_reactions_count", ints.get(6));
+            if (matchedCtor != null && matchedCtor == 0xfc89f7f3 && ints.size() >= 8) {
+                ctx.addField("TLRPC$Dialog", "unread_poll_votes_count", ints.get(7));
+            }
+        }
+    }
+
+    private static void resolveDialogSyncContainersAndUpdates(
+            MappingContext ctx,
+            DexScanner scanner,
+            String tlObjectDesc,
+            Map<String, String> found,
+            String peerDesc,
+            String inputPeerDesc,
+            String inputChannelBaseDesc,
+            String dialogBase,
+            String tlMessagesDialogsKey,
+            String tlChannelFullKey) {
+        // 1. TLRPC$messages_Dialogs (dialogs, messages)
+        String dlgsSubDesc = found.get(tlMessagesDialogsKey);
+        String dlgsBase = findTlBaseClass(scanner, dlgsSubDesc, tlObjectDesc);
+        if (dlgsBase != null) {
+            ctx.addClass(ClassNames.TL_MESSAGES_DIALOGS, dlgsBase);
+            if (!MappingContext.hasFieldNamed(scanner, dlgsBase, "dialogs")
+                    || !MappingContext.hasFieldNamed(scanner, dlgsBase, "messages")) {
+                List<String> lists = collectDistinctReadFieldsInSerialize(
+                        scanner, dlgsSubDesc, dlgsBase, "Ljava/util/ArrayList;");
+                if (lists.size() >= 2) {
+                    ctx.addField("TLRPC$messages_Dialogs", "dialogs", lists.get(0));
+                    ctx.addField("TLRPC$messages_Dialogs", "messages", lists.get(1));
+                }
+            }
+        }
+
+        // 2. TLRPC$TL_messages_peerDialogs (dialogs, messages)
+        String peerDlgsDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_PEER_DIALOGS)
+                ? found.get(ClassNames.TL_MESSAGES_PEER_DIALOGS) : null;
+        if (peerDlgsDesc != null && (!MappingContext.hasFieldNamed(scanner, peerDlgsDesc, "dialogs")
+                || !MappingContext.hasFieldNamed(scanner, peerDlgsDesc, "messages"))) {
+            List<String> lists = collectDistinctReadFieldsInSerialize(
+                    scanner, peerDlgsDesc, peerDlgsDesc, "Ljava/util/ArrayList;");
+            if (lists.size() >= 2) {
+                ctx.addField("TLRPC$TL_messages_peerDialogs", "dialogs", lists.get(0));
+                ctx.addField("TLRPC$TL_messages_peerDialogs", "messages", lists.get(1));
+            }
+        }
+
+        // 3. TLRPC$updates_ChannelDifference (dialog, messages) from TL_updates_channelDifferenceTooLong
+        String chDiffSubDesc = ctx.classMap.containsKey(ClassNames.TL_UPDATES_CHANNEL_DIFFERENCE_TOO_LONG)
+                ? found.get(ClassNames.TL_UPDATES_CHANNEL_DIFFERENCE_TOO_LONG) : null;
+        String chDiffBase = findTlBaseClass(scanner, chDiffSubDesc, tlObjectDesc);
+        if (chDiffSubDesc != null && chDiffBase != null && dialogBase != null) {
+            if (!MappingContext.hasFieldNamed(scanner, chDiffBase, "dialog")) {
+                String dlgField = scanner.findSingleField(chDiffBase, false, dialogBase);
+                if (dlgField != null) {
+                    ctx.addField("TLRPC$updates_ChannelDifference", "dialog", dlgField);
+                }
+            }
+            if (!MappingContext.hasFieldNamed(scanner, chDiffBase, "messages")) {
+                String msgListField = findFirstFieldAfterTypeInSerialize(
+                        scanner, chDiffSubDesc, chDiffBase, dialogBase, "Ljava/util/ArrayList;");
+                if (msgListField != null) {
+                    ctx.addField("TLRPC$updates_ChannelDifference", "messages", msgListField);
+                }
+            }
+        }
+
+        // 4. TLRPC$TL_messages_chatFull (full_chat) + TLRPC$ChatFull (id, read_inbox_max_id, unread_count)
+        String chatFullWrapDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_CHAT_FULL)
+                ? found.get(ClassNames.TL_MESSAGES_CHAT_FULL) : null;
+        String chatFullBaseDesc = null;
+        if (chatFullWrapDesc != null) {
+            for (DexScanner.FieldInfo f : scanner.getFields(chatFullWrapDesc)) {
+                if (!f.isStatic && f.typeDesc.startsWith("L")
+                        && !"Ljava/util/ArrayList;".equals(f.typeDesc)
+                        && !f.typeDesc.startsWith("Ljava/")) {
+                    if (!MappingContext.hasFieldNamed(scanner, chatFullWrapDesc, "full_chat")) {
+                        ctx.addField("TLRPC$TL_messages_chatFull", "full_chat", f.name);
+                    }
+                    chatFullBaseDesc = f.typeDesc;
+                    break;
+                }
+            }
+        }
+        String channelFullSubDesc = found.get(tlChannelFullKey);
+        if (chatFullBaseDesc == null && channelFullSubDesc != null) {
+            chatFullBaseDesc = findTlBaseClass(scanner, channelFullSubDesc, tlObjectDesc);
+        }
+        if (chatFullBaseDesc != null
+                && (!MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "read_inbox_max_id")
+                || !MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "unread_count")
+                || !MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "id"))) {
+            resolveChannelFullReadFields(ctx, scanner, channelFullSubDesc, chatFullBaseDesc);
+        }
+
+        // 5. TL_updateReadHistoryInbox (peer, max_id, still_unread_count)
+        String readHistUpdDesc = ctx.classMap.containsKey(ClassNames.TL_UPDATE_READ_HISTORY_INBOX)
+                ? found.get(ClassNames.TL_UPDATE_READ_HISTORY_INBOX) : null;
+        if (readHistUpdDesc != null) {
+            if (peerDesc != null && !MappingContext.hasFieldNamed(scanner, readHistUpdDesc, "peer")) {
+                String pf = scanner.findSingleField(readHistUpdDesc, false, peerDesc);
+                if (pf != null) ctx.addField("TL_update$TL_updateReadHistoryInbox", "peer", pf);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, readHistUpdDesc, "max_id")
+                    || !MappingContext.hasFieldNamed(scanner, readHistUpdDesc, "still_unread_count")) {
+                List<String> ints = collectDistinctReadFieldsInSerialize(
+                        scanner, readHistUpdDesc, readHistUpdDesc, "I");
+                // Tail of wire order is always: ..., max_id, still_unread_count, pts, pts_count
+                int n = ints.size();
+                if (n >= 4) {
+                    ctx.addField("TL_update$TL_updateReadHistoryInbox", "max_id", ints.get(n - 4));
+                    ctx.addField("TL_update$TL_updateReadHistoryInbox", "still_unread_count", ints.get(n - 3));
+                }
+            }
+        }
+
+        // 6. TL_updateReadChannelInbox (channel_id, max_id, still_unread_count)
+        String readChUpdDesc = ctx.classMap.containsKey(ClassNames.TL_UPDATE_READ_CHANNEL_INBOX)
+                ? found.get(ClassNames.TL_UPDATE_READ_CHANNEL_INBOX) : null;
+        if (readChUpdDesc != null) {
+            if (!MappingContext.hasFieldNamed(scanner, readChUpdDesc, "channel_id")) {
+                String chIdF = scanner.findSingleField(readChUpdDesc, false, "J");
+                if (chIdF != null) ctx.addField("TL_update$TL_updateReadChannelInbox", "channel_id", chIdF);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, readChUpdDesc, "max_id")
+                    || !MappingContext.hasFieldNamed(scanner, readChUpdDesc, "still_unread_count")) {
+                List<String> ints = collectDistinctReadFieldsInSerialize(
+                        scanner, readChUpdDesc, readChUpdDesc, "I");
+                // Tail of wire order is always: ..., max_id, still_unread_count, pts
+                int n = ints.size();
+                if (n >= 3) {
+                    ctx.addField("TL_update$TL_updateReadChannelInbox", "max_id", ints.get(n - 3));
+                    ctx.addField("TL_update$TL_updateReadChannelInbox", "still_unread_count", ints.get(n - 2));
+                }
+            }
+        }
+
+        // 7. TL_messages_deleteHistory (peer) & TL_channels_leaveChannel (channel)
+        String delHistDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_DELETE_HISTORY)
+                ? found.get(ClassNames.TL_MESSAGES_DELETE_HISTORY) : null;
+        if (delHistDesc != null && inputPeerDesc != null
+                && !MappingContext.hasFieldNamed(scanner, delHistDesc, "peer")) {
+            String pf = scanner.findSingleField(delHistDesc, false, inputPeerDesc);
+            if (pf != null) ctx.addField("TLRPC$TL_messages_deleteHistory", "peer", pf);
+        }
+        String leaveChDesc = ctx.classMap.containsKey(ClassNames.TL_CHANNELS_LEAVE_CHANNEL)
+                ? found.get(ClassNames.TL_CHANNELS_LEAVE_CHANNEL) : null;
+        if (leaveChDesc != null && inputChannelBaseDesc != null
+                && !MappingContext.hasFieldNamed(scanner, leaveChDesc, "channel")) {
+            String cf = scanner.findSingleField(leaveChDesc, false, inputChannelBaseDesc);
+            if (cf != null) ctx.addField("TLRPC$TL_channels_leaveChannel", "channel", cf);
+        }
+    }
+
+    private static void resolveChannelFullReadFields(
+            MappingContext ctx, DexScanner scanner, String channelFullSubDesc, String chatFullBaseDesc) {
+        if (channelFullSubDesc == null) {
+            // Fallback: locate the largest TL_channelFull subclass under ChatFull if constructor changed
+            final String[] best = new String[1];
+            final int[] bestInsns = {0};
+            scanner.findClassByPredicate(null, chatFullBaseDesc, (desc, fields, methods) -> {
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && m.getInsnsSize() > bestInsns[0]) {
+                        bestInsns[0] = m.getInsnsSize();
+                        best[0] = desc;
+                    }
+                }
+                return false;
+            });
+            channelFullSubDesc = best[0];
+        }
+        if (channelFullSubDesc == null) return;
+        DexScanner.MethodInfo ser = findSerializeMethod(scanner, channelFullSubDesc);
+        if (ser == null) return;
+        List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
+                channelFullSubDesc, ser.name, ser.paramDescs, chatFullBaseDesc);
+        String flagsField = null;
+        String idField = null;
+        boolean seenAbout = false;
+        List<String> consecutiveInts = new ArrayList<>();
+        for (DexScanner.FieldInfo f : reads) {
+            if (flagsField == null && "I".equals(f.typeDesc)) {
+                flagsField = f.name;
+            }
+            if (idField == null && "J".equals(f.typeDesc)) {
+                idField = f.name;
+            }
+            if (!seenAbout && "Ljava/lang/String;".equals(f.typeDesc)) {
+                seenAbout = true;
+                consecutiveInts.clear();
+                continue;
+            }
+            if (seenAbout) {
+                if ("I".equals(f.typeDesc) && !f.name.equals(flagsField)) {
+                    consecutiveInts.add(f.name);
+                } else {
+                    if (consecutiveInts.size() >= 3) {
+                        int sz = consecutiveInts.size();
+                        if (idField != null) ctx.addField("TLRPC$ChatFull", "id", idField);
+                        ctx.addField("TLRPC$ChatFull", "read_inbox_max_id", consecutiveInts.get(sz - 3));
+                        ctx.addField("TLRPC$ChatFull", "unread_count", consecutiveInts.get(sz - 1));
+                        return;
+                    }
+                    consecutiveInts.clear();
+                }
+            }
+        }
+        if (consecutiveInts.size() >= 3) {
+            int sz = consecutiveInts.size();
+            if (idField != null) ctx.addField("TLRPC$ChatFull", "id", idField);
+            ctx.addField("TLRPC$ChatFull", "read_inbox_max_id", consecutiveInts.get(sz - 3));
+            ctx.addField("TLRPC$ChatFull", "unread_count", consecutiveInts.get(sz - 1));
+            return;
+        }
+        if (idField != null) {
+            ctx.addField("TLRPC$ChatFull", "id", idField);
+        }
+    }
+
+    private static DexScanner.MethodInfo findSerializeMethod(DexScanner scanner, String classDesc) {
+        DexScanner.MethodInfo fallback = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(classDesc)) {
+            if (m.codeOff == 0 || m.isStatic || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || m.name.startsWith("<")) {
+                continue;
+            }
+            if ("serializeToStream".equals(m.name)) {
+                return m;
+            }
+            if (fallback == null || m.getInsnsSize() > fallback.getInsnsSize()) {
+                fallback = m;
+            }
+        }
+        return fallback;
+    }
+
+    private static List<String> collectDistinctReadFieldsInSerialize(
+            DexScanner scanner, String subDesc, String ownerDesc, String targetTypeDesc) {
+        List<String> out = new ArrayList<>();
+        if (subDesc == null || ownerDesc == null) return out;
+        DexScanner.MethodInfo ser = findSerializeMethod(scanner, subDesc);
+        if (ser == null) return out;
+        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                subDesc, ser.name, ser.paramDescs, ownerDesc)) {
+            if (targetTypeDesc.equals(rf.typeDesc) && !out.contains(rf.name)) {
+                out.add(rf.name);
+            }
+        }
+        return out;
+    }
+
+    private static String findFirstFieldAfterTypeInSerialize(
+            DexScanner scanner, String subDesc, String ownerDesc, String anchorTypeDesc, String targetTypeDesc) {
+        if (subDesc == null || ownerDesc == null) return null;
+        DexScanner.MethodInfo ser = findSerializeMethod(scanner, subDesc);
+        if (ser == null) return null;
+        boolean seenAnchor = false;
+        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                subDesc, ser.name, ser.paramDescs, ownerDesc)) {
+            if (!seenAnchor && anchorTypeDesc.equals(rf.typeDesc)) {
+                seenAnchor = true;
+            } else if (seenAnchor && targetTypeDesc.equals(rf.typeDesc)) {
+                return rf.name;
+            }
+        }
+        return null;
     }
 
     private static void resolveObfuscatedMediaFields(MappingContext ctx, DexScanner scanner, String tlObjectDesc) {
@@ -1585,24 +1905,46 @@ final class TgnetMappingResolver {
                 ctx.addMethod("MessagesStorage", "putDialogsInternal", "putDialogsInternal");
             } else {
                 String tlDialogsRawDesc = DexScanner.javaToDesc(ClassNames.TL_MESSAGES_DIALOGS);
+                DexScanner.MethodInfo fallbackPut3 = null;
+                String fallbackDlgParam3 = null;
                 for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
-                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2) continue;
-                    String p0 = m.paramDescs[0];
-                    String p1 = m.paramDescs[1];
-                    boolean isSig = (tlDialogsRawDesc.equals(p0) && "I".equals(p1))
-                            || ("I".equals(p0) && tlDialogsRawDesc.equals(p1));
-                    if (!isSig) {
-                        isSig = ("I".equals(p1) && p0.startsWith("L") && !p0.startsWith("Ljava/") && !p0.startsWith("Landroid/"))
-                                || ("I".equals(p0) && p1.startsWith("L") && !p1.startsWith("Ljava/") && !p1.startsWith("Landroid/"));
-                    }
-                    if (isSig && (m.usesString("REPLACE INTO dialog_settings VALUES(?, ?)")
+                    if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+                    int len = m.paramDescs.length;
+                    if (len != 2 && len != 3) continue;
+                    if (!(m.usesString("REPLACE INTO dialog_settings VALUES(?, ?)")
                             || m.usesString("REPLACE INTO dialogs VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"))) {
+                        continue;
+                    }
+                    String dlgParam = null;
+                    int intCount = 0;
+                    int boolCount = 0;
+                    for (String pd : m.paramDescs) {
+                        if ("I".equals(pd)) {
+                            intCount++;
+                        } else if ("Z".equals(pd)) {
+                            boolCount++;
+                        } else if (dlgParam == null && (tlDialogsRawDesc.equals(pd)
+                                || (pd.startsWith("L") && !pd.startsWith("Ljava/") && !pd.startsWith("Landroid/")))) {
+                            dlgParam = pd;
+                        }
+                    }
+                    if (len == 2 && intCount == 1 && dlgParam != null) {
                         ctx.addMethod("MessagesStorage", "putDialogsInternal", m.name);
-                        String dlgParam = "I".equals(p0) ? p1 : p0;
                         if (!tlDialogsRawDesc.equals(dlgParam)) {
                             ctx.addClass(ClassNames.TL_MESSAGES_DIALOGS, dlgParam);
                         }
+                        fallbackPut3 = null;
                         break;
+                    } else if (len == 3 && intCount == 1 && boolCount == 1 && dlgParam != null
+                            && fallbackPut3 == null) {
+                        fallbackPut3 = m;
+                        fallbackDlgParam3 = dlgParam;
+                    }
+                }
+                if (fallbackPut3 != null && !ctx.methodMap.containsKey("MessagesStorage#putDialogsInternal")) {
+                    ctx.addMethod("MessagesStorage", "putDialogsInternal", fallbackPut3.name);
+                    if (!tlDialogsRawDesc.equals(fallbackDlgParam3)) {
+                        ctx.addClass(ClassNames.TL_MESSAGES_DIALOGS, fallbackDlgParam3);
                     }
                 }
             }
