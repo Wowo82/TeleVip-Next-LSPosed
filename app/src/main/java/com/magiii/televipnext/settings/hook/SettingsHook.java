@@ -710,8 +710,6 @@ public class SettingsHook {
                                     ReflectHelper.callMethod(drawerLayoutContainer, closeMethod);
                                 } else if (ReflectHelper.findMethodExactIfExists(dlcClass, closeMethod, boolean.class) != null) {
                                     ReflectHelper.callMethod(drawerLayoutContainer, closeMethod, true);
-                                } else if (ReflectHelper.findMethodExactIfExists(dlcClass, closeMethod) != null) {
-                                    ReflectHelper.callMethod(drawerLayoutContainer, closeMethod);
                                 }
                             }
 

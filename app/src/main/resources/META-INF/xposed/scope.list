@@ -8,6 +8,8 @@ app.nicegram
 org.telegram.messenger.web
 org.telegram.messenger.beta
 org.forkgram.messenger
+org.forkclient.messenger.beta
+org.forkgram.classic
 com.iMe.android.web
 ir.ilmili.telegraph
 momo.gram

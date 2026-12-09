@@ -23,6 +23,8 @@ final class ClientNativeSettingsResolver {
             case Cherrygram:
             case Telegraph:
             case forkgram:
+            case forkgramBeta:
+            case ForkgramClassic:
             case Mercurygram:
             case TelegramPlus:
                 return true;
@@ -132,8 +134,8 @@ final class ClientNativeSettingsResolver {
             resolveNekogramNativeConfigs(ctx, scanner);
         }
 
-        // 4. Forkgram / Forkgram Classic
-        if (current == null || current == ClientManager.Client.forkgram) {
+        // 4. Forkgram / Forkgram Beta / Forkgram Classic
+        if (current == null || ClientManager.isForkgramFamily(current)) {
             String forkSettingsDesc = MappingContext.findClassByStringsWithFallback(
                     scanner, "Lorg/telegram/ui/", baseFragmentDesc,
                     "hideSensitivePhone", "formatWithSeconds", "updateForkCheckInterval");

@@ -75,7 +75,8 @@ public class ChatHook {
                                     && !ClientManager.is(ClientManager.Client.iMeWeb)
                                     && !ClientManager.is(ClientManager.Client.TelegramPlus)
                                     && !ClientManager.is(ClientManager.Client.XPlus)
-                                    && !ClientManager.is(ClientManager.Client.forkgram)) {
+                                    && !ClientManager.is(ClientManager.Client.forkgram)
+                                    && !ClientManager.is(ClientManager.Client.forkgramBeta)) {
                                 int upRes = SettingsIconResolver.resolveDrawableId("msg_go_up");
                                 headerItem.lazilyAddSubItem(
                                         ID_TO_THE_BEGINNING, upRes, Translator.get(Keys.ToTheBeginning));

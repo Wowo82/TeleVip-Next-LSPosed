@@ -1058,17 +1058,100 @@ final class UiMappingResolver {
             }
         }
 
+        String resetItemsMethod = null;
         if (MappingContext.hasMethodNamed(scanner, dlaDesc, "resetItems")) {
-            ctx.addMethod("DrawerLayoutAdapter", "resetItems", "resetItems");
+            resetItemsMethod = "resetItems";
+        } else if (MappingContext.hasClass(scanner, itemDesc)) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(dlaDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0
+                        || m.getInsnsSize() < 120) {
+                    continue;
+                }
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        dlaDesc, m.name, m.paramDescs, itemDesc)) {
+                    if ("<init>".equals(ref.name)) {
+                        resetItemsMethod = m.name;
+                        break;
+                    }
+                }
+                if (resetItemsMethod != null) break;
+            }
         }
+        if (resetItemsMethod != null) {
+            ctx.addMethod("DrawerLayoutAdapter", "resetItems", resetItemsMethod);
+        }
+
+        // LaunchActivity drawer item click handler (View, int, float, float)V — used to resolve obfuscated getId/closeDrawer.
+        DexScanner.MethodInfo drawerClickHandler = null;
+        if (launchActDesc != null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(launchActDesc)) {
+                if (!m.isStatic && m.paramDescs.length == 4
+                        && "Landroid/view/View;".equals(m.paramDescs[0])
+                        && "I".equals(m.paramDescs[1])
+                        && "F".equals(m.paramDescs[2])
+                        && "F".equals(m.paramDescs[3])) {
+                    drawerClickHandler = m;
+                    break;
+                }
+            }
+        }
+
+        String getIdMethod = null;
         if (MappingContext.hasMethodNamed(scanner, dlaDesc, "getId")) {
-            ctx.addMethod("DrawerLayoutAdapter", "getId", "getId");
+            getIdMethod = "getId";
+        } else if (drawerClickHandler != null) {
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    launchActDesc, drawerClickHandler.name, drawerClickHandler.paramDescs, dlaDesc)) {
+                if ("I".equals(ref.returnDesc) && ref.paramDescs.length == 1
+                        && "I".equals(ref.paramDescs[0])) {
+                    getIdMethod = ref.name;
+                    break;
+                }
+            }
         }
+        if (getIdMethod != null) {
+            ctx.addMethod("DrawerLayoutAdapter", "getId", getIdMethod);
+        }
+
+        String closeDrawerMethod = null;
         if (MappingContext.hasMethodNamed(scanner, dlcDesc, "closeDrawer")) {
-            ctx.addMethod("DrawerLayoutContainer", "closeDrawer", "closeDrawer");
+            closeDrawerMethod = "closeDrawer";
+        } else if (drawerClickHandler != null) {
+            Map<String, Integer> dlcCallCounts = new HashMap<>();
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    launchActDesc, drawerClickHandler.name, drawerClickHandler.paramDescs, dlcDesc)) {
+                if ("V".equals(ref.returnDesc)
+                        && (ref.paramDescs.length == 0
+                        || (ref.paramDescs.length == 1 && "Z".equals(ref.paramDescs[0])))) {
+                    dlcCallCounts.merge(ref.name, 1, Integer::sum);
+                }
+            }
+            int bestCount = 0;
+            for (Map.Entry<String, Integer> e : dlcCallCounts.entrySet()) {
+                if (e.getValue() > bestCount) {
+                    bestCount = e.getValue();
+                    closeDrawerMethod = e.getKey();
+                }
+            }
         }
+        if (closeDrawerMethod != null) {
+            ctx.addMethod("DrawerLayoutContainer", "closeDrawer", closeDrawerMethod);
+        }
+
+        String itemsField = null;
         if (MappingContext.hasFieldNamed(scanner, dlaDesc, "items")) {
-            ctx.addField("DrawerLayoutAdapter", "items", "items");
+            itemsField = "items";
+        } else if (getIdMethod != null) {
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    dlaDesc, getIdMethod, new String[]{"I"}, dlaDesc)) {
+                if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) {
+                    itemsField = rf.name;
+                    break;
+                }
+            }
+        }
+        if (itemsField != null) {
+            ctx.addField("DrawerLayoutAdapter", "items", itemsField);
         }
     }
 

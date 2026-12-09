@@ -510,9 +510,9 @@ final class ProfileMappingResolver {
         } else if (rowFieldSet.contains("tuIdRow")) {
             nativeIdRow = "tuIdRow";
         }
-        // Forkgram: obfuscated TextDetailCell row bound with literal subtitle "ID"
+        // Forkgram family: obfuscated TextDetailCell row bound with literal subtitle "ID"
         if (nativeIdRow == null && bindCandidate != null
-                && (current == null || current == ClientManager.Client.forkgram)) {
+                && (current == null || ClientManager.isForkgramFamily(current))) {
             if (syntheticRowGetters == null) {
                 syntheticRowGetters = buildSyntheticRowGetters(scanner, profileDesc, rowFieldSet);
             }

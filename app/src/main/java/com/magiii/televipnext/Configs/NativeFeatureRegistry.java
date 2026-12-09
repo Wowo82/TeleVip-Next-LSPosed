@@ -654,7 +654,7 @@ public final class NativeFeatureRegistry {
     }
 
     // =========================================================================
-    // 7. Forkgram (org.forkgram.messenger)
+    // 7. Forkgram (org.forkgram.messenger, org.forkclient.messenger.beta, org.forkgram.classic)
     // =========================================================================
     private static void registerForkgramFamily() {
         final String forkSettings = "org.forkgram.messenger.ForkSettingsActivity";
@@ -684,7 +684,10 @@ public final class NativeFeatureRegistry {
                 .nativeConfig(NativeConfigBinding.sharedPrefsBool("mainconfig", "disableSlideToNextChannel", false))
                 .build());
 
-        registerShared(map, ClientManager.Client.forkgram);
+        registerShared(map,
+                ClientManager.Client.forkgram,
+                ClientManager.Client.forkgramBeta,
+                ClientManager.Client.ForkgramClassic);
     }
 
     // =========================================================================

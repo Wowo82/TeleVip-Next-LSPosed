@@ -75,7 +75,7 @@ Take full control of Telegram — more privacy, fewer limits. Free and open-sour
 
 ---
 
-## 📱 Supported Clients (19)
+## 📱 Supported Clients (21)
 
 ### Official Telegram (3)
 
@@ -85,14 +85,16 @@ Take full control of Telegram — more privacy, fewer limits. Free and open-sour
 | **Telegram** `Web` | `org.telegram.messenger.web` | Up to `v13.4.6` |
 | **Telegram** `Beta` | `org.telegram.messenger.beta` | Up to `v13.4.5` |
 
-### Third-Party Clients (16)
+### Third-Party Clients (18)
 
 | Client | Package | Tested |
 |---|---|---|
 | **Cherrygram** | `uz.unnarsx.cherrygram` | Up to `v13.2.2` |
 | **entinyGram** | `ua.entaytion.entinygram` | Up to `v13.4.0` |
 | **exteraGram** | `com.exteragram.messenger` | Up to `v13.2.2` |
-| **Forkgram** | `org.forkgram.messenger` | Up to `v13.4.5.0` |
+| **Forkgram** | `org.forkgram.messenger` | Up to `v13.2.3.0` |
+| **Forkgram** `Beta` | `org.forkclient.messenger.beta` | Up to `v13.4.7.0` |
+| **Forkgram Classic** | `org.forkgram.classic` | Up to `v13.3.1.0` |
 | **iMe** | `com.iMe.android` | Up to `v13.2.2` |
 | **iMe** `Web` | `com.iMe.android.web` | Up to `v13.2.2` |
 | **Mercurygram** | `it.belloworld.mercurygram` | Up to `v13.4.3.0.2` |
@@ -106,7 +108,7 @@ Take full control of Telegram — more privacy, fewer limits. Free and open-sour
 | **Turrit** | `org.telegram.group` | Up to `v1.9.0.5.0` |
 | **XPlus** | `com.xplus.messenger` | Up to `v13.3.2` |
 
-> Note: TeleVip Next automatically adapts to obfuscated and updated Telegram builds — keeping all 19 official and third-party clients working smoothly across updates.
+> Note: TeleVip Next automatically adapts to obfuscated and updated Telegram builds — keeping all 21 official and third-party clients working smoothly across updates.
 
 ---
 

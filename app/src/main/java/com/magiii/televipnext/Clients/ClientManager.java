@@ -24,7 +24,9 @@ public class ClientManager {
         XPlus("com.xplus.messenger", "XPlus", false, null, false, "", "13.3.2"),
         iMe("com.iMe.android", "iMe", false, null, false, "", "13.2.2"),
         iMeWeb("com.iMe.android.web", "iMe", false, null, false, "Web", "13.2.2"),
-        forkgram("org.forkgram.messenger", "Forkgram", false, null, false, "", "13.4.5.0"),
+        forkgram("org.forkgram.messenger", "Forkgram", false, null, false, "", "13.2.3.0"),
+        forkgramBeta("org.forkclient.messenger.beta", "Forkgram", false, null, false, "Beta", "13.4.7.0"),
+        ForkgramClassic("org.forkgram.classic", "Forkgram Classic", false, null, false, "", "13.3.1.0"),
         Telegraph("ir.ilmili.telegraph", "Telegraph", false, com.magiii.televipnext.Clients.Telegraph.class, false, "", "13.2.2.2"),
         Momogram("momo.gram", "Momogram", false, com.magiii.televipnext.Clients.Momogram.class, false, "", "13.2.2-2"),
         Nekogram("tw.nekomimi.nekogram", "Nekogram", true, null, false, "", "13.4.4"),
@@ -141,6 +143,12 @@ public class ClientManager {
             }
         }
         return "Telegram";
+    }
+
+    public static boolean isForkgramFamily(Client client) {
+        return client == Client.forkgram
+                || client == Client.forkgramBeta
+                || client == Client.ForkgramClassic;
     }
 
     public static boolean is(Client client) {
