@@ -1927,6 +1927,34 @@ public final class UiDesign {
             };
         }
 
+        public static Drawable translateIcon(int color) {
+            return new VectorDrawable24(color, false) {
+                @Override
+                protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                    stroke.setStrokeWidth(1.9f);
+                    // Top-left stylized CJK translate glyph
+                    c.drawLine(8.1f, 3.6f, 8.1f, 5.8f, stroke);
+                    c.drawLine(3.4f, 5.8f, 12.8f, 5.8f, stroke);
+                    Path rightSweep = new Path();
+                    rightSweep.moveTo(10.9f, 5.8f);
+                    rightSweep.quadTo(9.4f, 10.6f, 4.2f, 13.6f);
+                    c.drawPath(rightSweep, stroke);
+                    Path leftSweep = new Path();
+                    leftSweep.moveTo(5.8f, 7.9f);
+                    leftSweep.quadTo(8.2f, 10.9f, 11.5f, 13.2f);
+                    c.drawPath(leftSweep, stroke);
+
+                    // Bottom-right Latin 'A'
+                    Path letterA = new Path();
+                    letterA.moveTo(12.8f, 20.2f);
+                    letterA.lineTo(16.7f, 10.4f);
+                    letterA.lineTo(20.6f, 20.2f);
+                    c.drawPath(letterA, stroke);
+                    c.drawLine(14.2f, 17.0f, 19.2f, 17.0f, stroke);
+                }
+            };
+        }
+
         public static Drawable openInClientIcon(int color, boolean rtl) {
             return new VectorDrawable24(color, true, rtl) {
                 @Override

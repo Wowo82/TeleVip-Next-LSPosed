@@ -201,15 +201,19 @@ public class Translator {
         return getLanguageDisplayName(normalized);
     }
 
-    static boolean isRtlLang(String lang) {
-        return "fa".equals(lang) || "ar".equals(lang) || "he".equals(lang) || "ur".equals(lang);
+    public static boolean isRtlLang(String lang) {
+        if (lang == null) return false;
+        String lower = lang.trim().toLowerCase(Locale.ROOT).replace('_', '-');
+        int dash = lower.indexOf('-');
+        String base = dash > 0 ? lower.substring(0, dash) : lower;
+        return "fa".equals(base) || "ar".equals(base) || "he".equals(base) || "iw".equals(base) || "ur".equals(base);
     }
 
     public static boolean isRtl() {
         return isRtlLang(getCurrentLangCode());
     }
 
-    private static String getCurrentLangCode() {
+    public static String getCurrentLangCode() {
         String selected = getSelectedLanguage();
         if (!LANG_AUTO.equals(selected)) {
             return selected;
