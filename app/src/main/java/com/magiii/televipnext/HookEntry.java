@@ -39,7 +39,9 @@ public final class HookEntry {
             @Override
             protected void afterMethod(MethodHookParam param) {
                 if (param.thisObject instanceof Application) {
-                    DisableAppLogging.initEarly((Application) param.thisObject);
+                    Application app = (Application) param.thisObject;
+                    DisableAppLogging.initEarly(app);
+                    UpdateManager.init(app);
                 }
             }
         });
@@ -47,7 +49,9 @@ public final class HookEntry {
         HMethod.hookMethod(ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY), "onCreate", Bundle.class, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                Utils.setCurrentActivity((Activity) param.thisObject);
+                Activity act = (Activity) param.thisObject;
+                Utils.setCurrentActivity(act);
+                UpdateManager.init(act);
                 if (!isStart) {
                     TeleVip.startHook();
                     isStart = true;

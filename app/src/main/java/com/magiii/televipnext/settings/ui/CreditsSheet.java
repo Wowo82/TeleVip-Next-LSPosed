@@ -25,7 +25,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.ConfigPreferences;
@@ -33,6 +32,7 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.DiagnosticReportBuilder;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.updater.BuildIdentity;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.JsonAssetReader;
 import com.magiii.televipnext.utils.Utils;
@@ -233,7 +233,7 @@ public final class CreditsSheet {
         hero.setForeground(UiDesign.createPillRippleOverlay(p.ripple, cardR));
         hero.setClipToOutline(true);
 
-        String versionLabel = resolveModuleVersion(activity);
+        String versionLabel = BuildIdentity.getLoadedVersionWithCode();
         String clientName = ClientManager.getCurrentDisplayName(activity);
         String clientVer = resolveClientVersion(activity);
         String clientFull = clientVer.isEmpty() ? clientName : (clientName + " · " + clientVer);
@@ -276,9 +276,30 @@ public final class CreditsSheet {
         verBg.setColor(p.accentSoft);
         verPill.setBackground(verBg);
 
+        TextView devPill = null;
+        if (BuildIdentity.isDevBuild()) {
+            devPill = new TextView(activity);
+            devPill.setText(BuildIdentity.getDevBadgeLabel());
+            devPill.setTextColor(UiDesign.devBadgeTextColor(p));
+            devPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            devPill.setTypeface(mediumTf);
+            devPill.setSingleLine(true);
+            devPill.setPadding(dp(activity, 7), dp(activity, 2.5f), dp(activity, 7), dp(activity, 2.5f));
+            GradientDrawable devBg = new GradientDrawable();
+            devBg.setCornerRadius(dp(activity, 6));
+            devBg.setColor(UiDesign.devBadgeBgColor(p));
+            devPill.setBackground(devBg);
+        }
+
         LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         if (rtl) {
+            if (devPill != null) {
+                LinearLayout.LayoutParams devLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                devLp.rightMargin = dp(activity, 6);
+                titleLine.addView(devPill, devLp);
+            }
             verLp.rightMargin = dp(activity, 8);
             titleLine.addView(verPill, verLp);
             titleLine.addView(nameTv);
@@ -286,6 +307,12 @@ public final class CreditsSheet {
             verLp.leftMargin = dp(activity, 8);
             titleLine.addView(nameTv);
             titleLine.addView(verPill, verLp);
+            if (devPill != null) {
+                LinearLayout.LayoutParams devLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                devLp.leftMargin = dp(activity, 6);
+                titleLine.addView(devPill, devLp);
+            }
         }
         infoCol.addView(titleLine);
 
@@ -914,6 +941,10 @@ public final class CreditsSheet {
             pillTv.setText(Translator.get(Keys.UpdateDownloading));
             pillTv.setTextColor(p.accentBlue);
             pillBg.setColor(p.accentSoft);
+        } else if (BuildIdentity.isDevBuild()) {
+            pillTv.setText(BuildIdentity.getDevBadgeLabel());
+            pillTv.setTextColor(UiDesign.devBadgeTextColor(p));
+            pillBg.setColor(UiDesign.devBadgeBgColor(p));
         } else {
             pillTv.setText(UpdateManager.getCurrentVersionTag());
             pillTv.setTextColor(p.accentBlue);
@@ -1435,19 +1466,6 @@ public final class CreditsSheet {
         }
         String lit = obj.optString(literalField, "");
         return !lit.isEmpty() ? lit : fallback;
-    }
-
-    private static String resolveModuleVersion(Activity activity) {
-        try {
-            if (Utils.modulePath != null) {
-                PackageInfo pi = activity.getPackageManager().getPackageArchiveInfo(Utils.modulePath, 0);
-                if (pi != null && pi.versionName != null) {
-                    long code = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? pi.getLongVersionCode() : pi.versionCode;
-                    return "v" + pi.versionName + " (" + code + ")";
-                }
-            }
-        } catch (Throwable ignored) {}
-        return "v" + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")";
     }
 
     private static String resolveClientVersion(Activity activity) {

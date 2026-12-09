@@ -60,6 +60,7 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
+import com.magiii.televipnext.updater.BuildIdentity;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.vault.VaultDatabase;
@@ -517,7 +518,10 @@ public class SettingsActivity {
         dotBg.setColor(Color.rgb(34, 197, 94));
         updateDot.setBackground(dotBg);
         updateBrandDot(updateDot, UpdateManager.getState());
-        updateListener = (state, release) -> updateBrandDot(updateDot, state);
+        updateListener = (state, release) -> {
+            updateBrandDot(updateDot, state);
+            updateHeaderRestartIndicator();
+        };
         UpdateManager.addListener(updateListener);
 
         Drawable themeIcon = p.light
@@ -580,12 +584,19 @@ public class SettingsActivity {
             chevronIv.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textMuted, isRtl));
             LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(14), dp(14));
 
+            TextView devBadge = BuildIdentity.isDevBuild() ? createHeaderDevBadge(p) : null;
             if (isRtl) {
                 chevLp.rightMargin = dp(4);
                 dotLp.rightMargin = dp(6);
                 emblemLp.leftMargin = dp(8);
                 brandPill.addView(chevronIv, chevLp);
                 brandPill.addView(updateDot, dotLp);
+                if (devBadge != null) {
+                    LinearLayout.LayoutParams devLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    devLp.rightMargin = dp(6);
+                    brandPill.addView(devBadge, devLp);
+                }
                 if (christmas) {
                     ImageView hollyIv = new ImageView(context);
                     hollyIv.setImageDrawable(ChristmasDecor.createHollyDrawable());
@@ -607,6 +618,12 @@ public class SettingsActivity {
                     LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(dp(16), dp(16));
                     hLp.leftMargin = dp(5);
                     brandPill.addView(hollyIv, hLp);
+                }
+                if (devBadge != null) {
+                    LinearLayout.LayoutParams devLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    devLp.leftMargin = dp(6);
+                    brandPill.addView(devBadge, devLp);
                 }
                 brandPill.addView(updateDot, dotLp);
                 brandPill.addView(chevronIv, chevLp);
@@ -701,21 +718,37 @@ public class SettingsActivity {
             titleTv.setGravity(Gravity.CENTER_VERTICAL | (isRtl ? Gravity.RIGHT : Gravity.LEFT));
             titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
-            if (christmas) {
-                ImageView hollyIv = new ImageView(context);
-                hollyIv.setImageDrawable(ChristmasDecor.createHollyDrawable());
-                LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(dp(18), dp(18));
-                if (isRtl) {
+            TextView classicDevBadge = BuildIdentity.isDevBuild() ? createHeaderDevBadge(p) : null;
+            if (isRtl) {
+                if (classicDevBadge != null) {
+                    LinearLayout.LayoutParams devLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    devLp.rightMargin = dp(6);
+                    titleGroup.addView(classicDevBadge, devLp);
+                }
+                if (christmas) {
+                    ImageView hollyIv = new ImageView(context);
+                    hollyIv.setImageDrawable(ChristmasDecor.createHollyDrawable());
+                    LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(dp(18), dp(18));
                     hLp.rightMargin = dp(6);
                     titleGroup.addView(hollyIv, hLp);
-                    titleGroup.addView(titleTv);
-                } else {
-                    hLp.leftMargin = dp(6);
-                    titleGroup.addView(titleTv);
-                    titleGroup.addView(hollyIv, hLp);
                 }
+                titleGroup.addView(titleTv);
             } else {
                 titleGroup.addView(titleTv);
+                if (christmas) {
+                    ImageView hollyIv = new ImageView(context);
+                    hollyIv.setImageDrawable(ChristmasDecor.createHollyDrawable());
+                    LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+                    hLp.leftMargin = dp(6);
+                    titleGroup.addView(hollyIv, hLp);
+                }
+                if (classicDevBadge != null) {
+                    LinearLayout.LayoutParams devLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    devLp.leftMargin = dp(6);
+                    titleGroup.addView(classicDevBadge, devLp);
+                }
             }
 
             ImageView themeBtn = createBorderlessIconButton(p, themeIcon);
@@ -2017,9 +2050,26 @@ public class SettingsActivity {
         RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
     }
 
+    private TextView createHeaderDevBadge(UiDesign.Palette p) {
+        TextView badge = new TextView(context);
+        badge.setText(BuildIdentity.getHeaderDevBadgeLabel());
+        badge.setTextColor(UiDesign.devBadgeTextColor(p));
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+        badge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        badge.setSingleLine(true);
+        badge.setPadding(dp(5.5f), dp(1.5f), dp(5.5f), dp(1.5f));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(6));
+        bg.setColor(UiDesign.devBadgeBgColor(p));
+        badge.setBackground(bg);
+        return badge;
+    }
+
     private void updateHeaderRestartIndicator() {
         if (headerRestartBtn == null || currentPalette == null) return;
-        int iconColor = hasPendingRestartChanges()
+        boolean needsRestart = hasPendingRestartChanges()
+                || UpdateManager.getState() == UpdateManager.State.INSTALLED_NEEDS_RESTART;
+        int iconColor = needsRestart
                 ? currentPalette.restartBadgeText
                 : currentPalette.textSecondary;
         headerRestartBtn.setImageDrawable(UiDesign.UiIcons.restartIcon(iconColor));

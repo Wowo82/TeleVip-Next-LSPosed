@@ -1,5 +1,31 @@
 apply plugin: 'com.android.application'
 
+def runGitCommand = { List<String> cmd ->
+    try {
+        def proc = new ProcessBuilder(cmd)
+                .directory(rootProject.projectDir)
+                .redirectErrorStream(true)
+                .start()
+        def out = proc.inputStream.getText('UTF-8').trim()
+        def code = proc.waitFor()
+        return code == 0 ? out : ""
+    } catch (Throwable ignored) {
+        return ""
+    }
+}
+
+def gitCommitShort = runGitCommand(["git", "rev-parse", "--short=7", "HEAD"])
+def gitDirty = !runGitCommand(["git", "status", "--porcelain"]).isEmpty()
+def gitExactTag = runGitCommand(["git", "describe", "--tags", "--exact-match", "--match", "v*", "HEAD"])
+def gitDescribeLong = runGitCommand(["git", "describe", "--tags", "--long", "--match", "v*", "--abbrev=7", "HEAD"])
+def gitCommitsAhead = 0
+def describeMatcher = (gitDescribeLong =~ /-(\d+)-g[0-9a-fA-F]+$/)
+if (describeMatcher.find()) {
+    gitCommitsAhead = Integer.parseInt(describeMatcher.group(1))
+} else if (!gitCommitShort.isEmpty() && gitExactTag.isEmpty()) {
+    gitCommitsAhead = -1
+}
+
 android {
     namespace 'com.magiii.televipnext'
     compileSdk 36
@@ -10,6 +36,14 @@ android {
         targetSdk 36
         versionCode 21
         versionName "1.5.1"
+
+        def expectedReleaseTag = "v" + versionName
+        def isReleaseDevBuild = gitDirty || gitExactTag != expectedReleaseTag
+
+        buildConfigField "boolean", "IS_DEV_BUILD", "${isReleaseDevBuild}"
+        buildConfigField "String", "GIT_COMMIT", "\"${gitCommitShort.replace('"', '')}\""
+        buildConfigField "int", "GIT_COMMITS_AHEAD", "${gitCommitsAhead}"
+        buildConfigField "boolean", "GIT_DIRTY", "${gitDirty}"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -45,6 +79,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField "boolean", "IS_DEV_BUILD", "true"
+        }
         release {
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release

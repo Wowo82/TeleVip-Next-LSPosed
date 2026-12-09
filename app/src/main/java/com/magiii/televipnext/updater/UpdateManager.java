@@ -2,9 +2,11 @@ package com.magiii.televipnext.updater;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
@@ -105,6 +107,11 @@ public final class UpdateManager {
     }
 
     private static final String MODULE_PACKAGE = "com.magiii.televipnext";
+    public static final String ACTION_MODULE_UPDATED = "com.magiii.televipnext.ACTION_MODULE_UPDATED";
+    public static final String EXTRA_MODULE_SOURCE_DIR = "module_source_dir";
+    public static final String EXTRA_MODULE_LAST_UPDATE_TIME = "module_last_update_time";
+    public static final String EXTRA_MODULE_DISPLAY_TAG = "module_display_tag";
+
     private static final String RELEASES_API_URL =
             "https://api.github.com/repos/doandat943/TeleVip-Next-LSPosed/releases/latest";
     private static final String RELEASES_LATEST_URL =
@@ -146,13 +153,124 @@ public final class UpdateManager {
     private static volatile File cachedUpdateDir = null;
     private static volatile boolean providerProbed = false;
     private static volatile String dismissedBannerTag = null;
-    private static volatile String launchedInstallTag = null;
     private static volatile String installedNewVersionLabel = null;
+    private static volatile ModuleSnapshot startupBaseline = null;
+    private static volatile boolean receiversRegistered = false;
     private static WeakReference<Dialog> activeReleaseDialog = null;
     private static volatile long lastAutoCheckMs = 0L;
     private static volatile boolean checkRunning = false;
 
     private UpdateManager() {}
+
+    /**
+     * Captures the startup module APK baseline and registers live replacement listeners
+     * so both in-app updates and {@code adb install -r} dev rebuilds are detected reliably.
+     */
+    public static void init(Context context) {
+        if (context == null) return;
+        Context appCtx = context.getApplicationContext();
+        if (appCtx == null) appCtx = context;
+        ensureBaselineCaptured(appCtx);
+        ensureReceiversRegistered(appCtx);
+    }
+
+    private static void ensureBaselineCaptured(Context context) {
+        if (startupBaseline != null || context == null) return;
+        synchronized (UpdateManager.class) {
+            if (startupBaseline != null) return;
+            startupBaseline = ModuleSnapshot.capture(context, MODULE_PACKAGE, Utils.modulePath);
+        }
+    }
+
+    private static void ensureReceiversRegistered(Context appCtx) {
+        if (receiversRegistered || appCtx == null) return;
+        synchronized (UpdateManager.class) {
+            if (receiversRegistered) return;
+            try {
+                BroadcastReceiver moduleUpdatedReceiver = new BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context ctx, Intent intent) {
+                        onModuleUpdatedBroadcast(ctx, intent);
+                    }
+                };
+                IntentFilter moduleFilter = new IntentFilter(ACTION_MODULE_UPDATED);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    appCtx.registerReceiver(moduleUpdatedReceiver, moduleFilter, Context.RECEIVER_EXPORTED);
+                } else {
+                    appCtx.registerReceiver(moduleUpdatedReceiver, moduleFilter);
+                }
+
+                BroadcastReceiver pkgReplacedReceiver = new BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context ctx, Intent intent) {
+                        if (intent == null || intent.getData() == null) return;
+                        if (!MODULE_PACKAGE.equals(intent.getData().getSchemeSpecificPart())) return;
+                        MAIN.post(() -> {
+                            Activity fg = resolveForegroundActivity(null);
+                            if (checkPendingRestart(fg != null ? fg : ctx)) {
+                                Activity cur = fg != null ? fg : resolveForegroundActivity(null);
+                                if (cur != null) showRestartBanner(cur);
+                            }
+                        });
+                    }
+                };
+                IntentFilter pkgFilter = new IntentFilter(Intent.ACTION_PACKAGE_REPLACED);
+                pkgFilter.addDataScheme("package");
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    appCtx.registerReceiver(pkgReplacedReceiver, pkgFilter, Context.RECEIVER_EXPORTED);
+                } else {
+                    appCtx.registerReceiver(pkgReplacedReceiver, pkgFilter);
+                }
+                receiversRegistered = true;
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+    }
+
+    private static void onModuleUpdatedBroadcast(Context ctx, Intent intent) {
+        if (ctx == null || intent == null || !ACTION_MODULE_UPDATED.equals(intent.getAction())) {
+            return;
+        }
+        try {
+            ensureBaselineCaptured(ctx);
+            String newSourceDir = intent.getStringExtra(EXTRA_MODULE_SOURCE_DIR);
+            if (!ModuleSnapshot.isDataAppApkPath(newSourceDir)) return;
+
+            File newApkFile = new File(newSourceDir);
+            if (!newApkFile.isFile()) return;
+            PackageInfo archiveInfo = ctx.getPackageManager().getPackageArchiveInfo(newSourceDir, 0);
+            boolean archiveValid = archiveInfo != null && MODULE_PACKAGE.equals(archiveInfo.packageName);
+            if (!archiveValid) return;
+
+            long archiveVersionCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? archiveInfo.getLongVersionCode()
+                    : archiveInfo.versionCode;
+            String archiveVersionName = archiveInfo.versionName;
+            long newLastUpdateTime = intent.getLongExtra(EXTRA_MODULE_LAST_UPDATE_TIME, 0L);
+
+            if (!ModuleSnapshot.isVerifiedBroadcastReplacement(
+                    startupBaseline,
+                    newSourceDir,
+                    newLastUpdateTime,
+                    archiveVersionCode,
+                    archiveVersionName,
+                    newApkFile.length(),
+                    newApkFile.lastModified(),
+                    true)) {
+                return;
+            }
+
+            String displayTag = intent.getStringExtra(EXTRA_MODULE_DISPLAY_TAG);
+            String label = !TextUtils.isEmpty(displayTag)
+                    ? displayTag.trim()
+                    : formatDetectedVersionLabel(archiveVersionName);
+
+            markModuleInstalledNeedsRestart(ctx.getApplicationContext(), label, "broadcast", true);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
 
     public static State getState() {
         return currentState;
@@ -182,6 +300,7 @@ public final class UpdateManager {
 
     public static void onTelegramResumed(Activity activity) {
         if (activity == null) return;
+        init(activity);
         if (checkPendingRestart(activity)) {
             showRestartBanner(activity);
             return;
@@ -201,6 +320,7 @@ public final class UpdateManager {
 
     public static void onTeleVipOpened(Activity activity) {
         if (activity == null) return;
+        init(activity);
         if (checkPendingRestart(activity)) {
             showRestartBanner(activity);
             UpdateBanner.bringToFrontIfShown(activity);
@@ -287,11 +407,24 @@ public final class UpdateManager {
                 }
             }
 
-            launchedInstallTag = info.tag;
             activity.startActivity(intent);
         } catch (Throwable t) {
             Logger.e(t);
-            Toast.makeText(activity, Translator.get(Keys.UpdateCheckFailed), Toast.LENGTH_SHORT).show();
+            if (!openReleaseFallbackInBrowser(activity, latestRelease)) {
+                Toast.makeText(activity, Translator.get(Keys.UpdateCheckFailed), Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private static boolean openReleaseFallbackInBrowser(Activity activity, ReleaseInfo info) {
+        if (activity == null || info == null || TextUtils.isEmpty(info.htmlUrl)) return false;
+        try {
+            Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl));
+            view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(view);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 
@@ -567,8 +700,9 @@ public final class UpdateManager {
     }
 
     private static boolean downloadApk(ReleaseInfo release, File targetApk, File updateDir, Context appCtx) {
-        File part = new File(updateDir, targetApk.getName() + ".part");
-        deleteQuietly(part);
+        // Keep the .apk suffix on the staging file so PackageManager.getPackageArchiveInfo() works on Android 11+.
+        File staging = new File(updateDir, ".tmp-" + targetApk.getName());
+        deleteQuietly(staging);
         Request req = new Request.Builder()
                 .url(release.apkUrl)
                 .header("User-Agent", "TeleVip-Next/" + BuildConfig.VERSION_NAME)
@@ -577,7 +711,7 @@ public final class UpdateManager {
             if (!resp.isSuccessful()) return false;
             ResponseBody body = resp.body();
             if (body == null) return false;
-            try (InputStream in = body.byteStream(); FileOutputStream out = new FileOutputStream(part)) {
+            try (InputStream in = body.byteStream(); FileOutputStream out = new FileOutputStream(staging)) {
                 byte[] buf = new byte[16 * 1024];
                 int read;
                 while ((read = in.read(buf)) != -1) {
@@ -585,18 +719,18 @@ public final class UpdateManager {
                 }
                 out.flush();
             }
-            if (!verifyDownloadedApk(part, release.apkSize, release.apkSha256, appCtx)) {
-                deleteQuietly(part);
+            if (!verifyDownloadedApk(staging, release.apkSize, release.apkSha256, appCtx)) {
+                deleteQuietly(staging);
                 return false;
             }
             if (targetApk.exists() && !targetApk.delete()) {
-                deleteQuietly(part);
+                deleteQuietly(staging);
                 return false;
             }
-            return part.renameTo(targetApk);
+            return staging.renameTo(targetApk);
         } catch (Throwable t) {
             Logger.e(t);
-            deleteQuietly(part);
+            deleteQuietly(staging);
             return false;
         }
     }
@@ -671,60 +805,64 @@ public final class UpdateManager {
         return new File(cache != null ? cache : appCtx.getFilesDir(), "televip_updates");
     }
 
-    private static boolean checkPendingRestart(Activity activity) {
+    private static boolean checkPendingRestart(Context context) {
         if (currentState == State.INSTALLED_NEEDS_RESTART) return true;
+        if (context == null) return false;
         try {
-            PackageManager pm = activity.getPackageManager();
-            String diskVersionName = null;
-            boolean upgraded = false;
+            ensureBaselineCaptured(context);
+            ModuleSnapshot baseline = startupBaseline;
+            ModuleSnapshot current = ModuleSnapshot.capture(context, MODULE_PACKAGE, Utils.modulePath);
+            ModuleSnapshot.ChangeResult res = ModuleSnapshot.detectChange(baseline, current);
 
-            try {
-                PackageInfo installed = pm.getPackageInfo(MODULE_PACKAGE, 0);
-                if (installed != null) {
-                    long code = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                            ? installed.getLongVersionCode()
-                            : installed.versionCode;
-                    if (code > BuildConfig.VERSION_CODE) {
-                        upgraded = true;
-                        diskVersionName = installed.versionName;
-                    }
+            if (!res.changed) {
+                if (baseline != null && !baseline.pmVisible && current.pmVisible) {
+                    startupBaseline = baseline.withAdoptedPmInfo(current);
                 }
-            } catch (Throwable ignored) {}
-
-            if (!upgraded && Utils.modulePath != null) {
-                File oldModuleFile = new File(Utils.modulePath);
-                if (!oldModuleFile.exists()) {
-                    if (launchedInstallTag != null) {
-                        upgraded = true;
-                        diskVersionName = launchedInstallTag;
-                    }
-                } else {
-                    PackageInfo diskInfo = pm.getPackageArchiveInfo(Utils.modulePath, 0);
-                    if (diskInfo != null) {
-                        long code = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                                ? diskInfo.getLongVersionCode()
-                                : diskInfo.versionCode;
-                        if (code > BuildConfig.VERSION_CODE) {
-                            upgraded = true;
-                            diskVersionName = diskInfo.versionName;
-                        }
-                    }
-                }
+                return false;
             }
 
-            if (upgraded) {
-                String label = !TextUtils.isEmpty(diskVersionName)
-                        ? formatTag(diskVersionName)
-                        : (latestRelease != null ? latestRelease.tag : "");
-                installedNewVersionLabel = label;
-                cleanUpdateDir(resolveUpdateDir(activity.getApplicationContext()));
-                readyApkFile = null;
-                readyApkAuthority = null;
-                updateState(State.INSTALLED_NEEDS_RESTART, latestRelease);
-                return true;
-            }
+            String label = !TextUtils.isEmpty(installedNewVersionLabel)
+                    ? installedNewVersionLabel
+                    : formatDetectedVersionLabel(res.detectedVersionName);
+            markModuleInstalledNeedsRestart(context.getApplicationContext(), label, res.reason, false);
+            return true;
         } catch (Throwable ignored) {}
         return false;
+    }
+
+    private static void markModuleInstalledNeedsRestart(
+            Context appCtx, String label, String reason, boolean showBannerNow) {
+        if (!TextUtils.isEmpty(label)) {
+            installedNewVersionLabel = label;
+        }
+        Logger.w("UpdateManager: detected module replacement (" + reason + ") label=" + installedNewVersionLabel);
+        if (appCtx != null) {
+            cleanUpdateDir(resolveUpdateDir(appCtx));
+        }
+        readyApkFile = null;
+        readyApkAuthority = null;
+        updateState(State.INSTALLED_NEEDS_RESTART, latestRelease);
+        if (showBannerNow) {
+            MAIN.post(() -> {
+                Activity fg = resolveForegroundActivity(null);
+                if (fg != null) {
+                    showRestartBanner(fg);
+                }
+            });
+        }
+    }
+
+    private static String formatDetectedVersionLabel(String detectedVersionName) {
+        if (!TextUtils.isEmpty(detectedVersionName)) {
+            if (detectedVersionName.equals(BuildConfig.VERSION_NAME) && BuildIdentity.isDevBuild()) {
+                return BuildIdentity.formatTag(detectedVersionName) + "-dev";
+            }
+            return BuildIdentity.formatTag(detectedVersionName);
+        }
+        if (BuildIdentity.isDevBuild()) {
+            return "DEV";
+        }
+        return "";
     }
 
     private static void showReadyBanner(Activity activity, ReleaseInfo info) {
@@ -747,8 +885,10 @@ public final class UpdateManager {
         if (activity == null) return;
         String ver = !TextUtils.isEmpty(installedNewVersionLabel)
                 ? installedNewVersionLabel
-                : (latestRelease != null ? latestRelease.tag : "");
-        String title = Translator.get(Keys.UpdateInstalledTitle, ver).trim();
+                : "";
+        String title = Translator.get(Keys.UpdateInstalledTitle, ver)
+                .replaceAll("\\s{2,}", " ")
+                .trim();
         String subtitle = Translator.get(Keys.UpdateInstalledSubtitle);
         String action = Translator.get(Keys.UpdateRestartAction);
         UpdateBanner.show(
@@ -868,12 +1008,7 @@ public final class UpdateManager {
         }
     }
 
-    private static String formatTag(String raw) {
-        String s = raw.trim();
-        return (s.startsWith("v") || s.startsWith("V")) ? s : ("v" + s);
-    }
-
     public static String getCurrentVersionTag() {
-        return "v" + BuildConfig.VERSION_NAME;
+        return BuildIdentity.getDisplayVersionTag();
     }
 }

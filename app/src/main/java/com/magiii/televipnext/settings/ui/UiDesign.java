@@ -603,6 +603,14 @@ public final class UiDesign {
         return new RippleDrawable(ColorStateList.valueOf(rippleColor), null, mask);
     }
 
+    public static int devBadgeTextColor(Palette p) {
+        return (p != null && p.light) ? Color.rgb(180, 83, 9) : Color.rgb(251, 191, 36);
+    }
+
+    public static int devBadgeBgColor(Palette p) {
+        return Color.argb((p != null && p.light) ? 34 : 44, 245, 158, 11);
+    }
+
     /**
      * Attaches a subtle tactile press-scale spring animation to a pill or circle button.
      */

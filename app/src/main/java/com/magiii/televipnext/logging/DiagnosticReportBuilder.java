@@ -10,8 +10,8 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.DisplayMetrics;
 
-import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.Clients.ClientManager;
+import com.magiii.televipnext.updater.BuildIdentity;
 import com.magiii.televipnext.Configs.ConfigItem;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.ConfigPreferences;
@@ -775,17 +775,7 @@ public final class DiagnosticReportBuilder {
     }
 
     private static String resolveModuleVersion(Context ctx) {
-        try {
-            if (ctx != null && Utils.modulePath != null) {
-                PackageInfo pi = ctx.getPackageManager().getPackageArchiveInfo(Utils.modulePath, 0);
-                if (pi != null && pi.versionName != null) {
-                    long code = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                            ? pi.getLongVersionCode() : pi.versionCode;
-                    return "v" + pi.versionName + " (" + code + ")";
-                }
-            }
-        } catch (Throwable ignored) {}
-        return "v" + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")";
+        return BuildIdentity.getDiagnosticVersion();
     }
 
     private static String[] resolveClientVersionPair(Context ctx, String pkg) {

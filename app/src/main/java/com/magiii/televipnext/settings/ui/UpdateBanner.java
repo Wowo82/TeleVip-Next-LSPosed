@@ -24,6 +24,8 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.virtuals.ActionBar.Theme;
 
+import java.util.WeakHashMap;
+
 /**
  * Floating notification banner anchored at the top of the foreground Activity.
  * Designed for 1-tap update installation and 1-tap post-update host restart.
@@ -31,6 +33,7 @@ import com.magiii.televipnext.virtuals.ActionBar.Theme;
 public final class UpdateBanner {
 
     private static final String BANNER_TAG = "televip_update_banner";
+    private static final WeakHashMap<View, String> BANNER_KEYS = new WeakHashMap<>();
 
     private UpdateBanner() {}
 
@@ -47,8 +50,14 @@ public final class UpdateBanner {
             ViewGroup root = activity.findViewById(android.R.id.content);
             if (root == null) return;
 
+            String bannerKey = (isRestartMode ? "R:" : "U:") + title + "|" + subtitle + "|" + actionLabel;
             View existing = root.findViewWithTag(BANNER_TAG);
             if (existing != null) {
+                if (bannerKey.equals(BANNER_KEYS.get(existing)) && existing.getAlpha() > 0.5f) {
+                    existing.bringToFront();
+                    return;
+                }
+                BANNER_KEYS.remove(existing);
                 root.removeView(existing);
             }
 
@@ -230,6 +239,7 @@ public final class UpdateBanner {
             cardLp.topMargin = statusH + dp(activity, 10);
 
             root.addView(card, cardLp);
+            BANNER_KEYS.put(card, bannerKey);
             card.bringToFront();
 
             card.setTranslationY(-dp(activity, 90));
@@ -259,6 +269,7 @@ public final class UpdateBanner {
 
     private static void animateDismiss(View banner, ViewGroup root, Runnable onDismiss) {
         if (banner == null || banner.getParent() != root) return;
+        BANNER_KEYS.remove(banner);
         banner.animate().withEndAction(null).cancel();
         banner.animate()
                 .translationY(-dp(banner.getContext(), 90))
