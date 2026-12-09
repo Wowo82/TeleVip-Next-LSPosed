@@ -43,8 +43,13 @@ public class ClassNames {
     public static final String ALERT_DIALOG_BUTTON_CLICK = "org.telegram.ui.ActionBar.AlertDialog$OnButtonClickListener";
     public static final String UTILITIES = "org.telegram.messenger.Utilities";
     public static final String TL_MESSAGES_AFFECTED = "org.telegram.tgnet.TLRPC$TL_messages_affectedMessages";
+    public static final String TL_MESSAGES_AFFECTED_HISTORY = "org.telegram.tgnet.TLRPC$TL_messages_affectedHistory";
     public static final String TL_CHANNELS_READ_HISTORY = "org.telegram.tgnet.TLRPC$TL_channels_readHistory";
     public static final String TL_MESSAGES_READ_HISTORY = "org.telegram.tgnet.TLRPC$TL_messages_readHistory";
+    public static final String TL_MESSAGES_READ_MENTIONS = "org.telegram.tgnet.TLRPC$TL_messages_readMentions";
+    public static final String TL_MESSAGES_READ_REACTIONS = "org.telegram.tgnet.TLRPC$TL_messages_readReactions";
+    public static final String TL_MESSAGES_READ_POLL_VOTES = "org.telegram.tgnet.TLRPC$TL_messages_readPollVotes";
+    public static final String TL_MESSAGES_READ_SAVED_HISTORY = "org.telegram.tgnet.TLRPC$TL_messages_readSavedHistory";
     public static final String SHARED_CONFIG = "org.telegram.messenger.SharedConfig";
     public static final String TLRPC_CHAT = "org.telegram.tgnet.TLRPC$Chat";
     public static final String TLRPC_USER_FULL = "org.telegram.tgnet.TLRPC$UserFull";

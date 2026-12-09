@@ -43,7 +43,7 @@ public class GhostMode {
                         }
 
                         if (HideSeen.isHideSeenEnabled() && HideSeen.isReadMessageRequest(object)) {
-                            HideSeen.sendFakeReadResponse(param.args[1]);
+                            HideSeen.sendFakeReadResponse(object, param.args[1]);
                             param.setResult(null);
                             return;
                         }

@@ -57,17 +57,19 @@ public class HideSeen {
     }
 
     public static void sendFakeReadResponse(Object onCompleteOrig) {
+        sendFakeReadResponse(null, onCompleteOrig);
+    }
+
+    public static void sendFakeReadResponse(Object request, Object onCompleteOrig) {
         if (onCompleteOrig == null) return;
         try {
-            TLRPC.TL_messages_affectedMessages fakeRes = new TLRPC.TL_messages_affectedMessages();
-            if (fakeRes.getTL_messages_affectedMessages() == null) return;
-            fakeRes.setPts(-1);
-            fakeRes.setPtsCount(0);
+            Object fakeResObj = buildFakeReadResponse(request);
+            if (fakeResObj == null) return;
             RequestDelegate onComplete = new RequestDelegate(onCompleteOrig);
             Runnable runnable = () -> {
                 try {
                     if (onComplete.requestDelegate != null) {
-                        onComplete.run(fakeRes.getTL_messages_affectedMessages(), null);
+                        onComplete.run(fakeResObj, null);
                     }
                 } catch (Throwable e) {
                     Logger.e(e);
@@ -89,6 +91,50 @@ public class HideSeen {
         }
     }
 
+    private static Object buildFakeReadResponse(Object request) {
+        if (request != null && isAffectedHistoryReadRequest(request)) {
+            Object history = createFakeAffectedHistory();
+            if (history != null) {
+                return history;
+            }
+        }
+        TLRPC.TL_messages_affectedMessages fakeRes = new TLRPC.TL_messages_affectedMessages();
+        if (fakeRes.getTL_messages_affectedMessages() == null) return null;
+        fakeRes.setPts(-1);
+        fakeRes.setPtsCount(0);
+        return fakeRes.getTL_messages_affectedMessages();
+    }
+
+    static boolean isAffectedHistoryReadRequest(Object object) {
+        return ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_READ_MENTIONS, "TL_messages_readMentions")
+                || ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_READ_REACTIONS, "TL_messages_readReactions")
+                || ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_READ_POLL_VOTES, "TL_messages_readPollVotes");
+    }
+
+    private static Object createFakeAffectedHistory() {
+        try {
+            Object instance = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_AFFECTED_HISTORY);
+            if (instance == null) return null;
+            setIntFieldSafe(instance, "TLRPC$TL_messages_affectedHistory", "pts", -1);
+            setIntFieldSafe(instance, "TLRPC$TL_messages_affectedHistory", "pts_count", 0);
+            setIntFieldSafe(instance, "TLRPC$TL_messages_affectedHistory", "offset", 0);
+            return instance;
+        } catch (Throwable e) {
+            Logger.e(e);
+            return null;
+        }
+    }
+
+    private static void setIntFieldSafe(Object obj, String classKey, String rawName, int value) {
+        Class<?> cls = obj.getClass();
+        String field = Obfuscate.getFieldName(classKey, rawName);
+        if (ReflectHelper.findFieldIfExists(cls, field) != null) {
+            ReflectHelper.setIntField(obj, field, value);
+        } else if (!rawName.equals(field) && ReflectHelper.findFieldIfExists(cls, rawName) != null) {
+            ReflectHelper.setIntField(obj, rawName, value);
+        }
+    }
+
     public static boolean isTLMessagesReadHistoryRequest(Object object) {
         return ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_READ_HISTORY, "TL_messages_readHistory");
     }
@@ -98,17 +144,26 @@ public class HideSeen {
     }
 
     public static boolean isReadMessageRequest(Object object) {
-        boolean privateHide = ConfigManager.hideSeenPrivateChat.isEnable();
-        boolean channelHide = ConfigManager.hideSeenChannel.isEnable();
+        if (object == null) return false;
+        boolean privateHide = ConfigManager.hideSeenPrivateChat != null && ConfigManager.hideSeenPrivateChat.isEnable();
+        boolean channelHide = ConfigManager.hideSeenChannel != null && ConfigManager.hideSeenChannel.isEnable();
+        if (!privateHide && !channelHide) return false;
 
         boolean readHistory = isTLMessagesReadHistoryRequest(object);
         boolean readDiscussion = ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_READ_DISCUSSION, "TL_messages_readDiscussion");
+        boolean readMentions = ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_READ_MENTIONS, "TL_messages_readMentions");
+        boolean readReactions = ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_READ_REACTIONS, "TL_messages_readReactions");
+        boolean readPollVotes = ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_READ_POLL_VOTES, "TL_messages_readPollVotes");
+        boolean readSavedHistory = ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_READ_SAVED_HISTORY, "TL_messages_readSavedHistory");
         boolean encryptedHistory = ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_READ_ENCRYPTED_HISTORY, "TL_messages_readEncryptedHistory");
         boolean readMessageContents = ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_READ_MESSAGE_CONTENTS, "TL_messages_readMessageContents");
         boolean channelReadMessageContents = ClassLoad.isTlInstance(object, ClassNames.TL_CHANNELS_READ_MESSAGE_CONTENTS, "TL_channels_readMessageContents");
         boolean channelReadHistory = isTLChannelsReadHistoryRequest(object);
 
-        if (!(readHistory || readDiscussion ||
+        boolean peerScoped = readHistory || readDiscussion || readMentions
+                || readReactions || readPollVotes || readSavedHistory;
+
+        if (!(peerScoped ||
                 (privateHide && encryptedHistory) ||
                 (privateHide && readMessageContents) ||
                 (channelHide && channelReadMessageContents) ||
@@ -120,31 +175,72 @@ public class HideSeen {
             return true;
         }
 
-        if (readHistory || readDiscussion) {
-            Class<?> objectClass = object.getClass();
-            String objectName = readHistory ? "TLRPC$TL_messages_readHistory" : "TLRPC$TL_messages_readDiscussion";
-            String peerField = Obfuscate.getFieldName(objectName, "peer");
-            if (ReflectHelper.findFieldIfExists(objectClass, peerField) == null && ReflectHelper.findFieldIfExists(objectClass, "peer") != null) {
-                peerField = "peer";
+        if (peerScoped) {
+            boolean isChannelOrGroup;
+            if (readSavedHistory) {
+                Object parentPeer = readMappedField(object, "TLRPC$TL_messages_readSavedHistory", "parent_peer");
+                Object peer = readMappedField(object, "TLRPC$TL_messages_readSavedHistory", "peer");
+                isChannelOrGroup = isChannelOrGroupInputPeer(parentPeer) || isChannelOrGroupInputPeer(peer);
+            } else {
+                String objectName;
+                if (readHistory) {
+                    objectName = "TLRPC$TL_messages_readHistory";
+                } else if (readDiscussion) {
+                    objectName = "TLRPC$TL_messages_readDiscussion";
+                } else if (readMentions) {
+                    objectName = "TLRPC$TL_messages_readMentions";
+                } else if (readReactions) {
+                    objectName = "TLRPC$TL_messages_readReactions";
+                } else {
+                    objectName = "TLRPC$TL_messages_readPollVotes";
+                }
+                Object peer = readMappedField(object, objectName, "peer");
+                isChannelOrGroup = isChannelOrGroupInputPeer(peer);
             }
-            TLRPC.InputPeer inputPeer = new TLRPC.InputPeer(ReflectHelper.getObjectField(object, peerField));
-
-            boolean isChannelOrGroup =
-                    inputPeer.getChannel_id() > 0 ||
-                            inputPeer.getChat_id() > 0;
-
-            if (privateHide && !channelHide) {
-                return !isChannelOrGroup;
-            }
-
-            if (channelHide && !privateHide) {
-                return isChannelOrGroup;
-            }
-
-            return false;
+            return shouldHidePeerScopedRead(privateHide, channelHide, isChannelOrGroup);
         }
 
         return true;
+    }
+
+    static boolean shouldHidePeerScopedRead(boolean privateHide, boolean channelHide, boolean isChannelOrGroup) {
+        if (privateHide && channelHide) return true;
+        if (privateHide) return !isChannelOrGroup;
+        if (channelHide) return isChannelOrGroup;
+        return false;
+    }
+
+    private static Object readMappedField(Object target, String classKey, String rawFieldName) {
+        if (target == null) return null;
+        Class<?> cls = target.getClass();
+        String field = Obfuscate.getFieldName(classKey, rawFieldName);
+        if (ReflectHelper.findFieldIfExists(cls, field) == null
+                && ReflectHelper.findFieldIfExists(cls, rawFieldName) != null) {
+            field = rawFieldName;
+        }
+        if (ReflectHelper.findFieldIfExists(cls, field) == null) {
+            return null;
+        }
+        return ReflectHelper.getObjectField(target, field);
+    }
+
+    static boolean isChannelOrGroupInputPeer(Object rawPeer) {
+        if (rawPeer == null) return false;
+        long channelId = readLongFieldSafe(rawPeer, "TLRPC$InputPeer", "channel_id");
+        long chatId = readLongFieldSafe(rawPeer, "TLRPC$InputPeer", "chat_id");
+        return channelId > 0 || chatId > 0;
+    }
+
+    private static long readLongFieldSafe(Object target, String classKey, String rawFieldName) {
+        Class<?> cls = target.getClass();
+        String field = Obfuscate.getFieldName(classKey, rawFieldName);
+        if (ReflectHelper.findFieldIfExists(cls, field) != null) {
+            return ReflectHelper.getLongField(target, field);
+        }
+        if (!rawFieldName.equals(field) && ReflectHelper.findFieldIfExists(cls, rawFieldName) != null) {
+            return ReflectHelper.getLongField(target, rawFieldName);
+        }
+        return 0L;
     }
 
     public static void saveReadHistory(Object object) {

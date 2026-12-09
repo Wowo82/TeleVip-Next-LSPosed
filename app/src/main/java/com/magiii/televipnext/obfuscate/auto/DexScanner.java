@@ -965,6 +965,49 @@ public class DexScanner {
         return null;
     }
 
+    public List<String> getReadObjectFieldsAfterConstInt(
+            String classDesc, String methodName, String[] paramDescs,
+            String ownerDesc, int targetConst, int maxFields) {
+        List<String> out = new ArrayList<>();
+        if (maxFields <= 0) return out;
+        MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);
+        if (m == null) return out;
+        DexPart part = m.dex;
+        int insnsSize = validInsnsSize(part, m.codeOff);
+        int insnsOff = m.codeOff + 16;
+        boolean matched = false;
+        int k = 0;
+        while (k < insnsSize && out.size() < maxFields) {
+            int unit = part.buf.getShort(insnsOff + k * 2) & 0xFFFF;
+            int op = unit & 0xFF;
+            if (!matched) {
+                if (matchesConstIntAt(part, insnsOff, k, insnsSize, unit, op, targetConst)) {
+                    matched = true;
+                }
+            } else {
+                if (op == 0x0e || op == 0x0f || op == 0x10 || op == 0x11) {
+                    break;
+                }
+                if (op == 0x14 && k + 2 < insnsSize) {
+                    int val = part.buf.getInt(insnsOff + (k + 1) * 2);
+                    if (isLikelyTlConstructorConst(val)) break;
+                } else if (op == 0x54 && k + 1 < insnsSize) { // iget-object
+                    int fIdx = part.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                    if (fIdx < part.fieldSz) {
+                        int cIdx = part.buf.getShort(part.fieldOff + fIdx * 8) & 0xFFFF;
+                        int nIdx = part.buf.getInt(part.fieldOff + fIdx * 8 + 4);
+                        if (ownerDesc == null || ownerDesc.equals(part.getType(cIdx))) {
+                            String name = part.getString(nIdx);
+                            if (name != null) out.add(name);
+                        }
+                    }
+                }
+            }
+            k += insnWidth(part.buf, insnsOff, k, insnsSize);
+        }
+        return out;
+    }
+
     public String findReadStaticFieldBeforeString(String classDesc, String methodName, String[] paramDescs,
                                                   String targetOwnerDesc, String fieldTypeDesc, String targetString) {
         MethodInfo m = findCodeMethod(classDesc, methodName, paramDescs);

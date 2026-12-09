@@ -403,11 +403,16 @@ final class TgnetMappingResolver {
         ctorTargets.put(0x0e306d3a, ClassNames.TL_MESSAGES_READ_HISTORY);
         ctorTargets.put(0xcc104937, ClassNames.TL_CHANNELS_READ_HISTORY);
         ctorTargets.put(0x84d19185, ClassNames.TL_MESSAGES_AFFECTED);
+        ctorTargets.put(0xb45c69d1, ClassNames.TL_MESSAGES_AFFECTED_HISTORY);
         ctorTargets.put(0x27bcbbfc, ClassNames.TL_INPUT_PEER_CHANNEL);
         ctorTargets.put(0x7f4b690a, ClassNames.TL_MESSAGES_READ_ENCRYPTED_HISTORY);
         ctorTargets.put(0xf731a9f4, ClassNames.TL_MESSAGES_READ_DISCUSSION);
         ctorTargets.put(0x36a73f77, ClassNames.TL_MESSAGES_READ_MESSAGE_CONTENTS);
         ctorTargets.put(0xeab5dc38, ClassNames.TL_CHANNELS_READ_MESSAGE_CONTENTS);
+        ctorTargets.put(0x36e5bf4d, ClassNames.TL_MESSAGES_READ_MENTIONS);
+        ctorTargets.put(0x9ec44f93, ClassNames.TL_MESSAGES_READ_REACTIONS);
+        ctorTargets.put(0x1720b4d8, ClassNames.TL_MESSAGES_READ_POLL_VOTES);
+        ctorTargets.put(0xba4a3b5b, ClassNames.TL_MESSAGES_READ_SAVED_HISTORY);
         ctorTargets.put(0x58943ee2, ClassNames.TL_MESSAGES_SET_TYPING);
         ctorTargets.put(0x791451ed, ClassNames.TL_MESSAGES_SET_ENCRYPTED_TYPING);
         ctorTargets.put(0xa556dac8, ClassNames.TL_STORIES_READ_STORIES);
@@ -678,7 +683,19 @@ final class TgnetMappingResolver {
             }
         }
         if (ctx.classMap.containsKey(ClassNames.TL_MESSAGES_READ_DISCUSSION)) {
-            resolveReadDiscussionPeer(ctx, scanner, found.get(ClassNames.TL_MESSAGES_READ_DISCUSSION));
+            resolveReadPeerField(ctx, scanner, found.get(ClassNames.TL_MESSAGES_READ_DISCUSSION), "TLRPC$TL_messages_readDiscussion");
+        }
+        if (ctx.classMap.containsKey(ClassNames.TL_MESSAGES_READ_MENTIONS)) {
+            resolveReadPeerField(ctx, scanner, found.get(ClassNames.TL_MESSAGES_READ_MENTIONS), "TLRPC$TL_messages_readMentions");
+        }
+        if (ctx.classMap.containsKey(ClassNames.TL_MESSAGES_READ_REACTIONS)) {
+            resolveReadPeerField(ctx, scanner, found.get(ClassNames.TL_MESSAGES_READ_REACTIONS), "TLRPC$TL_messages_readReactions");
+        }
+        if (ctx.classMap.containsKey(ClassNames.TL_MESSAGES_READ_POLL_VOTES)) {
+            resolveReadPeerField(ctx, scanner, found.get(ClassNames.TL_MESSAGES_READ_POLL_VOTES), "TLRPC$TL_messages_readPollVotes");
+        }
+        if (ctx.classMap.containsKey(ClassNames.TL_MESSAGES_READ_SAVED_HISTORY)) {
+            resolveReadSavedHistoryPeers(ctx, scanner, found.get(ClassNames.TL_MESSAGES_READ_SAVED_HISTORY), 0xba4a3b5b);
         }
         String affectedDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_AFFECTED)
                 ? found.get(ClassNames.TL_MESSAGES_AFFECTED) : null;
@@ -692,6 +709,23 @@ final class TgnetMappingResolver {
             if (intFields.size() >= 2) {
                 ctx.addField("TLRPC$TL_messages_affectedMessages", "pts", intFields.get(0));
                 ctx.addField("TLRPC$TL_messages_affectedMessages", "pts_count", intFields.get(1));
+            }
+        }
+        String affectedHistDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_AFFECTED_HISTORY)
+                ? found.get(ClassNames.TL_MESSAGES_AFFECTED_HISTORY) : null;
+        if (affectedHistDesc != null) {
+            if (!MappingContext.hasFieldNamed(scanner, affectedHistDesc, "pts")) {
+                List<String> intFields = new ArrayList<>();
+                for (DexScanner.FieldInfo f : scanner.getFields(affectedHistDesc)) {
+                    if (!f.isStatic && "I".equals(f.typeDesc)) {
+                        intFields.add(f.name);
+                    }
+                }
+                if (intFields.size() >= 3) {
+                    ctx.addField("TLRPC$TL_messages_affectedHistory", "pts", intFields.get(0));
+                    ctx.addField("TLRPC$TL_messages_affectedHistory", "pts_count", intFields.get(1));
+                    ctx.addField("TLRPC$TL_messages_affectedHistory", "offset", intFields.get(2));
+                }
             }
         }
 
@@ -1042,14 +1076,37 @@ final class TgnetMappingResolver {
         return fallback;
     }
 
-    private static void resolveReadDiscussionPeer(
-            MappingContext ctx, DexScanner scanner, String readDiscDesc) {
-        if (readDiscDesc == null) return;
+    private static void resolveReadPeerField(
+            MappingContext ctx, DexScanner scanner, String readDesc, String keyPrefix) {
+        if (readDesc == null || MappingContext.hasFieldNamed(scanner, readDesc, "peer")) return;
         String resolvedInputPeerDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
-        for (DexScanner.FieldInfo f : scanner.getFields(readDiscDesc)) {
+        for (DexScanner.FieldInfo f : scanner.getFields(readDesc)) {
             if (f.isStatic) continue;
             if (resolvedInputPeerDesc.equals(f.typeDesc)) {
-                ctx.addField("TLRPC$TL_messages_readDiscussion", "peer", f.name);
+                ctx.addField(keyPrefix, "peer", f.name);
+                return;
+            }
+        }
+    }
+
+    private static void resolveReadSavedHistoryPeers(
+            MappingContext ctx, DexScanner scanner, String savedHistDesc, int ctorId) {
+        if (savedHistDesc == null) return;
+        if (MappingContext.hasFieldNamed(scanner, savedHistDesc, "parent_peer")
+                && MappingContext.hasFieldNamed(scanner, savedHistDesc, "peer")) {
+            return;
+        }
+        for (DexScanner.MethodInfo m : scanner.getMethods(savedHistDesc)) {
+            if (m.codeOff == 0 || m.isStatic || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || m.name.startsWith("<")) {
+                continue;
+            }
+            if (!m.containsConstInt(ctorId)) continue;
+            List<String> fields = scanner.getReadObjectFieldsAfterConstInt(
+                    savedHistDesc, m.name, m.paramDescs, savedHistDesc, ctorId, 2);
+            if (fields.size() >= 2) {
+                ctx.addField("TLRPC$TL_messages_readSavedHistory", "parent_peer", fields.get(0));
+                ctx.addField("TLRPC$TL_messages_readSavedHistory", "peer", fields.get(1));
                 return;
             }
         }
