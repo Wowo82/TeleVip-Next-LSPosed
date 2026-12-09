@@ -13,6 +13,7 @@ import java.util.Arrays;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -40,6 +41,73 @@ public class ForwardAsCopyHelperTest {
 
     private static final class FakePhotoSizeProgressive extends FakePhotoSize {
         ArrayList<Integer> sizes = new ArrayList<>();
+    }
+
+    private static class FakeInputUser {
+        long user_id;
+        long access_hash;
+
+        FakeInputUser(long userId, long accessHash) {
+            this.user_id = userId;
+            this.access_hash = accessHash;
+        }
+    }
+
+    private static final class TL_inputUserSelf {}
+
+    private static final class TL_inputUserEmpty extends FakeInputUser {
+        TL_inputUserEmpty() {
+            super(0L, 0L);
+        }
+    }
+
+    private static final class FakePeer {
+        long user_id;
+        long channel_id;
+        long chat_id;
+    }
+
+    private static final class FakeFwdHeader {
+        FakePeer from_id;
+        String from_name;
+        String post_author;
+    }
+
+    private static final class FakeUser {
+        String first_name;
+        String last_name;
+        String username;
+
+        FakeUser(String firstName, String lastName, String username) {
+            this.first_name = firstName;
+            this.last_name = lastName;
+            this.username = username;
+        }
+    }
+
+    private static final class FakeChat {
+        String title;
+        String username;
+
+        FakeChat(String title, String username) {
+            this.title = title;
+            this.username = username;
+        }
+    }
+
+    private static final class FakeMessagesController {
+        FakeUser user;
+        FakeChat chat;
+
+        @SuppressWarnings("unused")
+        Object getUser(Long id) {
+            return id != null && id == 777L ? user : null;
+        }
+
+        @SuppressWarnings("unused")
+        Object getChat(Long id) {
+            return id != null && id == 888L ? chat : null;
+        }
     }
 
     private File writeBytes(String name, byte[] data) throws Exception {
@@ -256,5 +324,60 @@ public class ForwardAsCopyHelperTest {
         assertEquals(
                 ForwardAsCopyHelper.RESULT_OK,
                 ForwardAsCopyHelper.classifyUnsupportedFallbackResult(false, false));
+    }
+
+    @Test
+    public void isValidInputUserRejectsEmptyAndMissingAccessHash() {
+        assertFalse(ForwardAsCopyHelper.isValidInputUser(null));
+        assertTrue(ForwardAsCopyHelper.isValidInputUser(new TL_inputUserSelf()));
+        assertFalse(ForwardAsCopyHelper.isValidInputUser(new TL_inputUserEmpty()));
+        assertFalse(ForwardAsCopyHelper.isValidInputUser(new FakeInputUser(12345L, 0L)));
+        assertFalse(ForwardAsCopyHelper.isValidInputUser(new FakeInputUser(0L, 98765L)));
+        assertTrue(ForwardAsCopyHelper.isValidInputUser(new FakeInputUser(12345L, 98765L)));
+    }
+
+    @Test
+    public void resolveForwardedSenderHandlesUserChannelAndHiddenFromName() {
+        assertNull(ForwardAsCopyHelper.resolveForwardedSender(null, null));
+
+        FakeMessagesController mc = new FakeMessagesController();
+        FakeUser alice = new FakeUser("Alice", "Smith", "alice_pub");
+        FakeChat news = new FakeChat("Daily News", "dailynews");
+        mc.user = alice;
+        mc.chat = news;
+
+        // 1. Hidden-account forward (from_name only, no from_id) -> plain name, no broken user link
+        FakeFwdHeader hidden = new FakeFwdHeader();
+        hidden.from_name = "  Hidden Author  ";
+        ForwardAsCopyHelper.ResolvedSender hiddenRes = ForwardAsCopyHelper.resolveForwardedSender(mc, hidden);
+        assertNotNull(hiddenRes);
+        assertEquals("Hidden Author", hiddenRes.name);
+        assertNull(hiddenRes.url);
+        assertNull(hiddenRes.user);
+
+        // 2. Forwarded from a user peer
+        FakeFwdHeader fromUser = new FakeFwdHeader();
+        fromUser.from_id = new FakePeer();
+        fromUser.from_id.user_id = 777L;
+        ForwardAsCopyHelper.ResolvedSender userRes = ForwardAsCopyHelper.resolveForwardedSender(mc, fromUser);
+        assertNotNull(userRes);
+        assertEquals("Alice Smith", userRes.name);
+        assertEquals("https://t.me/alice_pub", userRes.url);
+        assertSame(alice, userRes.user);
+
+        // 3. Forwarded from a channel peer
+        FakeFwdHeader fromChan = new FakeFwdHeader();
+        fromChan.from_id = new FakePeer();
+        fromChan.from_id.channel_id = 888L;
+        ForwardAsCopyHelper.ResolvedSender chanRes = ForwardAsCopyHelper.resolveForwardedSender(mc, fromChan);
+        assertNotNull(chanRes);
+        assertEquals("Daily News", chanRes.name);
+        assertEquals("https://t.me/dailynews", chanRes.url);
+        assertNull(chanRes.user);
+
+        // 4. Blank from_name yields null so caller falls back cleanly
+        FakeFwdHeader blank = new FakeFwdHeader();
+        blank.from_name = "   ";
+        assertNull(ForwardAsCopyHelper.resolveForwardedSender(mc, blank));
     }
 }

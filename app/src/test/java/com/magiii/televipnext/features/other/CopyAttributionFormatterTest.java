@@ -270,4 +270,37 @@ public class CopyAttributionFormatterTest {
         assertTrue(CopyAttributionFormatter.shouldShowForwardPicker(true, false));
         assertFalse(CopyAttributionFormatter.shouldShowForwardPicker(true, true));
     }
+
+    @Test
+    public void hiddenAccountForwardedSenderOmitsMentionEntityWhilePreservingChatLink() {
+        CopyAttributionFormatter.SourceMeta hiddenMeta = new CopyAttributionFormatter.SourceMeta(
+                "Hidden Sender",
+                null,
+                false,
+                "Private Group",
+                "https://t.me/c/12345/99",
+                99,
+                SAMPLE_EPOCH,
+                UTC);
+        CopyAttributionFormatter.FormattedHeader header = CopyAttributionFormatter.format(
+                cfg(true, true, true, true, true, true,
+                        CopyAttributionFormatter.PREFIX_FORWARDED,
+                        CopyAttributionFormatter.STYLE_ITALIC,
+                        CopyAttributionFormatter.POS_TOP,
+                        CopyAttributionFormatter.SPACING_BLANK_LINE),
+                hiddenMeta);
+        assertNotNull(header);
+        assertEquals(
+                "Forwarded from Hidden Sender in Private Group (#99) [2026-11-30 11:42]",
+                header.headerText);
+        assertEquals(2, header.entities.size());
+        assertEquals(CopyAttributionFormatter.EntityKind.ITALIC, header.entities.get(0).kind);
+        assertEquals(CopyAttributionFormatter.EntityKind.TEXT_URL, header.entities.get(1).kind);
+        assertEquals("https://t.me/c/12345/99", header.entities.get(1).url);
+        assertEquals(
+                "Private Group (#99)",
+                header.headerText.substring(
+                        header.entities.get(1).offset,
+                        header.entities.get(1).offset + header.entities.get(1).length));
+    }
 }
