@@ -7,6 +7,9 @@ import org.junit.After;
 import org.junit.Test;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -22,7 +25,7 @@ public class ConfigItemNativeOverrideTest {
     }
 
     @Test
-    public void lockedNativeItemSuppressesStateUntilExperimentalUnlocked() {
+    public void nativeEquivalentItemRemainsToggleableInDefaultAndExperimentalModes() {
         ConfigManager.setAllowNativeClientFeatures(false);
         final int[] runCount = {0};
         ConfigItem item = new ConfigItem(ConfigItem.SWITCH, "HidePhone", true, () -> runCount[0]++);
@@ -30,16 +33,6 @@ public class ConfigItemNativeOverrideTest {
         item.setNativeTarget(target);
 
         assertFalse(ConfigManager.isAllowNativeClientFeatures());
-        assertTrue(item.hasNativeEquivalent());
-        assertTrue(item.isNativeBuiltIn());
-        assertFalse(item.isEnable());
-
-        item.setEnable(false);
-        item.run();
-        assertEquals(0, runCount[0]);
-
-        ConfigManager.setAllowNativeClientFeatures(true);
-        assertTrue(ConfigManager.isAllowNativeClientFeatures());
         assertTrue(item.hasNativeEquivalent());
         assertFalse(item.isNativeBuiltIn());
         assertTrue(item.isEnable());
@@ -52,15 +45,18 @@ public class ConfigItemNativeOverrideTest {
         item.setEnable(true);
         assertTrue(item.isEnable());
 
-        ConfigManager.setAllowNativeClientFeatures(false);
-        assertTrue(item.isNativeBuiltIn());
-        assertFalse(item.isEnable());
+        ConfigManager.setAllowNativeClientFeatures(true);
+        assertTrue(ConfigManager.isAllowNativeClientFeatures());
+        assertTrue(item.hasNativeEquivalent());
+        assertFalse(item.isNativeBuiltIn());
+        assertTrue(item.isEnable());
+
         item.run();
-        assertEquals(1, runCount[0]);
+        assertEquals(2, runCount[0]);
     }
 
     @Test
-    public void expandableChildrenRespectExperimentalOverride() {
+    public void expandableChildrenStayActiveWhilePreservingNativeEquivalentMetadata() {
         ConfigManager.setAllowNativeClientFeatures(false);
         NativeFeatureTarget target = NativeFeatureTarget.fragment("com.example.NativeTabs").build();
 
@@ -73,33 +69,152 @@ public class ConfigItemNativeOverrideTest {
                 "HideBottomBarTabs",
                 Arrays.asList(childEnabled, childDisabled));
 
-        assertTrue(parent.isAllSwitchChildrenNative());
-        assertTrue(parent.hasAllSwitchChildrenNativeEquivalent());
-        assertNotNull(parent.getUnifiedNativeChildrenTarget());
-        assertNotNull(parent.getUnifiedNativeEquivalentChildrenTarget());
-        assertEquals(0, parent.getActiveSwitchChildCount());
-        assertFalse(parent.isEnable());
-
-        ConfigManager.setAllowNativeClientFeatures(true);
-        parent.syncEnableFromChildren();
-
         assertFalse(parent.isAllSwitchChildrenNative());
         assertTrue(parent.hasAllSwitchChildrenNativeEquivalent());
         assertNull(parent.getUnifiedNativeChildrenTarget());
         assertNotNull(parent.getUnifiedNativeEquivalentChildrenTarget());
         assertEquals(2, parent.getActiveSwitchChildCount());
         assertEquals(1, parent.getEnabledActiveSwitchChildCount());
-        assertTrue(parent.isEnable());
-
-        ConfigManager.setAllowNativeClientFeatures(false);
         parent.syncEnableFromChildren();
+        assertTrue(parent.isEnable());
+    }
 
-        assertTrue(parent.isAllSwitchChildrenNative());
-        assertTrue(parent.hasAllSwitchChildrenNativeEquivalent());
-        assertNotNull(parent.getUnifiedNativeEquivalentChildrenTarget());
-        assertNotNull(parent.getUnifiedNativeChildrenTarget());
-        assertEquals(0, parent.getActiveSwitchChildCount());
-        assertFalse(parent.isEnable());
+    @Test
+    public void registryHasAnyForClientMatchesClientsWithAndWithoutNativeFeatures() {
+        ClientManager.Client[] noNativeClients = {
+                ClientManager.Client.Telegram,
+                ClientManager.Client.TelegramWeb,
+                ClientManager.Client.TelegramBeta,
+                ClientManager.Client.Nicegram,
+                ClientManager.Client.XPlus,
+                ClientManager.Client.Turrit
+        };
+        for (ClientManager.Client client : noNativeClients) {
+            assertFalse("Expected no native features for " + client,
+                    NativeFeatureRegistry.hasAnyForClient(client));
+        }
+
+        ClientManager.Client[] nativeClients = {
+                ClientManager.Client.Nagram,
+                ClientManager.Client.NagramXF,
+                ClientManager.Client.Nekogram,
+                ClientManager.Client.Momogram,
+                ClientManager.Client.ExteraGram,
+                ClientManager.Client.Cherrygram,
+                ClientManager.Client.forkgram,
+                ClientManager.Client.forkgramBeta,
+                ClientManager.Client.ForkgramClassic,
+                ClientManager.Client.TelegramPlus,
+                ClientManager.Client.Telegraph,
+                ClientManager.Client.iMe,
+                ClientManager.Client.iMeWeb,
+                ClientManager.Client.Mercurygram,
+                ClientManager.Client.EntinyGram
+        };
+        for (ClientManager.Client client : nativeClients) {
+            assertTrue("Expected native features for " + client,
+                    NativeFeatureRegistry.hasAnyForClient(client));
+        }
+    }
+
+    @Test
+    public void disableTeleVipItemsForTargetDisablesAllItemsSharingNativeTarget() {
+        NativeFeatureTarget sharedStories = NativeFeatureTarget.fragment("com.example.Stories").build();
+        NativeFeatureTarget otherTarget = NativeFeatureTarget.fragment("com.example.Other").build();
+
+        ConfigItem storyA = new ConfigItem(ConfigItem.SWITCH, Keys.HideStoriesChatList, true, null)
+                .setNativeTarget(sharedStories);
+        ConfigItem storyB = new ConfigItem(ConfigItem.SWITCH, Keys.HideStoriesRings, true, null)
+                .setNativeTarget(sharedStories);
+        ConfigItem unrelated = new ConfigItem(ConfigItem.SWITCH, Keys.HideTyping, true, null)
+                .setNativeTarget(otherTarget);
+
+        ConfigItem childA = new ConfigItem(ConfigItem.SWITCH, Keys.HideStoriesProfile, true, null)
+                .setNativeTarget(sharedStories);
+        ConfigItem childKeep = new ConfigItem(ConfigItem.SWITCH, Keys.HideOnline, true, null)
+                .setNativeTarget(otherTarget);
+        ConfigItem group = new ConfigItem(
+                ConfigItem.EXPANDABLE_SWITCH, "GroupKey", Arrays.asList(childA, childKeep));
+        group.syncEnableFromChildren();
+
+        List<ConfigItem> roots = Arrays.asList(storyA, storyB, unrelated, group);
+        Set<String> affected = ConfigManager.disableTeleVipItemsForTarget(roots, sharedStories);
+
+        assertFalse(storyA.isEnable());
+        assertFalse(storyB.isEnable());
+        assertFalse(childA.isEnable());
+        assertTrue(unrelated.isEnable());
+        assertTrue(childKeep.isEnable());
+        assertTrue(group.isEnable());
+
+        assertTrue(affected.contains(Keys.HideStoriesChatList));
+        assertTrue(affected.contains(Keys.HideStoriesRings));
+        assertTrue(affected.contains(Keys.HideStoriesProfile));
+        assertTrue(affected.contains("GroupKey"));
+        assertFalse(affected.contains(Keys.HideTyping));
+        assertFalse(affected.contains(Keys.HideOnline));
+    }
+
+    @Test
+    public void reconcileMutualExclusionDisablesTeleVipDuplicateWhenNormalAndAllowsBothInExperimental() {
+        NativeFeatureTarget nativeOnTarget = NativeFeatureTarget.fragment("com.example.On").build();
+        NativeFeatureTarget nativeOffTarget = NativeFeatureTarget.fragment("com.example.Off").build();
+        NativeFeatureTarget nativeUnknownTarget = NativeFeatureTarget.fragment("com.example.Unknown").build();
+
+        ConfigItem conflictSwitch = new ConfigItem(ConfigItem.SWITCH, Keys.HideTyping, true, null)
+                .setNativeTarget(nativeOnTarget);
+        ConfigItem safeOffSwitch = new ConfigItem(ConfigItem.SWITCH, Keys.HideOnline, true, null)
+                .setNativeTarget(nativeOffTarget);
+        ConfigItem safeUnknownSwitch = new ConfigItem(ConfigItem.SWITCH, Keys.HideProxySponsor, true, null)
+                .setNativeTarget(nativeUnknownTarget);
+        final int[] phoneMode = {1};
+        ConfigItem inlineConflict = new ConfigItem(ConfigItem.TEXT, Keys.HidePhone) {
+            @Override
+            public int getIntValue() {
+                return phoneMode[0];
+            }
+
+            @Override
+            public void setIntValue(int value) {
+                phoneMode[0] = value;
+            }
+        }.setNativeTarget(nativeOnTarget);
+        ConfigItem childConflict = new ConfigItem(ConfigItem.SWITCH, Keys.HideSeenPrivateChat, true, null)
+                .setNativeTarget(nativeOnTarget);
+        ConfigItem group = new ConfigItem(
+                ConfigItem.EXPANDABLE_SWITCH, Keys.HideSeen, Collections.singletonList(childConflict));
+        group.syncEnableFromChildren();
+
+        List<ConfigItem> roots = Arrays.asList(
+                conflictSwitch, safeOffSwitch, safeUnknownSwitch, inlineConflict, group);
+
+        // Experimental ON: allow both TeleVip and native simultaneously (no auto-disable)
+        ConfigManager.setAllowNativeClientFeatures(true);
+        Set<String> experimentalDisabled = ConfigManager.reconcileMutualExclusion(roots, t ->
+                t == nativeOnTarget ? Boolean.TRUE : (t == nativeOffTarget ? Boolean.FALSE : null));
+        assertTrue(experimentalDisabled.isEmpty());
+        assertTrue(conflictSwitch.isEnable());
+        assertEquals(1, inlineConflict.getIntValue());
+        assertTrue(childConflict.isEnable());
+        assertTrue(group.isEnable());
+
+        // Normal mode (Experimental OFF): auto-disable TeleVip duplicates where native is ON
+        ConfigManager.setAllowNativeClientFeatures(false);
+        Set<String> normalDisabled = ConfigManager.reconcileMutualExclusion(roots, t ->
+                t == nativeOnTarget ? Boolean.TRUE : (t == nativeOffTarget ? Boolean.FALSE : null));
+        assertFalse(conflictSwitch.isEnable());
+        assertEquals(0, inlineConflict.getIntValue());
+        assertFalse(childConflict.isEnable());
+        assertFalse(group.isEnable());
+        assertTrue(safeOffSwitch.isEnable());
+        assertTrue(safeUnknownSwitch.isEnable());
+
+        assertTrue(normalDisabled.contains(Keys.HideTyping));
+        assertTrue(normalDisabled.contains(Keys.HidePhone));
+        assertTrue(normalDisabled.contains(Keys.HideSeenPrivateChat));
+        assertTrue(normalDisabled.contains(Keys.HideSeen));
+        assertFalse(normalDisabled.contains(Keys.HideOnline));
+        assertFalse(normalDisabled.contains(Keys.HideProxySponsor));
     }
 
     @Test

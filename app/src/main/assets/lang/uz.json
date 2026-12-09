@@ -1,7 +1,7 @@
 {
   "Age": "Yoshi",
-  "AllowNativeClientFeatures": "Mijozning oʻrnatilgan funksiyalarini ochish",
-  "AllowNativeClientFeaturesDesc": "Ushbu Telegram mijozida allaqachon mavjud boʻlgan TeleVip Next parametrlarini yoqishga ruxsat beradi. Ikkalasi bir vaqtda yoqilsa, ziddiyat yuzaga kelishi mumkin.",
+  "AllowNativeClientFeatures": "O‘rnatilgan funksiyalar bilan birga yoqishga ruxsat berish",
+  "AllowNativeClientFeaturesDesc": "TeleVip Next sozlamalarini va ushbu mijozning o‘rnatilgan muqobillarini bir vaqtda yoqishga ruxsat beradi. O‘chiq bo‘lsa, birini yoqish ikkinchisini avtomatik o‘chiradi.",
   "AlwaysShowDownloads": "Yuklanmalarni doim koʻrsatish",
   "AlwaysShowDownloadsDesc": "Suhbatlar roʻyxatining yuqori panelida yuklanmalar belgisini doim koʻrsatib turadi",
   "AlwaysShowProxy": "Proksini doim koʻrsatish",

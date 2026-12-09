@@ -1,7 +1,7 @@
 {
   "Age": "Tuổi tài khoản",
-  "AllowNativeClientFeatures": "Mở khóa tính năng client đã có",
-  "AllowNativeClientFeaturesDesc": "Cho phép bật các tùy chọn TeleVip Next dù client Telegram này đã tích hợp sẵn. Có thể xung đột nếu bật song song cả hai.",
+  "AllowNativeClientFeatures": "Cho phép bật song song tính năng gốc",
+  "AllowNativeClientFeaturesDesc": "Cho phép bật đồng thời cả tùy chọn TeleVip Next lẫn tính năng tương ứng có sẵn của client. Khi tắt, bật cái này sẽ tự động tắt cái kia.",
   "AlwaysShowDownloads": "Luôn hiện nút Tải xuống",
   "AlwaysShowDownloadsDesc": "Luôn hiển thị biểu tượng tải xuống trên thanh trên cùng của danh sách chat",
   "AlwaysShowProxy": "Luôn hiện Proxy",

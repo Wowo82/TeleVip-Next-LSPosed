@@ -1,7 +1,7 @@
 {
   "Age": "Yaş",
-  "AllowNativeClientFeatures": "Daxili müştəri funksiyalarını aç",
-  "AllowNativeClientFeaturesDesc": "Bu Telegram müştərisində artıq mövcud olan TeleVip Next seçimlərini aktivləşdirməyə icazə verin. Hər ikisi eyni vaxtda aktiv olarsa toqquşma yarana bilər.",
+  "AllowNativeClientFeatures": "Daxili funksiyalarla birlikdə icazə ver",
+  "AllowNativeClientFeaturesDesc": "TeleVip Next seçimlərini və bu klientin daxili analoqlarını eyni vaxtda aktivləşdirməyə icazə verir. Söndürüldükdə birini açmaq digərini avtomatik söndürür.",
   "AlwaysShowDownloads": "Endirmələri həmişə göstər",
   "AlwaysShowDownloadsDesc": "Söhbət siyahısının yuxarı panelində endirmələr ikonunu həmişə görünür saxlayır",
   "AlwaysShowProxy": "Proksini həmişə göstər",

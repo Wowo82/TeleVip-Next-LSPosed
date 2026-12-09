@@ -1,7 +1,7 @@
 {
   "Age": "Ancienneté",
-  "AllowNativeClientFeatures": "Déverrouiller les fonctions intégrées",
-  "AllowNativeClientFeaturesDesc": "Autorise l'activation des options TeleVip Next déjà intégrées à ce client Telegram. Peut provoquer des conflits si les deux sont activées en même temps.",
+  "AllowNativeClientFeatures": "Autoriser l'activation simultanée des fonctions natives",
+  "AllowNativeClientFeaturesDesc": "Permet d'activer en même temps les options de TeleVip Next et leurs équivalents intégrés à ce client. Lorsque désactivé, activer l'une désactive automatiquement l'autre.",
   "AlwaysShowDownloads": "Toujours afficher les téléchargements",
   "AlwaysShowDownloadsDesc": "Garde l'icône des téléchargements toujours visible dans la barre supérieure de la liste des discussions",
   "AlwaysShowProxy": "Toujours afficher le proxy",

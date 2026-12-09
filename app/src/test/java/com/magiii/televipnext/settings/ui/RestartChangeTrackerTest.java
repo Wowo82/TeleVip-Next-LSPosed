@@ -76,7 +76,7 @@ public class RestartChangeTrackerTest {
     }
 
     @Test
-    public void ignoresNativeLockedRestartRequiredItems() {
+    public void tracksRestartRequiredItemsWithNativeEquivalentsInNormalMode() {
         ConfigManager.setAllowNativeClientFeatures(false);
         NativeFeatureTarget target = NativeFeatureTarget.fragment("com.example.NativeScreen").build();
         ConfigItem nativeRestart = new ConfigItem(ConfigItem.SWITCH, "HidePhone", true, true, null)
@@ -85,13 +85,14 @@ public class RestartChangeTrackerTest {
 
         RestartChangeTracker tracker = new RestartChangeTracker();
         tracker.captureBaseline(items);
-
-        // Even though underlying preference was true while locked (isEnable() == false),
-        // locked native item must not report pending changes.
         assertFalse(tracker.hasPendingChanges(items));
 
-        // Unlocking experimental mode reveals the underlying true state vs captured false baseline
-        ConfigManager.setAllowNativeClientFeatures(true);
+        // Auto-disabling TeleVip when enabling the native option is detected as a pending restart change
+        nativeRestart.setEnable(false);
         assertTrue(tracker.hasPendingChanges(items));
+
+        // Re-enabling restores baseline state
+        nativeRestart.setEnable(true);
+        assertFalse(tracker.hasPendingChanges(items));
     }
 }

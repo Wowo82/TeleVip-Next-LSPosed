@@ -1,7 +1,7 @@
 {
   "Age": "Usia Akun",
-  "AllowNativeClientFeatures": "Buka Fitur Bawaan Klien",
-  "AllowNativeClientFeaturesDesc": "Izinkan mengaktifkan opsi TeleVip Next yang sudah tersedia di klien Telegram ini. Dapat menimbulkan konflik jika keduanya aktif bersamaan.",
+  "AllowNativeClientFeatures": "Izinkan Fitur Bawaan Secara Bersamaan",
+  "AllowNativeClientFeaturesDesc": "Mengizinkan opsi TeleVip Next dan fitur bawaan klien yang setara diaktifkan secara bersamaan. Jika nonaktif, mengaktifkan salah satunya akan otomatis menonaktifkan yang lain.",
   "AlwaysShowDownloads": "Selalu Tampilkan Unduhan",
   "AlwaysShowDownloadsDesc": "Selalu tampilkan ikon unduhan di bilah atas daftar chat.",
   "AlwaysShowProxy": "Selalu Tampilkan Tombol Proxy",

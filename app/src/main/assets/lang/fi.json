@@ -1,7 +1,7 @@
 {
   "Age": "Ikä",
-  "AllowNativeClientFeatures": "Avaa asiakasohjelman sisäiset ominaisuudet",
-  "AllowNativeClientFeaturesDesc": "Sallii sellaisten TeleVip Next -asetusten käyttöönoton, jotka ovat jo tässä Telegram-sovelluksessa. Voi aiheuttaa ristiriitoja, jos molemmat ovat käytössä yhtä aikaa.",
+  "AllowNativeClientFeatures": "Salli sisäänrakennettujen toimintojen samanaikaisuus",
+  "AllowNativeClientFeaturesDesc": "Sallii TeleVip Next -valintojen ja tämän asiakasohjelman sisäänrakennettujen vastineiden käyttämisen samanaikaisesti. Kun asetus on pois päältä, toisen kytkeminen päälle poistaa toisen käytöstä automaattisesti.",
   "AlwaysShowDownloads": "Näytä lataukset aina",
   "AlwaysShowDownloadsDesc": "Pidä latausten kuvake aina näkyvissä keskustelulistan yläpalkissa",
   "AlwaysShowProxy": "Näytä proxy aina",

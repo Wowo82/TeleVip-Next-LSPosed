@@ -1,7 +1,7 @@
 {
   "Age": "အသုံးပြုမှု ကာလ",
-  "AllowNativeClientFeatures": "Client တွင်ပါပြီးသား လုပ်ဆောင်ချက်များ ဖွင့်ရန်",
-  "AllowNativeClientFeaturesDesc": "ဤ Telegram client တွင် ပါဝင်ပြီးသားဖြစ်သော TeleVip Next ရွေးချယ်မှုများကိုပါ ဖွင့်ခွင့်ပြုမည်။ နှစ်ခုလုံး တစ်ပြိုင်နက်ဖွင့်ထားပါက ပဋိပက္ခဖြစ်နိုင်သည်။",
+  "AllowNativeClientFeatures": "Built-in လုပ်ဆောင်ချက်များကို တစ်ပြိုင်နက် ခွင့်ပြုမည်",
+  "AllowNativeClientFeaturesDesc": "TeleVip Next ရွေးချယ်မှုများနှင့် ဤ client တွင် ပါဝင်ပြီးသား တူညီသော လုပ်ဆောင်ချက်များကို တစ်ပြိုင်နက် ဖွင့်ခွင့်ပြုသည်။ ပိတ်ထားပါက တစ်ခုဖွင့်လျှင် နောက်တစ်ခု အလိုအလျောက် ပိတ်သွားမည်။",
   "AlwaysShowDownloads": "ဒေါင်းလုဒ်များ အမြဲပြရန်",
   "AlwaysShowDownloadsDesc": "စကားဝိုင်းစာရင်း အပေါ်ဘားရှိ ဒေါင်းလုဒ်ပုံစံကို အမြဲပြသည်",
   "AlwaysShowProxy": "Proxy အမြဲပြရန်",

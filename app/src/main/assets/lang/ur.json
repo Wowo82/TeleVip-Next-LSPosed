@@ -1,7 +1,7 @@
 {
   "Age": "عمر",
-  "AllowNativeClientFeatures": "کلائنٹ کے بلٹ ان فیچرز کھولیں",
-  "AllowNativeClientFeaturesDesc": "اس ٹیلیگرام کلائنٹ میں پہلے سے موجود TeleVip Next آپشنز کو فعال کرنے کی اجازت دیں۔ دونوں ایک ساتھ فعال ہونے پر ٹکراؤ ہو سکتا ہے۔",
+  "AllowNativeClientFeatures": "بلٹ ان فیچرز کے ساتھ بیک وقت اجازت دیں",
+  "AllowNativeClientFeaturesDesc": "TeleVip Next کے اختیارات اور اس کلائنٹ کے بلٹ ان متبادل فیچرز کو ایک ہی وقت میں فعال کرنے کی اجازت دیتا ہے۔ بند ہونے پر ایک کو فعال کرنے سے دوسرا خودکار طور پر غیر فعال ہو جاتا ہے۔",
   "AlwaysShowDownloads": "ڈاؤن لوڈز ہمیشہ دکھائیں",
   "AlwaysShowDownloadsDesc": "چیٹ لسٹ کے اوپری بار میں ڈاؤن لوڈز کا آئیکن ہمیشہ نظر رکھیں",
   "AlwaysShowProxy": "پروکسی ہمیشہ دکھائیں",

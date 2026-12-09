@@ -1,7 +1,7 @@
 {
   "Age": "Yaş",
-  "AllowNativeClientFeatures": "Yerleşik İstemci Özelliklerini Aç",
-  "AllowNativeClientFeaturesDesc": "Bu Telegram istemcisinde zaten yerleşik olan TeleVip Next seçeneklerini etkinleştirmeye izin verir. İkisi aynı anda açık olursa çakışma yaşanabilir.",
+  "AllowNativeClientFeatures": "Yerleşik Özelliklerle Eş Zamanlı Kullanıma İzin Ver",
+  "AllowNativeClientFeaturesDesc": "TeleVip Next seçeneklerinin bu istemcideki yerleşik karşılıklarıyla aynı anda etkinleştirilmesine izin verir. Kapalıyken birini açmak diğerini otomatik olarak kapatır.",
   "AlwaysShowDownloads": "İndirmeleri Her Zaman Göster",
   "AlwaysShowDownloadsDesc": "İndirmeler simgesini sohbet listesi üst çubuğunda her zaman görünür tutar",
   "AlwaysShowProxy": "Proxy'yi Her Zaman Göster",

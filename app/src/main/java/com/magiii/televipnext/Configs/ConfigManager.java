@@ -1,5 +1,7 @@
 package com.magiii.televipnext.Configs;
 
+import android.content.Context;
+
 import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Clients.Telegraph;
 import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
@@ -56,9 +58,14 @@ import com.magiii.televipnext.features.otherFeatures.ChatHook;
 import com.magiii.televipnext.features.otherFeatures.ShowProfileIdDc;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.utils.Utils;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
 
 
 public class ConfigManager {
@@ -191,8 +198,7 @@ public class ConfigManager {
         hideStoryView = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideStoryView, ConfigPreferences.getBoolean(Keys.HideStoryView), GhostMode::init));
         items.add(hideStoryView);
 
-        if (!isNativeKey(Keys.HidePhone)
-                && !ConfigPreferences.contains(Keys.HidePhone + "Int")
+        if (!ConfigPreferences.contains(Keys.HidePhone + "Int")
                 && ConfigPreferences.getBoolean(Keys.HidePhone)) {
             ConfigPreferences.putInt(Keys.HidePhone + "Int", HidePhone.MODE_HIDE);
         }
@@ -212,21 +218,13 @@ public class ConfigManager {
         stories = new ConfigItem(ConfigItem.HEADER, Keys.StoriesSettings);
         items.add(stories);
 
-        if (!isNativeKey(Keys.HideStoriesChatList)
-                && !ConfigPreferences.contains(Keys.HideStoriesChatList)
+        if (!ConfigPreferences.contains(Keys.HideStoriesChatList)
                 && ConfigPreferences.getBoolean(Keys.DisableStories)) {
             ConfigPreferences.putBoolean(Keys.HideStoriesChatList, true);
-            if (!isNativeKey(Keys.HideStoriesRings)) {
-                ConfigPreferences.putBoolean(Keys.HideStoriesRings, true);
-            }
-            if (!isNativeKey(Keys.HideStoriesProfile)) {
-                ConfigPreferences.putBoolean(Keys.HideStoriesProfile, true);
-            }
-            if (!isNativeKey(Keys.DisableStoriesPosting)) {
-                ConfigPreferences.putBoolean(Keys.DisableStoriesPosting, true);
-            }
-        } else if (!isNativeKey(Keys.HideStoriesRings)
-                && !ConfigPreferences.contains(Keys.HideStoriesRings)
+            ConfigPreferences.putBoolean(Keys.HideStoriesRings, true);
+            ConfigPreferences.putBoolean(Keys.HideStoriesProfile, true);
+            ConfigPreferences.putBoolean(Keys.DisableStoriesPosting, true);
+        } else if (!ConfigPreferences.contains(Keys.HideStoriesRings)
                 && ConfigPreferences.getBoolean(Keys.HideStoriesProfile)) {
             ConfigPreferences.putBoolean(Keys.HideStoriesRings, true);
         }
@@ -249,16 +247,11 @@ public class ConfigManager {
         messages = new ConfigItem(ConfigItem.HEADER, Keys.MessagesSettings);
         items.add(messages);
 
-        if (!isNativeKey(Keys.ShowDeletedPrivate)
-                && !ConfigPreferences.contains(Keys.ShowDeletedPrivate)
+        if (!ConfigPreferences.contains(Keys.ShowDeletedPrivate)
                 && ConfigPreferences.getBoolean(Keys.ShowDeletedMessages)) {
             ConfigPreferences.putBoolean(Keys.ShowDeletedPrivate, true);
-            if (!isNativeKey(Keys.ShowDeletedGroups)) {
-                ConfigPreferences.putBoolean(Keys.ShowDeletedGroups, true);
-            }
-            if (!isNativeKey(Keys.ShowDeletedChannels)) {
-                ConfigPreferences.putBoolean(Keys.ShowDeletedChannels, false);
-            }
+            ConfigPreferences.putBoolean(Keys.ShowDeletedGroups, true);
+            ConfigPreferences.putBoolean(Keys.ShowDeletedChannels, false);
         }
 
         showDeletedPrivate = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowDeletedPrivate, ConfigPreferences.getBoolean(Keys.ShowDeletedPrivate), ShowDeletedMessages::init));
@@ -289,8 +282,7 @@ public class ConfigManager {
         items.add(shadows);
 
         // Connections
-        if (!isNativeKey(Keys.DownloadSpeed)
-                && !ConfigPreferences.contains(Keys.DownloadSpeed + "Int")
+        if (!ConfigPreferences.contains(Keys.DownloadSpeed + "Int")
                 && ConfigPreferences.getBoolean(Keys.DownloadSpeed)) {
             ConfigPreferences.putInt(Keys.DownloadSpeed + "Int", DownloadSpeed.MODE_FAST);
         }
@@ -342,7 +334,7 @@ public class ConfigManager {
         items.add(ui);
 
         hideBottomBarTabs = null;
-        if (HideBottomBarTabs.isSupported() || hasNativeHideBottomBarTabs()) {
+        if (HideBottomBarTabs.isSupported()) {
             hideBottomBarTabs = bindNative(new ConfigItem(
                     ConfigItem.TEXT,
                     Keys.HideBottomBarTabs,
@@ -386,8 +378,7 @@ public class ConfigManager {
         disableNumberRounding = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNumberRounding, "5.3K -> 5300", ConfigPreferences.getBoolean(Keys.DisableNumberRounding), DisableNumberRounding::init));
         items.add(disableNumberRounding);
 
-        if (!isNativeKey(Keys.AlwaysShowProxy)
-                && !ConfigPreferences.contains(Keys.AlwaysShowProxy + "Int")
+        if (!ConfigPreferences.contains(Keys.AlwaysShowProxy + "Int")
                 && ConfigPreferences.getBoolean(Keys.AlwaysShowProxy)) {
             ConfigPreferences.putInt(Keys.AlwaysShowProxy + "Int", AlwaysShowProxy.MODE_TOP_BAR);
         }
@@ -421,8 +412,7 @@ public class ConfigManager {
         items.add(premiumSettings);
 
         // One-time migration from legacy Keys.TelegramPremium preference
-        if (!isNativeKey(Keys.LocalPremiumStatus)
-                && !ConfigPreferences.contains(Keys.LocalPremiumStatus)
+        if (!ConfigPreferences.contains(Keys.LocalPremiumStatus)
                 && ConfigPreferences.getBoolean(Keys.TelegramPremium)) {
             ConfigPreferences.putBoolean(Keys.LocalPremiumStatus, true);
         }
@@ -476,6 +466,17 @@ public class ConfigManager {
 
         items.add(shadows);
 
+        if (!allowNativeClientFeatures) {
+            try {
+                Context ctx = Utils.getCurrentActivity();
+                if (ctx != null) {
+                    reconcileMutualExclusion(ctx);
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+
         readFeature();
 
     }
@@ -489,29 +490,21 @@ public class ConfigManager {
         return item;
     }
 
-    private static boolean hasNativeRegistryKey(String key) {
-        return NativeFeatureRegistry.resolve(ClientManager.getCurrent(), key) != null;
-    }
-
-    private static boolean isNativeKey(String key) {
-        return !allowNativeClientFeatures && hasNativeRegistryKey(key);
-    }
-
-    private static boolean hasNativeHideBottomBarTabs() {
-        return hasNativeRegistryKey(Keys.HideBottomBarTabs)
-                || hasNativeRegistryKey(Keys.HideBottomTabContacts)
-                || hasNativeRegistryKey(Keys.HideBottomTabSettingsCalls)
-                || hasNativeRegistryKey(Keys.HideBottomTabProfile);
-    }
-
     public static boolean isAllowNativeClientFeatures() {
         return allowNativeClientFeatures;
     }
 
     public static void setAllowNativeClientFeatures(boolean allow) {
+        setAllowNativeClientFeatures(Utils.getCurrentActivity(), allow);
+    }
+
+    public static void setAllowNativeClientFeatures(Context context, boolean allow) {
         allowNativeClientFeatures = allow;
         if (ConfigPreferences.isInitialized()) {
             ConfigPreferences.putBoolean(Keys.AllowNativeClientFeatures, allow);
+        }
+        if (!allow && context != null) {
+            reconcileMutualExclusion(context);
         }
         syncExpandableParents();
         if (!items.isEmpty()) {
@@ -520,6 +513,305 @@ public class ConfigManager {
             } else {
                 refreshLiveUiFeatures();
             }
+        }
+    }
+
+    public static boolean isItemActive(ConfigItem item) {
+        if (item == null) return false;
+        int type = item.getType();
+        if (type == ConfigItem.SWITCH) {
+            return item.isEnable();
+        }
+        if (type == ConfigItem.EXPANDABLE_SWITCH) {
+            return item.getEnabledActiveSwitchChildCount() > 0;
+        }
+        if (type == ConfigItem.TEXT) {
+            String key = item.getKey();
+            if (Keys.ShowDeletedMessages.equals(key)) {
+                return isShowDeletedAnyEnabled();
+            }
+            if (Keys.HideBottomBarTabs.equals(key)) {
+                return BottomBarTabsConfig.isCustomized();
+            }
+            if (Keys.MessageFilters.equals(key)) {
+                return MessageFilterConfig.isEnabled();
+            }
+            if (Keys.TranslatorProvider.equals(key)) {
+                return TranslatorConfig.isEnabled();
+            }
+            if (Keys.HidePhone.equals(key)
+                    || Keys.DownloadSpeed.equals(key)
+                    || Keys.AlwaysShowProxy.equals(key)
+                    || Keys.Calendar.equals(key)) {
+                return item.getIntValue() > 0;
+            }
+            return item.isEnable() || item.getIntValue() > 0;
+        }
+        return false;
+    }
+
+    public static boolean sameNativeTarget(NativeFeatureTarget a, NativeFeatureTarget b) {
+        if (a == null || b == null) return false;
+        if (a == b) return true;
+        return a.hasSameDestination(b)
+                && Objects.equals(a.nativeConfigBinding, b.nativeConfigBinding);
+    }
+
+    public static List<NativeFeatureTarget> collectNativeTargets(ConfigItem item) {
+        List<NativeFeatureTarget> out = new ArrayList<>();
+        if (item == null) return out;
+        addUniqueTarget(out, item.getNativeTarget());
+        List<ConfigItem> children = item.getChildren();
+        if (children != null) {
+            for (ConfigItem c : children) {
+                if (c != null && c.getType() == ConfigItem.SWITCH) {
+                    addUniqueTarget(out, c.getNativeTarget());
+                }
+            }
+        }
+        if (Keys.ShowDeletedMessages.equals(item.getKey())) {
+            if (showDeletedPrivate != null && showDeletedPrivate.isEnable()) {
+                addUniqueTarget(out, showDeletedPrivate.getNativeTarget());
+            }
+            if (showDeletedGroups != null && showDeletedGroups.isEnable()) {
+                addUniqueTarget(out, showDeletedGroups.getNativeTarget());
+            }
+            if (showDeletedChannels != null && showDeletedChannels.isEnable()) {
+                addUniqueTarget(out, showDeletedChannels.getNativeTarget());
+            }
+        }
+        return out;
+    }
+
+    private static void addUniqueTarget(List<NativeFeatureTarget> out, NativeFeatureTarget target) {
+        if (target == null) return;
+        for (NativeFeatureTarget existing : out) {
+            if (sameNativeTarget(existing, target)) {
+                return;
+            }
+        }
+        out.add(target);
+    }
+
+    public static boolean disableTeleVipItem(ConfigItem item) {
+        if (item == null) return false;
+        int type = item.getType();
+        if (type == ConfigItem.SWITCH) {
+            if (!item.isEnable()) return false;
+            item.setEnable(false);
+            item.run();
+            syncExpandableParents();
+            syncShowDeletedMaster();
+            refreshLiveUiForKey(item.getKey());
+            return true;
+        }
+        if (type == ConfigItem.EXPANDABLE_SWITCH) {
+            boolean changed = false;
+            List<ConfigItem> children = item.getChildren();
+            if (children != null) {
+                for (ConfigItem c : children) {
+                    if (c != null && c.getType() == ConfigItem.SWITCH && c.isEnable()) {
+                        c.setEnable(false);
+                        c.run();
+                        refreshLiveUiForKey(c.getKey());
+                        changed = true;
+                    }
+                }
+            }
+            if (item.isEnable()) {
+                item.setEnable(false);
+                changed = true;
+            }
+            item.syncEnableFromChildren();
+            return changed;
+        }
+        if (type == ConfigItem.TEXT) {
+            String key = item.getKey();
+            if (Keys.ShowDeletedMessages.equals(key)) {
+                boolean changed = false;
+                for (ConfigItem scope : new ConfigItem[]{showDeletedPrivate, showDeletedGroups, showDeletedChannels}) {
+                    if (scope != null && scope.isEnable()) {
+                        scope.setEnable(false);
+                        changed = true;
+                    }
+                }
+                if (item.isEnable()) {
+                    item.setEnable(false);
+                    changed = true;
+                }
+                return changed;
+            }
+            if (Keys.HideBottomBarTabs.equals(key)) {
+                if (!BottomBarTabsConfig.isCustomized() && !item.isEnable()) return false;
+                BottomBarTabsConfig.resetToDefaults();
+                item.setEnable(false);
+                refreshLiveUiForKey(key);
+                return true;
+            }
+            if (Keys.MessageFilters.equals(key)) {
+                if (!MessageFilterConfig.isEnabled() && !item.isEnable()) return false;
+                MessageFilterConfig.setEnabled(false);
+                item.setEnable(false);
+                refreshLiveUiForKey(key);
+                return true;
+            }
+            if (Keys.TranslatorProvider.equals(key)) {
+                if (!TranslatorConfig.isEnabled() && !item.isEnable()) return false;
+                TranslatorConfig.State st = TranslatorConfig.getMutableCopy();
+                st.enabled = false;
+                TranslatorConfig.saveState(st);
+                item.setEnable(false);
+                return true;
+            }
+            if (Keys.HidePhone.equals(key)
+                    || Keys.DownloadSpeed.equals(key)
+                    || Keys.AlwaysShowProxy.equals(key)
+                    || Keys.Calendar.equals(key)) {
+                if (item.getIntValue() <= 0) return false;
+                item.setIntValue(0);
+                item.run();
+                refreshLiveUiForKey(key);
+                return true;
+            }
+            if (item.isEnable()) {
+                item.setEnable(false);
+                item.run();
+                refreshLiveUiForKey(key);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Disables all active TeleVip items that share the given native target (e.g. multiple
+     * story switches backed by one client toggle) and returns the affected item keys for UI sync.
+     */
+    public static Set<String> disableTeleVipItemsForTarget(NativeFeatureTarget target) {
+        return disableTeleVipItemsForTarget(items, target);
+    }
+
+    static Set<String> disableTeleVipItemsForTarget(List<ConfigItem> rootItems, NativeFeatureTarget target) {
+        Set<String> affectedKeys = new LinkedHashSet<>();
+        if (target == null || rootItems == null) return affectedKeys;
+
+        for (ConfigItem item : rootItems) {
+            if (item == null) continue;
+            if (item.getType() == ConfigItem.EXPANDABLE_SWITCH) {
+                boolean childChanged = false;
+                List<ConfigItem> children = item.getChildren();
+                if (children != null) {
+                    for (ConfigItem child : children) {
+                        if (child != null && sameNativeTarget(child.getNativeTarget(), target)
+                                && disableTeleVipItem(child)) {
+                            if (child.getKey() != null) affectedKeys.add(child.getKey());
+                            childChanged = true;
+                        }
+                    }
+                }
+                if (sameNativeTarget(item.getNativeTarget(), target) && disableTeleVipItem(item)) {
+                    childChanged = true;
+                    if (children != null) {
+                        for (ConfigItem child : children) {
+                            if (child != null && child.getKey() != null) {
+                                affectedKeys.add(child.getKey());
+                            }
+                        }
+                    }
+                }
+                if (childChanged) {
+                    item.syncEnableFromChildren();
+                    if (item.getKey() != null) affectedKeys.add(item.getKey());
+                }
+            } else if (sameNativeTarget(item.getNativeTarget(), target)) {
+                if (disableTeleVipItem(item) && item.getKey() != null) {
+                    affectedKeys.add(item.getKey());
+                }
+            }
+        }
+
+        // Also handle ShowDeletedMessages scopes (not direct children in items list)
+        boolean deletedScopeChanged = false;
+        for (ConfigItem scope : new ConfigItem[]{showDeletedPrivate, showDeletedGroups, showDeletedChannels}) {
+            if (scope != null && sameNativeTarget(scope.getNativeTarget(), target)
+                    && disableTeleVipItem(scope)) {
+                deletedScopeChanged = true;
+            }
+        }
+        if (deletedScopeChanged) {
+            syncShowDeletedMaster();
+            affectedKeys.add(Keys.ShowDeletedMessages);
+        }
+        return affectedKeys;
+    }
+
+    /**
+     * Enforces 1-of-2 mutual exclusion when Experimental coexistence mode is OFF:
+     * if both TeleVip and the client's native option are currently ON, turns OFF TeleVip's duplicate
+     * and returns the affected item keys for UI sync.
+     */
+    public static Set<String> reconcileMutualExclusion(Context context) {
+        if (allowNativeClientFeatures || context == null) return new LinkedHashSet<>();
+        Set<String> affectedKeys = reconcileMutualExclusion(
+                items, target -> NativeConfigController.getNativeEnabled(context, target));
+        if (!affectedKeys.isEmpty()) {
+            refreshLiveUiFeatures();
+        }
+        return affectedKeys;
+    }
+
+    static Set<String> reconcileMutualExclusion(
+            List<ConfigItem> rootItems, Function<NativeFeatureTarget, Boolean> nativeReader) {
+        Set<String> affectedKeys = new LinkedHashSet<>();
+        if (allowNativeClientFeatures || rootItems == null || nativeReader == null) {
+            return affectedKeys;
+        }
+        for (ConfigItem item : rootItems) {
+            if (item == null) continue;
+            if (item.getType() == ConfigItem.EXPANDABLE_SWITCH) {
+                List<ConfigItem> children = item.getChildren();
+                boolean childDisabled = false;
+                if (children != null) {
+                    for (ConfigItem child : children) {
+                        if (child != null && child.hasNativeEquivalent() && isItemActive(child)
+                                && Boolean.TRUE.equals(nativeReader.apply(child.getNativeTarget()))) {
+                            if (disableTeleVipItem(child)) {
+                                if (child.getKey() != null) affectedKeys.add(child.getKey());
+                                childDisabled = true;
+                            }
+                        }
+                    }
+                }
+                if (childDisabled) {
+                    item.syncEnableFromChildren();
+                    if (item.getKey() != null) affectedKeys.add(item.getKey());
+                }
+            } else if (item.hasNativeEquivalent() && isItemActive(item)
+                    && Boolean.TRUE.equals(nativeReader.apply(item.getNativeTarget()))) {
+                if (disableTeleVipItem(item) && item.getKey() != null) {
+                    affectedKeys.add(item.getKey());
+                }
+            }
+        }
+        boolean deletedChanged = false;
+        for (ConfigItem scope : new ConfigItem[]{showDeletedPrivate, showDeletedGroups, showDeletedChannels}) {
+            if (scope != null && scope.hasNativeEquivalent() && isItemActive(scope)
+                    && Boolean.TRUE.equals(nativeReader.apply(scope.getNativeTarget()))) {
+                if (disableTeleVipItem(scope)) {
+                    deletedChanged = true;
+                }
+            }
+        }
+        if (deletedChanged) {
+            syncShowDeletedMaster();
+            affectedKeys.add(Keys.ShowDeletedMessages);
+        }
+        return affectedKeys;
+    }
+
+    private static void syncShowDeletedMaster() {
+        if (showDeletedMessages != null) {
+            showDeletedMessages.setEnable(isShowDeletedAnyEnabled());
         }
     }
 
@@ -643,6 +935,18 @@ public class ConfigManager {
         try {
             if (Keys.HidePhone.equals(key)) {
                 HidePhone.refreshAll();
+            } else if (Keys.AlwaysShowProxy.equals(key)) {
+                AlwaysShowProxy.refreshAll();
+            } else if (Keys.AlwaysShowDownloads.equals(key)) {
+                AlwaysShowDownloads.refreshAll();
+            } else if (Keys.HideBottomBarTabs.equals(key) && HideBottomBarTabs.isSupported()) {
+                HideBottomBarTabs.refreshAll();
+            } else if (Keys.HideNewChatButton.equals(key)) {
+                HideNewChatButton.refreshAll();
+            } else if (Keys.LiquidGlass.equals(key) && LiquidGlass.isSupported()) {
+                LiquidGlass.refreshAll();
+            } else if (Keys.MessageFilters.equals(key)) {
+                MessageFilterHooks.refreshVisibleViews();
             }
         } catch (Throwable e) {
             Logger.e(e);

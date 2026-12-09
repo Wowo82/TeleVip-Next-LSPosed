@@ -1,7 +1,7 @@
 {
   "Age": "Edad",
-  "AllowNativeClientFeatures": "I-unlock ang Built-in Client Features",
-  "AllowNativeClientFeaturesDesc": "Pinapayagang paganahin ang mga opsyon ng TeleVip Next kahit built-in na ito sa Telegram client na ito. Maaaring magkaroon ng conflict kapag sabay na nakabukas ang dalawa.",
+  "AllowNativeClientFeatures": "Payagan ang Sabayang Built-in na Feature",
+  "AllowNativeClientFeaturesDesc": "Nagbibigay-daan na i-on nang sabay ang mga opsyon ng TeleVip Next at ang mga katumbas nitong built-in sa client. Kapag naka-off, awtomatikong io-off ng isa ang kabila kapag binuksan.",
   "AlwaysShowDownloads": "Palaging Ipakita ang mga Download",
   "AlwaysShowDownloadsDesc": "Palaging panatilihing nakikita ang download icon sa top bar ng listahan ng chat",
   "AlwaysShowProxy": "Palaging Ipakita ang Proxy",

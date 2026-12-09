@@ -1,7 +1,7 @@
 {
   "Age": "Leeftijd",
-  "AllowNativeClientFeatures": "Ingebouwde clientfuncties ontgrendelen",
-  "AllowNativeClientFeaturesDesc": "Staat toe om TeleVip Next-opties in te schakelen die al in deze Telegram-client zijn ingebouwd. Kan conflicten geven als beide tegelijk aan staan.",
+  "AllowNativeClientFeatures": "Ingebouwde functies gelijktijdig toestaan",
+  "AllowNativeClientFeaturesDesc": "Staat toe dat TeleVip Next-opties tegelijk met de ingebouwde equivalenten van deze client worden ingeschakeld. Wanneer uitgeschakeld, schakelt het inschakelen van de ene automatisch de andere uit.",
   "AlwaysShowDownloads": "Downloads altijd tonen",
   "AlwaysShowDownloadsDesc": "Houdt het downloads-icoon altijd zichtbaar in de bovenbalk van de chatlijst",
   "AlwaysShowProxy": "Proxy altijd tonen",

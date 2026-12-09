@@ -1,7 +1,7 @@
 {
   "Age": "账号年龄",
-  "AllowNativeClientFeatures": "解锁客户端内置功能",
-  "AllowNativeClientFeaturesDesc": "允许启用当前 Telegram 客户端已内置的 TeleVip Next 选项。若两边同时开启，可能会产生冲突。",
+  "AllowNativeClientFeatures": "允许同时启用客户端内置功能",
+  "AllowNativeClientFeaturesDesc": "允许同时启用 TeleVip Next 选项及此客户端对应的内置功能。关闭时，启用其中一项会自动关闭另一项。",
   "AlwaysShowDownloads": "始终显示下载图标",
   "AlwaysShowDownloadsDesc": "始终在聊天列表顶部栏显示下载图标",
   "AlwaysShowProxy": "始终显示代理",

@@ -1,7 +1,7 @@
 {
   "Age": "Stáří",
-  "AllowNativeClientFeatures": "Odemknout vestavěné funkce klienta",
-  "AllowNativeClientFeaturesDesc": "Povolí zapnutí možností TeleVip Next, které jsou již v tomto klientovi Telegramu zabudované. Při současném zapnutí obou může docházet ke konfliktům.",
+  "AllowNativeClientFeatures": "Povolit současně vestavěné funkce",
+  "AllowNativeClientFeaturesDesc": "Umožňuje zapnout možnosti TeleVip Next současně s vestavěnými funkcemi tohoto klienta. Při vypnutí zapnutí jedné automaticky vypne druhou.",
   "AlwaysShowDownloads": "Vždy zobrazit stahování",
   "AlwaysShowDownloadsDesc": "Vždy ponechá ikonu stahování viditelnou v horní liště seznamu chatů",
   "AlwaysShowProxy": "Vždy zobrazit proxy",

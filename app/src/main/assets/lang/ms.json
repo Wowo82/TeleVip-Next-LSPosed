@@ -1,7 +1,7 @@
 {
   "Age": "Umur",
-  "AllowNativeClientFeatures": "Buka Kunci Ciri Terbina Dalam Klien",
-  "AllowNativeClientFeaturesDesc": "Benarkan mengaktifkan pilihan TeleVip Next yang sudah terbina dalam klien Telegram ini. Boleh menyebabkan konflik jika kedua-duanya diaktifkan serentak.",
+  "AllowNativeClientFeatures": "Benarkan Ciri Bawaan Serentak",
+  "AllowNativeClientFeaturesDesc": "Membenarkan pilihan TeleVip Next dan ciri bawaan klien yang setara diaktifkan serentak. Apabila dimatikan, mengaktifkan salah satu akan mematikan yang lain secara automatik.",
   "AlwaysShowDownloads": "Sentiasa Papar Muat Turun",
   "AlwaysShowDownloadsDesc": "Sentiasa paparkan ikon muat turun di bar atas senarai sembang",
   "AlwaysShowProxy": "Sentiasa Papar Proksi",

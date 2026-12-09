@@ -1,7 +1,7 @@
 {
   "Age": "Wiek",
-  "AllowNativeClientFeatures": "Odblokuj wbudowane funkcje klienta",
-  "AllowNativeClientFeaturesDesc": "Pozwala włączyć opcje TeleVip Next, które są już wbudowane w tego klienta Telegrama. Może powodować konflikty, jeśli obie są włączone jednocześnie.",
+  "AllowNativeClientFeatures": "Zezwalaj na jednoczesne funkcje wbudowane",
+  "AllowNativeClientFeaturesDesc": "Pozwala jednocześnie włączyć opcje TeleVip Next oraz ich odpowiedniki wbudowane w tego klienta. Gdy wyłączone, włączenie jednej automatycznie wyłącza drugą.",
   "AlwaysShowDownloads": "Zawsze pokazuj pobieranie",
   "AlwaysShowDownloadsDesc": "Zawsze utrzymuje ikonę pobierania widoczną na górnym pasku listy czatów",
   "AlwaysShowProxy": "Zawsze pokazuj proxy",

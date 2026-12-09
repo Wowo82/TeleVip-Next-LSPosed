@@ -28,6 +28,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.Configs.NativeFeatureRegistry;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.DiagnosticReportBuilder;
@@ -141,12 +142,14 @@ public final class CreditsSheet {
                 updatesLp.topMargin = dp(activity, 12);
                 content.addView(updatesCard, updatesLp);
 
-                // 3c. Experimental Card (unlock built-in client features)
-                View experimentalCard = buildExperimentalCard(activity, p, mediumTf, onSettingsChanged);
-                LinearLayout.LayoutParams expLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                expLp.topMargin = dp(activity, 12);
-                content.addView(experimentalCard, expLp);
+                // 3c. Experimental Card (only on clients with built-in native equivalents)
+                if (NativeFeatureRegistry.hasAnyForClient(ClientManager.getCurrent())) {
+                    View experimentalCard = buildExperimentalCard(activity, p, mediumTf, onSettingsChanged);
+                    LinearLayout.LayoutParams expLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    expLp.topMargin = dp(activity, 12);
+                    content.addView(experimentalCard, expLp);
+                }
 
                 // 3d. Language Card
                 View languageCard = buildLanguageCard(activity, p, mediumTf, sheet, onSettingsChanged, rebuildRootHolder[0]);
@@ -688,7 +691,7 @@ public final class CreditsSheet {
         card.addView(createSwitchRow(
                 activity, p, Keys.AllowNativeClientFeatures, Keys.AllowNativeClientFeaturesDesc,
                 ConfigManager.isAllowNativeClientFeatures(), next -> {
-                    ConfigManager.setAllowNativeClientFeatures(next);
+                    ConfigManager.setAllowNativeClientFeatures(activity, next);
                     if (onSettingsChanged != null) onSettingsChanged.run();
                 }));
         return card;

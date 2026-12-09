@@ -1,7 +1,7 @@
 {
   "Age": "อายุ",
-  "AllowNativeClientFeatures": "ปลดล็อกฟีเจอร์ที่มีในไคลเอนต์",
-  "AllowNativeClientFeaturesDesc": "อนุญาตให้เปิดใช้งานตัวเลือกของ TeleVip Next ที่มีอยู่แล้วในไคลเอนต์ Telegram นี้ อาจเกิดความขัดแย้งหากเปิดใช้งานพร้อมกันทั้งคู่",
+  "AllowNativeClientFeatures": "อนุญาตให้เปิดใช้งานร่วมกับฟีเจอร์ในตัวพร้อมกัน",
+  "AllowNativeClientFeaturesDesc": "อนุญาตให้เปิดใช้ตัวเลือกของ TeleVip Next พร้อมกับฟีเจอร์ที่มีมาในไคลเอนต์นี้ในเวลาเดียวกัน เมื่อปิดอยู่ การเปิดอย่างใดอย่างหนึ่งจะปิดอีกอย่างโดยอัตโนมัติ",
   "AlwaysShowDownloads": "แสดงดาวน์โหลดเสมอ",
   "AlwaysShowDownloadsDesc": "แสดงไอคอนดาวน์โหลดในแถบด้านบนของรายการแชทเสมอ",
   "AlwaysShowProxy": "แสดงพรอกซีเสมอ",

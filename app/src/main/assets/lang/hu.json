@@ -1,7 +1,7 @@
 {
   "Age": "Kor",
-  "AllowNativeClientFeatures": "Beépített kliensfunkciók feloldása",
-  "AllowNativeClientFeaturesDesc": "Lehetővé teszi az ebben a Telegram-kliensben már meglévő TeleVip Next opciók bekapcsolását. Ütközést okozhat, ha mindkettő egyszerre van engedélyezve.",
+  "AllowNativeClientFeatures": "Beépített funkciók egyidejű engedélyezése",
+  "AllowNativeClientFeaturesDesc": "Lehetővé teszi a TeleVip Next opcióinak és a kliens beépített megfelelőinek egyidejű bekapcsolását. Kikapcsolt állapotban az egyik bekapcsolása automatikusan kikapcsolja a másikat.",
   "AlwaysShowDownloads": "Letöltések mindig láthatók",
   "AlwaysShowDownloadsDesc": "A letöltések ikonja mindig látható marad a chatlista felső sávjában",
   "AlwaysShowProxy": "Proxy mindig látható",

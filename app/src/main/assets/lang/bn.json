@@ -1,7 +1,7 @@
 {
   "Age": "বয়স",
-  "AllowNativeClientFeatures": "বিল্ট-ইন ক্লায়েন্ট ফিচার আনলক করুন",
-  "AllowNativeClientFeaturesDesc": "এই Telegram ক্লায়েন্টে আগে থেকেই থাকা TeleVip Next অপশনগুলো চালু করার অনুমতি দিন। একসাথে দুটিই চালু থাকলে সমস্যা হতে পারে।",
+  "AllowNativeClientFeatures": "বিল্ট-ইন ফিচার একসাথে চালুর অনুমতি দিন",
+  "AllowNativeClientFeaturesDesc": "TeleVip Next-এর অপশন এবং ক্লায়েন্টের বিল্ট-ইন সমতুল্য ফিচার একসাথে চালু করার অনুমতি দেয়। বন্ধ থাকলে একটি চালু করলে অন্যটি স্বয়ংক্রিয়ভাবে বন্ধ হয়ে যাবে।",
   "AlwaysShowDownloads": "ডাউনলোড সবসময় দেখান",
   "AlwaysShowDownloadsDesc": "চ্যাট তালিকার উপরের বারে ডাউনলোড আইকন সবসময় দেখা যায় রাখুন",
   "AlwaysShowProxy": "প্রক্সি সবসময় দেখান",

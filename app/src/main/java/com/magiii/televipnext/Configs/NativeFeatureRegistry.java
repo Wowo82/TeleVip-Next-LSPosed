@@ -59,6 +59,12 @@ public final class NativeFeatureRegistry {
         return map != null ? map.get(featureKey) : null;
     }
 
+    public static boolean hasAnyForClient(ClientManager.Client client) {
+        if (client == null) return false;
+        Map<String, NativeFeatureTarget> map = REGISTRY.get(client);
+        return map != null && !map.isEmpty();
+    }
+
     static Map<ClientManager.Client, Map<String, NativeFeatureTarget>> allEntries() {
         return Collections.unmodifiableMap(REGISTRY);
     }

@@ -1,7 +1,7 @@
 {
   "Age": "العمر",
-  "AllowNativeClientFeatures": "فتح ميزات العميل المدمجة",
-  "AllowNativeClientFeaturesDesc": "السماح بتفعيل خيارات TeleVip Next المتوفرة بالفعل داخل عميل تيليجرام هذا. قد يحدث تعارض إذا تم تفعيل كليهما معًا.",
+  "AllowNativeClientFeatures": "السماح بتشغيل الميزات المدمجة معًا",
+  "AllowNativeClientFeaturesDesc": "السماح بتفعيل خيارات TeleVip Next والميزات المدمجة المماثلة في العميل في الوقت نفسه. عند الإيقاف، يؤدي تفعيل أحدهما إلى تعطيل الآخر تلقائيًا.",
   "AlwaysShowDownloads": "إظهار أيقونة التنزيلات دائماً",
   "AlwaysShowDownloadsDesc": "إبقاء أيقونة التنزيلات ظاهرة دائماً في الشريط العلوي لقائمة المحادثات",
   "AlwaysShowProxy": "إظهار البروكسي دائماً",

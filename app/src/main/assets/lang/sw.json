@@ -1,7 +1,7 @@
 {
   "Age": "Umri",
-  "AllowNativeClientFeatures": "Fungua Vipengele Vilivyojengwa Ndani",
-  "AllowNativeClientFeaturesDesc": "Ruhusu kuwasha chaguo za TeleVip Next ambazo tayari zipo kwenye programu hii ya Telegram. Huenda vikagongana vikiwashwa vyote kwa wakati mmoja.",
+  "AllowNativeClientFeatures": "Ruhusu Vipengele Asili kwa Wakati Mmoja",
+  "AllowNativeClientFeaturesDesc": "Huruhusu kuwasha chaguo za TeleVip Next pamoja na vipengele vinavyofanana vilivyojengwa ndani ya programu hii kwa wakati mmoja. Ikiwa imezimwa, kuwasha kimoja huzima kingine kiotomatiki.",
   "AlwaysShowDownloads": "Onyesha Vipakuliwa Kila Wakati",
   "AlwaysShowDownloadsDesc": "Weka ishara ya vipakuliwa ionekane kila wakati kwenye upau wa juu wa orodha ya mazungumzo",
   "AlwaysShowProxy": "Onyesha Proxi Kila Wakati",

@@ -1,7 +1,6 @@
 package com.magiii.televipnext.settings.ui;
 
 import android.app.Activity;
-import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -26,11 +25,12 @@ import com.magiii.televipnext.utils.Utils;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
+import java.util.Set;
 
 /**
  * Manages native-feature hint chips, live state synchronization, quick-toggle /
- * long-press navigation, and conflict confirmation dialogs inside SettingsActivity.
+ * long-press navigation, and 1-of-2 mutual exclusion (or simultaneous coexistence
+ * when Experimental mode is enabled) inside SettingsActivity.
  */
 final class NativeFeatureChipController {
 
@@ -38,6 +38,8 @@ final class NativeFeatureChipController {
         void showToast(String text, long durationMs);
 
         void hideToastImmediate();
+
+        void syncUiForKeys(Set<String> keys);
     }
 
     private final Context context;
@@ -133,65 +135,48 @@ final class NativeFeatureChipController {
         }
     }
 
-    void confirmNativeConflictIfNeeded(ConfigItem item, Runnable onProceed) {
-        List<NativeFeatureTarget> candidates = new ArrayList<>();
-        if (item != null) {
-            if (item.hasNativeEquivalent()) {
-                candidates.add(item.getNativeTarget());
-            }
-            List<ConfigItem> children = item.getChildren();
-            if (children != null) {
-                for (ConfigItem c : children) {
-                    if (c != null && c.getType() == ConfigItem.SWITCH
-                            && !c.isNativeBuiltIn() && c.hasNativeEquivalent()) {
-                        candidates.add(c.getNativeTarget());
-                    }
-                }
+    /**
+     * Called when SettingsActivity resumes or regains focus (e.g. returning from a client's
+     * native settings page): reconciles 1-of-2 mutual exclusion across all items if Experimental
+     * coexistence mode is OFF, syncs affected UI rows, and refreshes all chip states.
+     */
+    void onHostResumed() {
+        if (!ConfigManager.isAllowNativeClientFeatures()) {
+            Set<String> disabledKeys = ConfigManager.reconcileMutualExclusion(context);
+            if (!disabledKeys.isEmpty()) {
+                host.syncUiForKeys(disabledKeys);
             }
         }
-        confirmNativeConflictsIfNeeded(candidates, onProceed);
+        refreshNativeChipStates();
     }
 
-    void confirmNativeConflictsIfNeeded(
-            List<NativeFeatureTarget> targets, Runnable onProceed) {
-        if (targets == null || targets.isEmpty()) {
-            onProceed.run();
+    /**
+     * Called right after a TeleVip option is turned ON.
+     * In normal mode (Experimental OFF), automatically disables any active native equivalent(s)
+     * so only one of the two stays enabled. In Experimental mode (ON), both are allowed together.
+     */
+    void onTeleVipItemEnabled(ConfigItem item) {
+        if (item == null) {
+            refreshNativeChipStates();
             return;
         }
-        final List<NativeFeatureTarget> activeTargets = new ArrayList<>();
-        for (NativeFeatureTarget t : targets) {
-            if (t == null) continue;
-            boolean seen = false;
-            for (NativeFeatureTarget existing : activeTargets) {
-                if (t.hasSameDestination(existing)
-                        && Objects.equals(t.nativeConfigBinding, existing.nativeConfigBinding)) {
-                    seen = true;
-                    break;
+        boolean disabledAnyNative = false;
+        if (!ConfigManager.isAllowNativeClientFeatures()) {
+            List<NativeFeatureTarget> targets = ConfigManager.collectNativeTargets(item);
+            for (NativeFeatureTarget target : targets) {
+                if (Boolean.TRUE.equals(NativeConfigController.getNativeEnabled(context, target))) {
+                    if (NativeConfigController.disableNative(context, target)) {
+                        disabledAnyNative = true;
+                    }
                 }
             }
-            if (!seen && Boolean.TRUE.equals(NativeConfigController.getNativeEnabled(context, t))) {
-                activeTargets.add(t);
-            }
         }
-        if (activeTargets.isEmpty()) {
-            onProceed.run();
-            return;
-        }
-
-        Dialog dialog = new UiDialog.Builder(context)
-                .setTitle(Translator.get(Keys.NativeConflictTitle))
-                .setMessage(Translator.get(Keys.NativeConflictMessage, getClientDisplayName()))
-                .setPositiveButton(Translator.get(Keys.NativeConflictDisable), () -> {
-                    for (NativeFeatureTarget t : activeTargets) {
-                        NativeConfigController.disableNative(context, t);
-                    }
-                    onProceed.run();
-                })
-                .setNegativeButton(Translator.get(Keys.NativeConflictKeep), onProceed)
-                .setCancelable(true)
-                .show();
-        if (dialog == null) {
-            onProceed.run();
+        refreshNativeChipStates();
+        if (disabledAnyNative) {
+            ConfigManager.refreshLiveUiForKey(item.getKey());
+            host.showToast(
+                    Translator.get(Keys.NativeQuickToggledOff, getClientDisplayName()),
+                    1600L);
         }
     }
 
@@ -213,7 +198,7 @@ final class NativeFeatureChipController {
         int textColor;
         if (Boolean.TRUE.equals(nativeOn)) {
             label = Translator.get(Keys.NativeBuiltInHintOn, clientName);
-            if (isTeleVipItemActive(handle.item)) {
+            if (ConfigManager.isItemActive(handle.item)) {
                 bgColor = p.nativeChipConflictBg;
                 borderColor = p.nativeChipConflictBorder;
                 textColor = p.nativeChipConflictText;
@@ -286,6 +271,12 @@ final class NativeFeatureChipController {
         if (!NativeConfigController.setNativeEnabled(context, handle.target, next)) {
             return false;
         }
+        if (next && !ConfigManager.isAllowNativeClientFeatures()) {
+            Set<String> disabledKeys = ConfigManager.disableTeleVipItemsForTarget(handle.target);
+            if (!disabledKeys.isEmpty()) {
+                host.syncUiForKeys(disabledKeys);
+            }
+        }
         if (chipContainer != null) {
             chipContainer.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             chipContainer.animate().withEndAction(null).cancel();
@@ -300,15 +291,6 @@ final class NativeFeatureChipController {
                         getClientDisplayName()),
                 1600L);
         return true;
-    }
-
-    private static boolean isTeleVipItemActive(ConfigItem item) {
-        if (item == null || item.isNativeBuiltIn()) return false;
-        int type = item.getType();
-        if (type == ConfigItem.SWITCH) return item.isEnable();
-        if (type == ConfigItem.TEXT) return item.getIntValue() > 0;
-        if (type == ConfigItem.EXPANDABLE_SWITCH) return item.getEnabledActiveSwitchChildCount() > 0;
-        return false;
     }
 
     private String getClientDisplayName() {

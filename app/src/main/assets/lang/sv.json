@@ -1,7 +1,7 @@
 {
   "Age": "Ålder",
-  "AllowNativeClientFeatures": "Lås upp inbyggda klientfunktioner",
-  "AllowNativeClientFeaturesDesc": "Tillåt att TeleVip Next-alternativ aktiveras även om de redan finns inbyggda i denna Telegram-klient. Kan orsaka konflikter om båda är aktiva samtidigt.",
+  "AllowNativeClientFeatures": "Tillåt inbyggda funktioner samtidigt",
+  "AllowNativeClientFeaturesDesc": "Tillåter att TeleVip Next-alternativ och klientens inbyggda motsvarigheter är aktiverade samtidigt. När det är av inaktiveras den andra automatiskt när du aktiverar den ena.",
   "AlwaysShowDownloads": "Visa alltid nedladdningar",
   "AlwaysShowDownloadsDesc": "Håll nedladdningsikonen alltid synlig i chattlistans övre fält",
   "AlwaysShowProxy": "Visa alltid proxy",

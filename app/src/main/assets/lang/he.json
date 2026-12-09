@@ -1,7 +1,7 @@
 {
   "Age": "גיל",
-  "AllowNativeClientFeatures": "פתיחת תכונות מובנות של הקליינט",
-  "AllowNativeClientFeaturesDesc": "מאפשר להפעיל אפשרויות של TeleVip Next שכבר קיימות בקליינט טלגרם זה. עלול לגרום להתנגשות אם שתיהן מופעלות בו-זמנית.",
+  "AllowNativeClientFeatures": "אפשר הפעלה במקביל של תכונות מובנות",
+  "AllowNativeClientFeaturesDesc": "מאפשר להפעיל אפשרויות של TeleVip Next יחד עם המקבילות המובנות שלהן בלקוח בו-זמנית. כשכבוי, הפעלת אחת מכבה אוטומטית את השנייה.",
   "AlwaysShowDownloads": "הצגת הורדות תמיד",
   "AlwaysShowDownloadsDesc": "לשמור את סמל ההורדות גלוי תמיד בסרגל העליון של רשימת הצ'אטים",
   "AlwaysShowProxy": "הצגת פרוקסי תמיד",

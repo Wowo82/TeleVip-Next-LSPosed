@@ -261,7 +261,7 @@ public final class DiagnosticReportBuilder {
         appendAlignedLine(sb, "UI", !snap.uiSummary.isEmpty()
                 ? snap.uiSummary
                 : ("Lang: " + (snap.uiLanguage.isEmpty() ? "auto" : snap.uiLanguage)));
-        String nativeLine = (snap.allowNativeClientFeatures ? "Override ON" : "Override OFF")
+        String nativeLine = (snap.allowNativeClientFeatures ? "Coexist ON" : "Mutual-Excl")
                 + (!snap.nativeFeatures.isEmpty() ? (" (" + snap.nativeFeatures.size() + " built-in)") : "");
         appendAlignedLine(sb, "Native", nativeLine);
         if (!snap.storageSummary.isEmpty()) {
@@ -682,18 +682,18 @@ public final class DiagnosticReportBuilder {
                     if (item.getType() == ConfigItem.EXPANDABLE_SWITCH && item.getChildren() != null) {
                         for (ConfigItem child : item.getChildren()) {
                             if (child == null || child.getKey() == null) continue;
-                            if (child.isNativeBuiltIn()) {
+                            if (child.hasNativeEquivalent()) {
                                 nativeSet.add(child.getKey());
-                            } else if (child.getType() == ConfigItem.SWITCH && child.isEnable()) {
+                            }
+                            if (child.getType() == ConfigItem.SWITCH && child.isEnable()) {
                                 active.add(child.getKey());
                             }
                         }
                         continue;
                     }
 
-                    if (item.isNativeBuiltIn()) {
+                    if (item.hasNativeEquivalent()) {
                         nativeSet.add(key);
-                        continue;
                     }
 
                     if (item.getType() == ConfigItem.SWITCH && item.isEnable()) {

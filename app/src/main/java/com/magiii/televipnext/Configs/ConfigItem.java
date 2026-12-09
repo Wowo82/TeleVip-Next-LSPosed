@@ -67,8 +67,12 @@ public class ConfigItem {
 
     public boolean hasNativeEquivalent() { return nativeTarget != null; }
 
+    /**
+     * Kept for source compatibility; TeleVip items with native equivalents are no longer hard-locked.
+     * Mutual exclusion (default) vs simultaneous coexistence (Experimental) is enforced at toggle time.
+     */
     public boolean isNativeBuiltIn() {
-        return nativeTarget != null && !ConfigManager.isAllowNativeClientFeatures();
+        return false;
     }
 
     public NativeFeatureTarget getNativeTarget() { return nativeTarget; }
