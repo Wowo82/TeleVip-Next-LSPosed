@@ -3,6 +3,7 @@ package com.magiii.televipnext.features.media;
 import com.magiii.televipnext.Configs.ConfigPreferences;
 import com.magiii.televipnext.language.Keys;
 
+import java.lang.reflect.Field;
 import java.util.Locale;
 
 /**
@@ -313,6 +314,41 @@ public final class MediaFileSizeConfig {
                     : Float.NaN;
         }
         return imageY + marginPx;
+    }
+
+    /**
+     * Checks whether a video cell currently draws Telegram's top-left video overlay badge
+     * (duration/mute/loading progress). Works with both raw and R8-mapped fields, and fails
+     * safe ({@code true}) for album tiles if all four overlay fields failed to resolve.
+     */
+    public static boolean hasTopLeftVideoOverlay(
+            Object cell, boolean inAlbum,
+            Field videoInfoField, Field loadingProgressField,
+            Field autoPlayingField, Field infoField) {
+        if (cell == null) return false;
+        try {
+            if (inAlbum) {
+                if (videoInfoField == null && loadingProgressField == null
+                        && autoPlayingField == null && infoField == null) {
+                    return true;
+                }
+                if (videoInfoField != null && videoInfoField.get(cell) != null) {
+                    return true;
+                }
+                if (loadingProgressField != null && loadingProgressField.get(cell) != null) {
+                    return true;
+                }
+                if (autoPlayingField != null && autoPlayingField.getBoolean(cell)) {
+                    return infoField == null || infoField.get(cell) != null;
+                }
+                return false;
+            }
+            if (infoField != null && videoInfoField != null) {
+                return infoField.get(cell) != null || videoInfoField.get(cell) != null;
+            }
+        } catch (Throwable ignored) {
+        }
+        return !inAlbum;
     }
 
     /**

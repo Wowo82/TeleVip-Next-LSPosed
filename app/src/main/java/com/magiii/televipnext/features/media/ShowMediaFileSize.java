@@ -206,10 +206,10 @@ public class ShowMediaFileSize {
             currentPositionField = findFieldWithFallback(cellCls, "ChatMessageCell", "currentPosition", "currentPosition");
             durationLayoutField = findFieldWithFallback(cellCls, "ChatMessageCell", "durationLayout", "durationLayout");
             timeWidthAudioField = findFieldWithFallback(cellCls, "ChatMessageCell", "timeWidthAudio", "timeWidthAudio");
-            infoLayoutField = ReflectHelper.findFieldIfExists(cellCls, "infoLayout");
-            videoInfoLayoutField = ReflectHelper.findFieldIfExists(cellCls, "videoInfoLayout");
-            autoPlayingMediaField = ReflectHelper.findFieldIfExists(cellCls, "autoPlayingMedia");
-            loadingProgressLayoutField = ReflectHelper.findFieldIfExists(cellCls, "loadingProgressLayout");
+            infoLayoutField = findFieldWithFallback(cellCls, "ChatMessageCell", "infoLayout", "infoLayout");
+            videoInfoLayoutField = findFieldWithFallback(cellCls, "ChatMessageCell", "videoInfoLayout", "videoInfoLayout");
+            autoPlayingMediaField = findFieldWithFallback(cellCls, "ChatMessageCell", "autoPlayingMedia", "autoPlayingMedia");
+            loadingProgressLayoutField = findFieldWithFallback(cellCls, "ChatMessageCell", "loadingProgressLayout", "loadingProgressLayout");
             shouldDrawTimeOnMediaMethod = findZeroArgMethod(cellCls, "shouldDrawTimeOnMedia", boolean.class);
             getBgBottomMethod = findZeroArgMethod(cellCls, "getBackgroundDrawableBottom", int.class);
 
@@ -502,25 +502,10 @@ public class ShowMediaFileSize {
         if (info.kind != KIND_VIDEO) {
             return false;
         }
-        try {
-            if (inAlbum) {
-                if (videoInfoLayoutField != null && videoInfoLayoutField.get(cell) != null) {
-                    return true;
-                }
-                if (loadingProgressLayoutField != null && loadingProgressLayoutField.get(cell) != null) {
-                    return true;
-                }
-                if (autoPlayingMediaField != null && autoPlayingMediaField.getBoolean(cell)) {
-                    return infoLayoutField == null || infoLayoutField.get(cell) != null;
-                }
-                return false;
-            }
-            if (infoLayoutField != null && videoInfoLayoutField != null) {
-                return infoLayoutField.get(cell) != null || videoInfoLayoutField.get(cell) != null;
-            }
-        } catch (Throwable ignored) {
-        }
-        return !inAlbum;
+        return MediaFileSizeConfig.hasTopLeftVideoOverlay(
+                cell, inAlbum,
+                videoInfoLayoutField, loadingProgressLayoutField,
+                autoPlayingMediaField, infoLayoutField);
     }
 
     private static boolean collidesWithSingleMediaTimePill(

@@ -3797,6 +3797,7 @@ final class CoreMappingResolver {
             }
         }
         resolveChatMessageCellAudioDuration(ctx, scanner, chatMsgCellDesc);
+        resolveChatMessageCellVideoOverlays(ctx, scanner, chatMsgCellDesc);
     }
 
     private static String findPhotoImageFieldFromGetter(
@@ -3894,6 +3895,114 @@ final class CoreMappingResolver {
         if (timeWidthAudio != null) {
             ctx.addField("ChatMessageCell", "timeWidthAudio", timeWidthAudio);
         }
+    }
+
+    private static void resolveChatMessageCellVideoOverlays(
+            MappingContext ctx, DexScanner scanner, String chatMsgCellDesc) {
+        if (chatMsgCellDesc == null) return;
+
+        // 1. loadingProgressLayout: unique StaticLayout written in createLoadingProgressLayout(long, long)
+        if (MappingContext.hasFieldNamed(scanner, chatMsgCellDesc, "loadingProgressLayout")) {
+            ctx.addField("ChatMessageCell", "loadingProgressLayout", "loadingProgressLayout");
+        } else {
+            for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2
+                        || !"J".equals(m.paramDescs[0]) || !"J".equals(m.paramDescs[1])) {
+                    continue;
+                }
+                Set<String> sls = new HashSet<>();
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        chatMsgCellDesc, m.name, m.paramDescs, chatMsgCellDesc)) {
+                    if ("Landroid/text/StaticLayout;".equals(wf.typeDesc)) {
+                        sls.add(wf.name);
+                    }
+                }
+                if (sls.size() == 1) {
+                    ctx.addField("ChatMessageCell", "loadingProgressLayout", sls.iterator().next());
+                    break;
+                }
+            }
+        }
+
+        // 2. infoLayout: StaticLayout other than durationLayout written in updatePlayingMessageProgress()
+        if (MappingContext.hasFieldNamed(scanner, chatMsgCellDesc, "infoLayout")) {
+            ctx.addField("ChatMessageCell", "infoLayout", "infoLayout");
+        } else {
+            String uPmp = ctx.methodMap.get("ChatMessageCell#updatePlayingMessageProgress");
+            String durationLayout = ctx.fieldMap.get("ChatMessageCell#durationLayout");
+            if (uPmp != null) {
+                Set<String> others = new HashSet<>();
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        chatMsgCellDesc, uPmp, new String[0], chatMsgCellDesc)) {
+                    if ("Landroid/text/StaticLayout;".equals(wf.typeDesc)
+                            && !wf.name.equals(durationLayout)) {
+                        others.add(wf.name);
+                    }
+                }
+                if (others.size() == 1) {
+                    ctx.addField("ChatMessageCell", "infoLayout", others.iterator().next());
+                }
+            }
+        }
+
+        // 3. autoPlayingMedia: unique boolean written in onSuccessDownload(String) (>200 insns)
+        if (MappingContext.hasFieldNamed(scanner, chatMsgCellDesc, "autoPlayingMedia")) {
+            ctx.addField("ChatMessageCell", "autoPlayingMedia", "autoPlayingMedia");
+        } else {
+            String autoPlay = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                        || !"Ljava/lang/String;".equals(m.paramDescs[0])
+                        || m.getInsnsSize() <= 200) {
+                    continue;
+                }
+                Set<String> bools = new HashSet<>();
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        chatMsgCellDesc, m.name, m.paramDescs, chatMsgCellDesc)) {
+                    if ("Z".equals(wf.typeDesc)) {
+                        bools.add(wf.name);
+                    }
+                }
+                if (bools.size() == 1) {
+                    autoPlay = bools.iterator().next();
+                    if ("onSuccessDownload".equals(m.name)) break;
+                }
+            }
+            if (autoPlay != null) {
+                ctx.addField("ChatMessageCell", "autoPlayingMedia", autoPlay);
+            }
+        }
+
+        // 4. videoInfoLayout: inner field Y of the [X, Y, Y, X] StaticLayout sandwich in View.onLayout
+        if (MappingContext.hasFieldNamed(scanner, chatMsgCellDesc, "videoInfoLayout")) {
+            ctx.addField("ChatMessageCell", "videoInfoLayout", "videoInfoLayout");
+        } else {
+            List<String> slWrites = new ArrayList<>();
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                    chatMsgCellDesc, "onLayout", new String[]{"Z", "I", "I", "I", "I"}, chatMsgCellDesc)) {
+                if ("Landroid/text/StaticLayout;".equals(wf.typeDesc)) {
+                    slWrites.add(wf.name);
+                }
+            }
+            String videoInfo = extractVideoInfoLayoutFromOnLayoutWrites(slWrites);
+            if (videoInfo != null) {
+                ctx.addField("ChatMessageCell", "videoInfoLayout", videoInfo);
+            }
+        }
+    }
+
+    static String extractVideoInfoLayoutFromOnLayoutWrites(List<String> slWrites) {
+        if (slWrites == null || slWrites.size() < 4) return null;
+        for (int i = slWrites.size() - 4; i >= 0; i--) {
+            String a = slWrites.get(i);
+            String b = slWrites.get(i + 1);
+            String c = slWrites.get(i + 2);
+            String d = slWrites.get(i + 3);
+            if (a != null && b != null && a.equals(d) && b.equals(c) && !a.equals(b)) {
+                return b;
+            }
+        }
+        return null;
     }
 
     private static void collectDurationFieldWrites(
