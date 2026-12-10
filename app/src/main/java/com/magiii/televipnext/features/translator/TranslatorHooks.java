@@ -93,6 +93,10 @@ public final class TranslatorHooks {
             hookTranslateSheet();
             hookTextSink();
             hookChatClose();
+            Logger.w("Translator: output mode = "
+                    + (TranslatorConfig.getState().inlineInBubble
+                        ? "bubble (the sheet is suppressed)"
+                        : "panel (the client's own sheet shows the translation)"));
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -188,8 +192,12 @@ public final class TranslatorHooks {
                                     } else {
                                         new RequestDelegate(delegate).run(null, buildTlError(500, "TRANSLATE_BUILD_FAILED"));
                                     }
-                                    paintServedBatch(reqDialogId, readObjectField(req, "id"),
-                                            sourceTexts, displayTexts, reqToLang);
+                                    // Only the bubble mode needs this: in panel mode the client
+                                    // applies our response itself, with its own text metrics.
+                                    if (InlineTranslation.isEnabled()) {
+                                        paintServedBatch(reqDialogId, readObjectField(req, "id"),
+                                                sourceTexts, displayTexts, reqToLang);
+                                    }
                                 } catch (Throwable err) {
                                     Logger.e(err);
                                     String msg = err.getMessage() != null ? err.getMessage() : "TRANSLATE_FAILED";

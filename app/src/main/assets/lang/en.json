@@ -642,7 +642,7 @@
   "TranslatorEnableDesc": "Route all Telegram translations through your chosen provider",
   "TranslatorEnableTitle": "Enable Third-Party Translator",
   "TranslatorGoogleDesc": "Free · Fast · Supports batch chat translation",
-  "TranslatorInlineDesc": "Writes the translation into the message itself instead of opening the translate panel",
+  "TranslatorInlineDesc": "Experimental: write the translation into the bubble instead of opening the translate panel (off = the client's own sheet)",
   "TranslatorInlineTitle": "Show translation in the chat",
   "TranslatorOpenAIBaseUrlLabel": "API Base URL",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter, or local Ollama",

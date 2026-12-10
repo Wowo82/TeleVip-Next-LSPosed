@@ -502,8 +502,11 @@ public final class InlineTranslation {
         if (cell == null || display == null) return;
         // Replaying setMessageObject is the only call that also re-measures the bubble: the cell
         // cached its text layout and height inside that method, and a plain layout pass keeps them.
+        // When it works the client fills the body view from the model itself, so writing that view
+        // afterwards only re-breaks the lines against a width it has not measured yet - which is
+        // what pushed the last character of a long Chinese line past the bubble edge.
         boolean rebound = MessageBubblePipeline.rebindCell(cell) || requestRebind(cell);
-        boolean painted = paintCell(cell, display, source);
+        boolean painted = !rebound && paintCell(cell, display, source);
         if (rebound || painted) {
             Logger.w("Inline: repaint ok (rebind=" + rebound + " view=" + painted
                     + " try=" + attempt + ")");

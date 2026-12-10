@@ -16,7 +16,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class TranslatorConfig {
 
-    public static final int SCHEMA_VERSION = 1;
+    /** 2: in-bubble output became opt-in; the client's own sheet is the default again. */
+    public static final int SCHEMA_VERSION = 2;
 
     public static final String PROVIDER_GOOGLE = "google";
     public static final String PROVIDER_BING = "bing";
@@ -79,8 +80,15 @@ public final class TranslatorConfig {
         public boolean unlockChatTranslate = true;
         public boolean autoFallback = true;
         public int displayMode = DISPLAY_REPLACE;
-        /** Write the translation into the message bubble instead of opening the translate panel. */
-        public boolean inlineInBubble = true;
+        /**
+         * Write the translation into the message bubble instead of opening the translate panel.
+         *
+         * <p>Off by default: rewriting {@code messageText} behind the client's back also has to win
+         * against its cached text layout, and every miss shows up as a clipped or mis-sized bubble.
+         * The client's own sheet draws the same translation with its own metrics, so it is the
+         * default output and this switch is only for the users who prefer the inline look.
+         */
+        public boolean inlineInBubble = false;
         public String targetLangOverride = "";
         public String deeplApiKey = "";
         public String deeplCustomUrl = "";
@@ -109,7 +117,13 @@ public final class TranslatorConfig {
         }
 
         public void normalize() {
+            // Installs that predate schema 2 carry inlineInBubble=true from the default of that
+            // build; they never chose it, and the panel is what they expect after the update.
+            boolean legacyInline = schemaVersion < 2;
             schemaVersion = SCHEMA_VERSION;
+            if (legacyInline) {
+                inlineInBubble = false;
+            }
             provider = normalizeProvider(provider);
             displayMode = normalizeDisplayMode(displayMode);
             targetLangOverride = safeTrim(targetLangOverride);
