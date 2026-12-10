@@ -573,7 +573,12 @@ public final class InlineTranslation {
         // released, so the list can be dragged again as soon as the bubble has been re-measured.
         refreshRow(cell);
         releaseTouches(cell, true);
+        restoreVerticalScroll(cell);
         MAIN.postDelayed(() -> releaseTouches(cell, false), 320L);
+        // The popup that started the translation tears itself down around this moment, and some of
+        // its cleanup paths skip the scroll unlock. Two late passes catch those.
+        MAIN.postDelayed(() -> restoreVerticalScroll(cell), 400L);
+        MAIN.postDelayed(() -> restoreVerticalScroll(cell), 1000L);
         Logger.w("Inline: bubble re-measured (forceUpdate=" + forced + ", cls="
                 + cell.getClass().getName() + ")");
         return true;
@@ -676,7 +681,16 @@ public final class InlineTranslation {
         String reason = refreshRowOnce(list, cell, attempt);
         if (reason == null) return;
         if (attempt >= 3) {
-            Logger.w("Inline: row not refreshed (" + reason + ")");
+            // No adapter position means the cell is not reachable as a row (the client keeps a
+            // second view hierarchy for groups and animating rows). A layout request still makes
+            // the list measure it again, which is all the row height needs.
+            try {
+                cell.requestLayout();
+                list.requestLayout();
+                Logger.w("Inline: row not refreshed (" + reason + "), asked for a layout instead");
+            } catch (Throwable t) {
+                Logger.w("Inline: row not refreshed (" + reason + ")");
+            }
             return;
         }
         MAIN.postDelayed(() -> attemptRefresh(list, cell, attempt + 1), 70L);
@@ -709,6 +723,94 @@ public final class InlineTranslation {
             v = parent;
         }
         return null;
+    }
+
+    /**
+     * Gives the chat its vertical scrolling back.
+     *
+     * <p>A long press opens the message menu as a popup window, and the client locks the list for
+     * the duration of that menu: {@code chatLayoutManager.setCanScrollVertically(false)}. The lock
+     * lives inside the layout manager, and {@code RecyclerView} asks it on every touch - while it
+     * answers false, a drag is not turned into a scroll at all. Only the menu's own
+     * {@code dismiss()} sets it back, and that runs on a reference the client may already have
+     * dropped ({@code if (scrimPopupWindow != this) return;}), so the lock survives the menu.
+     *
+     * <p>The flag is private and renamed by R8, so it is found by experiment: set a boolean, ask
+     * the public {@code canScrollVertically()} whether the lock is gone, and put it back if not.
+     * {@code canScrollVertically()} is an override of a androidx method, so its name always
+     * survives, which makes the probe trustworthy.
+     */
+    private static void restoreVerticalScroll(View cell) {
+        if (cell == null) return;
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            MAIN.post(() -> restoreVerticalScroll(cell));
+            return;
+        }
+        if (!cell.isAttachedToWindow() || !cell.hasWindowFocus()) {
+            // A menu is still on top (or the row is gone); it will unlock the list itself.
+            return;
+        }
+        View list = recyclerOf(cell);
+        if (list == null) return;
+        Object lm;
+        try {
+            Method get = findMethod(list.getClass(), "getLayoutManager", new Class<?>[0]);
+            lm = get != null ? get.invoke(list) : null;
+        } catch (Throwable t) {
+            return;
+        }
+        if (lm == null) {
+            Logger.w("Inline: the list reports no layout manager, scroll lock not checked");
+            return;
+        }
+        Method can = findMethod(lm.getClass(), "canScrollVertically", new Class<?>[0]);
+        if (can == null) {
+            Logger.w("Inline: layout manager has no canScrollVertically, scroll lock not checked");
+            return;
+        }
+        try {
+            Object value = can.invoke(lm);
+            if (!(value instanceof Boolean) || (Boolean) value) return;
+        } catch (Throwable t) {
+            return;
+        }
+        for (Class<?> c = lm.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (f.getType() != boolean.class || Modifier.isStatic(f.getModifiers())) continue;
+                try {
+                    f.setAccessible(true);
+                } catch (Throwable t) {
+                    continue;
+                }
+                boolean previous;
+                try {
+                    previous = f.getBoolean(lm);
+                } catch (Throwable t) {
+                    continue;
+                }
+                if (previous) continue;
+                try {
+                    f.setBoolean(lm, true);
+                } catch (Throwable t) {
+                    continue;
+                }
+                boolean unlocked = false;
+                try {
+                    Object now = can.invoke(lm);
+                    unlocked = now instanceof Boolean && (Boolean) now;
+                } catch (Throwable ignored) {
+                }
+                if (unlocked) {
+                    Logger.w("Inline: chat scrolling restored (" + c.getSimpleName() + "." + f.getName() + ")");
+                    return;
+                }
+                try {
+                    f.setBoolean(lm, previous);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        Logger.w("Inline: the chat list is still scroll-locked, flag not found on " + lm.getClass().getName());
     }
 
     /** Adapter position of the row, via the list when the method survived, else via its holder. */
