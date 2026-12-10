@@ -167,6 +167,7 @@ public final class TranslatorHooks {
                             if (!isPlainTranslate && !isRichTranslate) return;
 
                             if (isRichTranslate) {
+                                lastTranslateAt = System.currentTimeMillis();
                                 handleRichTranslateRequest(param, req, delegate);
                                 return;
                             }
@@ -189,6 +190,7 @@ public final class TranslatorHooks {
                                     extractInputPeerDialogId(readObjectField(req, "peer"));
                             // The sheet that follows this request carries no message reference in
                             // this client, so keep the one we were just given.
+                            lastTranslateAt = System.currentTimeMillis();
                             rememberPendingBatch(reqDialogId, readObjectField(req, "id"),
                                     sourceTexts, reqToLang);
                             State snapshotState = TranslatorConfig.getMutableCopy();
@@ -492,6 +494,20 @@ public final class TranslatorHooks {
                     if (param.args == null || param.args.length == 0) return;
                     Object dialog = param.args[0];
                     if (dialog == null) return;
+                    if (dialog instanceof android.app.Dialog
+                            && ((android.app.Dialog) dialog).isShowing()) {
+                        // Already on screen: cancelling a second show() leaves the dialog marked as
+                        // shown while its window is live, and the chat then stops responding.
+                        return;
+                    }
+                    if (isFeatureEnabled() && InlineTranslation.isEnabled()
+                            && isTranslateSheet(dialog)) {
+                        param.setResult(null);
+                        cancelSheetQuietly(dialog);
+                        Logger.w("Translator: sheet cancelled before it opened (cls="
+                                + dialog.getClass().getName() + ", via showDialog)");
+                        return;
+                    }
                     boolean known = alertCls != null && alertCls.isInstance(dialog);
                     if (!known) {
                         if (!looksLikeTranslatePanel(dialog)) {
@@ -560,6 +576,16 @@ public final class TranslatorHooks {
                     try {
                         Object dialog = param.thisObject;
                         if (dialog == null) return;
+                        if (dialog instanceof android.app.Dialog
+                                && ((android.app.Dialog) dialog).isShowing()) return;
+                        if (isFeatureEnabled() && InlineTranslation.isEnabled()
+                                && isTranslateSheet(dialog)) {
+                            param.setResult(null);
+                            cancelSheetQuietly(dialog);
+                            Logger.w("Translator: sheet cancelled before it opened (cls="
+                                    + dialog.getClass().getName() + ")");
+                            return;
+                        }
                         if (!looksLikeTranslatePanel(dialog)) return;
                         interceptTranslatePanel(dialog,
                                 findFragmentOn(dialog, fragmentCls), "dialog.show", param);
@@ -578,6 +604,57 @@ public final class TranslatorHooks {
 
     private static final java.util.Set<String> SEEN_DIALOGS = java.util.Collections.newSetFromMap(
             new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+
+    /**
+     * Class names known to be the translate sheet.
+     *
+     * <p>The sheet is opened <em>before</em> the client sends {@code translateText} (the log shows
+     * the dialog first, the request a moment later), so a link built from "the request we just
+     * served" can never cancel the first sheet of a tap. The class name is the only fact available
+     * at that moment, which is why it is learned on every successful interception and seeded with
+     * the name this client actually uses.
+     */
+    private static final java.util.Set<String> SHEET_CLASSES = java.util.Collections.newSetFromMap(
+            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+
+    private static volatile long lastTranslateAt = 0L;
+
+    static {
+        // Measured on Telegram 13.4.6 (web) by intercepting the sheet repeatedly.
+        SHEET_CLASSES.add("kzb");
+    }
+
+    /**
+     * True when a dialog is the translate sheet: either a class we have already intercepted, or a
+     * dialog carrying a language pair (its "english -> chinese" header), which no other sheet has.
+     */
+    private static boolean isTranslateSheet(Object dialog) {
+        if (!(dialog instanceof android.app.Dialog)) return false;
+        if (SHEET_CLASSES.contains(dialog.getClass().getName())) return true;
+        if (System.currentTimeMillis() - lastTranslateAt > 30_000L) return false;
+        int langs = 0;
+        for (Class<?> c = dialog.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (f.getType() != String.class) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(dialog);
+                    if (v instanceof String && looksLikeLangCode((String) v)) langs++;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return langs >= 2;
+    }
+
+    /** Records a class name as a translate sheet, so the next tap is cancelled up front. */
+    private static void learnSheetClass(Object dialog) {
+        if (!(dialog instanceof android.app.Dialog)) return;
+        String name = dialog.getClass().getName();
+        if (SHEET_CLASSES.add(name)) {
+            Logger.w("Translator: learned the translate sheet class " + name);
+        }
+    }
 
     /** Records dialog class names (max 8) so a future report shows what the translate sheet is called. */
     private static void logSeenDialog(Object dialog) {
@@ -812,6 +889,7 @@ public final class TranslatorHooks {
         PendingBatch hit = byBody != null ? byBody : (byPeer != null ? byPeer : newest);
         if (hit == null) return false;
         param.setResult(null);
+        cancelSheetQuietly(dialog);
         Logger.w("Translator: panel " + entry + " cancelled on a fresh request (pid="
                 + hit.dialogId + " mid=" + hit.ids[0] + "), bubble mode shows no sheet");
         return true;
@@ -821,6 +899,12 @@ public final class TranslatorHooks {
                                                 BaseMethodHook.MethodHookParam param) {
         if (Boolean.TRUE.equals(SHEET_BYPASS.get())) return;
         if (!isFeatureEnabled() || !InlineTranslation.isEnabled()) return;
+        if (dialog instanceof android.app.Dialog && ((android.app.Dialog) dialog).isShowing()) {
+            // Never touch a sheet that is already visible: skipping show() on it desynchronises
+            // the dialog (mShowing stays true with no window callback) and the chat stops
+            // accepting input until the app is restarted.
+            return;
+        }
 
         final PanelRequest request = resolvePanelRequest(dialog, fragment, entry);
         if (request == null) {
@@ -837,6 +921,7 @@ public final class TranslatorHooks {
                 // The user just asked for this exact message: never let the sheet appear, even when
                 // the bubble itself is not cached yet (the batch paint repainted it already).
                 param.setResult(null);
+                cancelSheetQuietly(dialog);
                 Logger.w("Translator: panel " + entry + " cancelled (pid=" + request.dialogId
                         + " mid=" + request.msgId + "), the bubble paints on its next bind");
                 return;
@@ -847,6 +932,7 @@ public final class TranslatorHooks {
             return;
         }
 
+        learnSheetClass(dialog);
         Logger.w("Translator: intercepting panel " + entry + " pid=" + request.dialogId
                 + " mid=" + request.msgId + " len=" + request.text.length()
                 + " cls=" + dialog.getClass().getName()
@@ -860,6 +946,7 @@ public final class TranslatorHooks {
         final Object owner = fragment != null ? fragment : request.fragment;
 
         param.setResult(null);
+        cancelSheetQuietly(dialog);
         EXECUTOR.execute(() -> {
             try {
                 TranslationResponse res = TranslatorEngine.translateBatch(
@@ -887,8 +974,10 @@ public final class TranslatorHooks {
                         + " mid=" + request.msgId + " mode=" + st.displayMode
                         + " src=" + source.length() + " out=" + display.length() + ")");
             } catch (Throwable err) {
-                Logger.w("Translator: in-bubble output failed (" + err + "), showing panel");
-                reshowTranslateSheet(owner, panel);
+                Logger.w("Translator: in-bubble output failed (" + err + ")");
+                // Bubble mode never falls back to the sheet: the client would then show the very
+                // panel the user switched off, and its fragment state would stay half-open.
+                notifyTranslateFailed(panel);
             }
         });
     }
@@ -914,6 +1003,36 @@ public final class TranslatorHooks {
         } catch (Throwable t) {
             Logger.w("Translator: could not show the 'nothing to translate' hint: " + t);
         }
+    }
+
+    private static void notifyTranslateFailed(Object dialog) {
+        try {
+            android.content.Context ctx = appContext(dialog);
+            if (ctx == null) return;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                    android.widget.Toast.makeText(ctx,
+                            "这条消息没能翻译成功，换个翻译服务再试",
+                            android.widget.Toast.LENGTH_SHORT).show());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Cancels a sheet and lets the client finish its own bookkeeping.
+     *
+     * <p>Skipping {@code show()} leaves the dialog with no window, and the fragment that asked for
+     * it can stay in its "panel is open" state - input disabled, no way back. Dismissing the same
+     * instance runs the teardown the client expects, without ever drawing the sheet.
+     */
+    private static void cancelSheetQuietly(Object dialog) {
+        if (!(dialog instanceof android.app.Dialog)) return;
+        final android.app.Dialog d = (android.app.Dialog) dialog;
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                d.dismiss();
+            } catch (Throwable ignored) {
+            }
+        }, 80);
     }
 
     /** The dialog's own context, falling back to the process-wide application context. */
