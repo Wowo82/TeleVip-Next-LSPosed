@@ -7,9 +7,15 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.features.translator.TranslatorConfig.State;
+import com.magiii.televipnext.logging.Logger;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketTimeoutException;
 import java.net.URLEncoder;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -20,10 +26,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import javax.net.ssl.SSLException;
 
 import okhttp3.FormBody;
 import okhttp3.MediaType;
@@ -72,6 +81,17 @@ public final class TranslatorEngine {
                 }
             });
     private static volatile int cacheConfigVersion = -1;
+
+    /**
+     * How long a provider is skipped after a transport-level failure (DNS failure, refused or
+     * aborted connection, TLS handshake failure, timeout). Every fallback attempt costs a full
+     * connect timeout, so retrying an unreachable endpoint on each message is worse than skipping
+     * it for a while and retrying later.
+     */
+    private static final long PROVIDER_COOLDOWN_MS = 10L * 60L * 1000L;
+
+    /** provider id -> SystemClock-free epoch millis until which the provider stays parked. */
+    private static final Map<String, Long> PROVIDER_PARKED_UNTIL = new ConcurrentHashMap<>();
 
     private static final class BingSession {
         final String ig;
@@ -152,6 +172,8 @@ public final class TranslatorEngine {
         int curVer = TranslatorConfig.getVersion();
         if (cacheConfigVersion != curVer) {
             TRANSLATION_CACHE.clear();
+            // A new endpoint / key / provider may well be reachable again: retry immediately.
+            PROVIDER_PARKED_UNTIL.clear();
             cacheConfigVersion = curVer;
         }
 
@@ -191,6 +213,12 @@ public final class TranslatorEngine {
         String usedProvider = st.provider;
         List<String> translated = null;
 
+        if (providerChain.isEmpty()) {
+            // Everything is parked after recent transport failures: fail immediately instead of
+            // making the user wait through another round of connect timeouts.
+            throw new IOException("All translation providers are temporarily unreachable");
+        }
+
         for (String provider : providerChain) {
             try {
                 translated = dispatchProvider(provider, st, missingTexts, rawTarget);
@@ -201,6 +229,28 @@ public final class TranslatorEngine {
                 lastErr = new IOException("Empty translation response from " + provider);
             } catch (Exception e) {
                 lastErr = e;
+                if (isTransportFailure(e)) {
+                    if (isLocalEndpoint(st, provider)) {
+                        // A self-hosted endpoint (Ollama / LM Studio / LAN gateway) being down says
+                        // nothing about the public providers, so only that one is parked.
+                        parkProvider(provider);
+                        Logger.w("Translator: local provider " + provider + " unreachable ("
+                                + shortReason(e) + "), trying fallbacks");
+                    } else {
+                        // DNS / connect / TLS / timeout failures are not provider-specific: if the
+                        // device cannot open a socket to a public endpoint it usually cannot reach
+                        // the free fallbacks either, and each attempt burns a full connect timeout.
+                        // Park the remaining chain and fail fast instead of stalling for tens of
+                        // seconds on every translated message.
+                        parkProviders(providerChain);
+                        Logger.w("Translator: " + provider + " unreachable (" + shortReason(e)
+                                + "), skipping remaining fallbacks for "
+                                + (PROVIDER_COOLDOWN_MS / 60000L) + "m");
+                        break;
+                    }
+                } else {
+                    Logger.w("Translator: provider " + provider + " failed: " + shortReason(e));
+                }
             }
         }
 
@@ -223,14 +273,91 @@ public final class TranslatorEngine {
     }
 
     static List<String> buildProviderChain(State st) {
-        Set<String> chain = new LinkedHashSet<>();
-        chain.add(TranslatorConfig.normalizeProvider(st.provider));
+        Set<String> configured = new LinkedHashSet<>();
+        configured.add(TranslatorConfig.normalizeProvider(st.provider));
         if (st.autoFallback) {
-            chain.add(TranslatorConfig.PROVIDER_GOOGLE);
-            chain.add(TranslatorConfig.PROVIDER_YANDEX);
-            chain.add(TranslatorConfig.PROVIDER_BING);
+            configured.add(TranslatorConfig.PROVIDER_GOOGLE);
+            configured.add(TranslatorConfig.PROVIDER_YANDEX);
+            configured.add(TranslatorConfig.PROVIDER_BING);
         }
-        return new ArrayList<>(chain);
+        List<String> chain = new ArrayList<>(configured.size());
+        for (String provider : configured) {
+            if (!isParked(provider)) {
+                chain.add(provider);
+            }
+        }
+        return chain;
+    }
+
+    /** A provider that recently failed at the transport layer is skipped until its cooldown ends. */
+    private static boolean isParked(String provider) {
+        Long until = PROVIDER_PARKED_UNTIL.get(provider);
+        if (until == null) {
+            return false;
+        }
+        if (until > System.currentTimeMillis()) {
+            return true;
+        }
+        PROVIDER_PARKED_UNTIL.remove(provider);
+        return false;
+    }
+
+    private static void parkProviders(List<String> chain) {
+        long until = System.currentTimeMillis() + PROVIDER_COOLDOWN_MS;
+        for (String provider : chain) {
+            PROVIDER_PARKED_UNTIL.put(provider, until);
+        }
+    }
+
+    private static void parkProvider(String provider) {
+        PROVIDER_PARKED_UNTIL.put(provider, System.currentTimeMillis() + PROVIDER_COOLDOWN_MS);
+    }
+
+    /** Self-hosted OpenAI-compatible endpoints behave differently from the public providers. */
+    private static boolean isLocalEndpoint(State st, String provider) {
+        if (!TranslatorConfig.PROVIDER_OPENAI.equals(provider)) {
+            return false;
+        }
+        String base = st.openaiBaseUrl != null && !st.openaiBaseUrl.trim().isEmpty()
+                ? st.openaiBaseUrl
+                : TranslatorConfig.DEFAULT_OPENAI_BASE_URL;
+        String lower = base.toLowerCase(Locale.US);
+        return lower.contains("127.0.0.1")
+                || lower.contains("localhost")
+                || lower.contains("[::1]")
+                || lower.contains("0.0.0.0")
+                || lower.contains("192.168.")
+                || lower.contains("10.0.")
+                || lower.contains("172.16.");
+    }
+
+    /**
+     * Distinguishes "this endpoint could not be reached" from "the endpoint answered with an error".
+     * Only the former justifies skipping the rest of the fallback chain.
+     */
+    private static boolean isTransportFailure(Throwable error) {
+        Throwable cur = error;
+        for (int depth = 0; cur != null && depth < 8; depth++) {
+            if (cur instanceof UnknownHostException
+                    || cur instanceof ConnectException
+                    || cur instanceof NoRouteToHostException
+                    || cur instanceof SocketTimeoutException
+                    || cur instanceof InterruptedIOException
+                    || cur instanceof SSLException) {
+                return true;
+            }
+            cur = cur.getCause();
+        }
+        return false;
+    }
+
+    private static String shortReason(Throwable error) {
+        String msg = error.getMessage();
+        if (msg == null || msg.trim().isEmpty()) {
+            msg = error.getClass().getSimpleName();
+        }
+        msg = msg.trim();
+        return msg.length() > 120 ? msg.substring(0, 120) + "…" : msg;
     }
 
     /**
@@ -724,36 +851,55 @@ public final class TranslatorEngine {
             throw new IOException("OpenAI API key is required");
         }
 
+        String customSys = st.openaiPrompt != null ? st.openaiPrompt.trim() : "";
+
         if (texts.size() == 1) {
-            String customSys = st.openaiPrompt != null && !st.openaiPrompt.isEmpty()
-                    ? st.openaiPrompt
-                    : ("You are a precise translator. Translate the user's message naturally into "
-                    + targetName
-                    + ". Preserve line breaks, @mentions, #hashtags, URLs, code, and emojis. "
-                    + "Output ONLY the translated text with no explanations or quotes.");
-            String content = callOpenAIChat(url, apiKey, st.openaiModel, customSys, texts.get(0));
+            String singleSys = composeSystemPrompt(customSys,
+                    "You are a precise translator. Translate the user's message naturally into "
+                            + targetName
+                            + ". Preserve line breaks, @mentions, #hashtags, URLs, code, and emojis. "
+                            + "Output ONLY the translated text with no explanations or quotes.");
+            String content = callOpenAIChat(url, apiKey, st.openaiModel, singleSys, texts.get(0));
             return Collections.singletonList(content.trim());
         }
 
-        String batchSys = "You are a precise translator. You will receive a JSON array of "
-                + texts.size()
-                + " strings. Translate every string naturally into " + targetName
-                + ", preserving line breaks, @mentions, #hashtags, URLs, and emojis. "
-                + "Return ONLY a valid JSON array of exactly " + texts.size()
-                + " translated strings in the same order, with no markdown or extra text.";
+        String batchSys = composeSystemPrompt(customSys,
+                "You are a precise translator. You will receive a JSON array of "
+                        + texts.size()
+                        + " strings. Translate every string naturally into " + targetName
+                        + ", preserving line breaks, @mentions, #hashtags, URLs, and emojis. "
+                        + "Return ONLY a valid JSON array of exactly " + texts.size()
+                        + " translated strings in the same order, with no markdown or extra text.");
         String raw = callOpenAIChat(url, apiKey, st.openaiModel, batchSys, GSON.toJson(texts));
         try {
             return parseOpenAIBatchArray(raw, texts.size());
         } catch (Exception batchParseErr) {
             // Graceful fallback to individual calls if model didn't return a clean JSON array
             List<String> fallback = new ArrayList<>(texts.size());
-            String singleSys = "Translate naturally into " + targetName
-                    + ". Output ONLY the translated text.";
+            String singleSys = composeSystemPrompt(customSys,
+                    "Translate naturally into " + targetName
+                            + ". Output ONLY the translated text.");
             for (String t : texts) {
                 fallback.add(callOpenAIChat(url, apiKey, st.openaiModel, singleSys, t).trim());
             }
             return fallback;
         }
+    }
+
+    /**
+     * Combines the user supplied system prompt with the mandatory translation contract.
+     *
+     * <p>The custom prompt used to replace the whole system message, so anything that was not a
+     * complete translator prompt (a model tag such as {@code 9B}, a persona, a style hint) silently
+     * turned the request into a normal chat and the "translation" came back in the source language.
+     * The custom text now acts as a prefix and can only refine behaviour, never remove the target
+     * language or the output-only-the-translation rule.
+     */
+    private static String composeSystemPrompt(String custom, String base) {
+        if (custom == null || custom.isEmpty()) {
+            return base;
+        }
+        return custom + "\n\n" + base;
     }
 
     private static String callOpenAIChat(
