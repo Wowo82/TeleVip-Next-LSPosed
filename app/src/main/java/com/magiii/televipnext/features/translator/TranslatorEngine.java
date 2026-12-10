@@ -220,6 +220,8 @@ public final class TranslatorEngine {
         Exception lastErr = null;
         String usedProvider = st.provider;
         List<String> translated = null;
+        List<String> echoed = null;
+        String echoedProvider = null;
 
         if (providerChain.isEmpty()) {
             // Everything is parked after recent transport failures: fail immediately instead of
@@ -231,6 +233,21 @@ public final class TranslatorEngine {
             try {
                 translated = dispatchProvider(provider, st, missingTexts, rawTarget);
                 if (translated != null && translated.size() == missingTexts.size()) {
+                    if (echoesSource(translated, missingTexts)
+                            && !alreadyInTarget(missingTexts, rawTarget)) {
+                        // A model that answers a translation request with its input is useless
+                        // here (small local models and relays do this constantly). Ask the next
+                        // provider instead of quietly handing the same text back.
+                        lastErr = new IOException("provider echoed the source");
+                        Logger.w("Translator: " + provider
+                                + " echoed the source, trying the next provider");
+                        if (echoed == null) {
+                            echoed = translated;
+                            echoedProvider = provider;
+                        }
+                        translated = null;
+                        continue;
+                    }
                     usedProvider = provider;
                     break;
                 }
@@ -262,6 +279,12 @@ public final class TranslatorEngine {
             }
         }
 
+        if (translated == null && echoed != null) {
+            // Every provider just repeated the input: hand the echo back so the caller can tell the
+            // user why nothing changed instead of failing the whole request.
+            translated = echoed;
+            usedProvider = echoedProvider != null ? echoedProvider : usedProvider;
+        }
         if (translated == null || translated.size() != missingTexts.size()) {
             throw (lastErr != null ? lastErr : new IOException("Translation failed"));
         }
@@ -385,6 +408,51 @@ public final class TranslatorEngine {
                 return false;
             }
             i += Character.charCount(cp);
+        }
+        return true;
+    }
+
+    /** True when every result is identical to its source: a translation that is not one. */
+    private static boolean echoesSource(List<String> results, List<String> sources) {
+        for (int i = 0; i < results.size() && i < sources.size(); i++) {
+            String r = results.get(i);
+            String s = sources.get(i);
+            if (r == null || s == null) return false;
+            if (!r.trim().equals(s.trim())) return false;
+        }
+        return !results.isEmpty();
+    }
+
+    /**
+     * True when every source is already written in the requested script, i.e. an unchanged result
+     * is the correct answer and retrying another provider would only add latency.
+     */
+    private static boolean alreadyInTarget(List<String> sources, String targetLang) {
+        String lang = targetLang != null ? targetLang.toLowerCase(Locale.US) : "";
+        if (lang.isEmpty()) return false;
+        for (String src : sources) {
+            if (src == null || src.trim().isEmpty()) continue;
+            boolean han = false, kana = false, hangul = false, cyrillic = false;
+            for (int i = 0; i < src.length(); ) {
+                int cp = src.codePointAt(i);
+                Character.UnicodeScript script = Character.UnicodeScript.of(cp);
+                if (script == Character.UnicodeScript.HAN) {
+                    han = true;
+                } else if (script == Character.UnicodeScript.HIRAGANA
+                        || script == Character.UnicodeScript.KATAKANA) {
+                    kana = true;
+                } else if (script == Character.UnicodeScript.HANGUL) {
+                    hangul = true;
+                } else if (script == Character.UnicodeScript.CYRILLIC) {
+                    cyrillic = true;
+                }
+                i += Character.charCount(cp);
+            }
+            boolean matches = (lang.startsWith("zh") && han)
+                    || (lang.startsWith("ja") && (kana || han))
+                    || (lang.startsWith("ko") && hangul)
+                    || ((lang.startsWith("ru") || lang.startsWith("uk")) && cyrillic);
+            if (!matches) return false;
         }
         return true;
     }

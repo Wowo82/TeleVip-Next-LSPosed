@@ -358,6 +358,17 @@ public final class InlineTranslation {
         return applyTextMethod;
     }
 
+    /** The {@code TLRPC.Message} behind a {@code MessageObject}; null when it cannot be read. */
+    static Object messageOf(Object messageObject) {
+        probe();
+        if (messageObject == null || ownerField == null) return null;
+        try {
+            return ownerField.get(messageObject);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /** The translation cached for this message, or null. Used by the text-sink hook. */
     static String displayFor(Object messageObject) {
         if (messageObject == null || ownerField == null) return null;

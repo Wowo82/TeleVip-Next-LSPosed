@@ -496,15 +496,70 @@ public final class TranslatorHooks {
      */
     private static boolean looksLikeTranslatePanel(Object dialog) {
         if (!(dialog instanceof android.app.Dialog)) return false;
+
+        // Best link: the sheet carries the message itself. No guessing, no text comparison.
+        PanelRequest linked = requestFromMessageField(dialog);
+        if (linked != null && InlineTranslation.lookup(linked.dialogId, linked.msgId) != null) {
+            return true;
+        }
+
         long dialogId = resolvePeerDialogId(dialog);
-        if (dialogId == 0L) return false;
-        if (findCachedMessageId(dialog, dialogId) > 0) return true;
-        String name = dialog.getClass().getName();
-        if (PEER_DIALOGS.size() < 8 && PEER_DIALOGS.add(name)) {
-            Logger.w("Translator: dialog " + name + " holds peer " + dialogId
-                    + " but no cached message; leaving it alone");
+        if (dialogId != 0L && findCachedMessageId(dialog, dialogId) > 0) return true;
+
+        // Some builds open the sheet with a bare message id, so the body text is the only link
+        // left. A translate sheet always carries the full message body, and no other dialog in
+        // this client repeats a chat message verbatim.
+        String body = findBodyText(dialog);
+        if (body != null && body.trim().length() >= 8 && findCachedByText(body) != null) {
+            return true;
+        }
+        if (dialogId != 0L) {
+            String name = dialog.getClass().getName();
+            if (PEER_DIALOGS.size() < 8 && PEER_DIALOGS.add(name)) {
+                Logger.w("Translator: dialog " + name + " holds peer " + dialogId
+                        + " but no cached message; leaving it alone");
+            }
         }
         return false;
+    }
+
+    /** The message a dialog is about, when it holds a {@code TLRPC.Message}/{@code MessageObject}. */
+    private static PanelRequest requestFromMessageField(Object dialog) {
+        Object link = null;
+        for (Class<?> c = dialog.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                String type = f.getType().getName();
+                if (!"org.telegram.tgnet.TLRPC$Message".equals(type)
+                        && !"org.telegram.messenger.MessageObject".equals(type)) {
+                    continue;
+                }
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(dialog);
+                    if (v != null) {
+                        link = v;
+                        break;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (link != null) break;
+        }
+        if (link == null) return null;
+
+        Object tlMessage = link;
+        if ("org.telegram.messenger.MessageObject".equals(link.getClass().getName())) {
+            tlMessage = InlineTranslation.messageOf(link);
+        }
+        if (tlMessage == null) return null;
+
+        int msgId = readMappedInt(tlMessage, "TLRPC$Message", "id");
+        if (msgId <= 0) return null;
+        long dialogId = extractInputPeerDialogId(readObjectField(tlMessage, "peer_id"));
+        String text = readStringField(tlMessage, "message");
+        if (text == null || text.trim().isEmpty()) return null;
+        return new PanelRequest(null, dialogId, msgId, text, null, "message-field");
     }
 
     private static volatile boolean peerClassLogged;
@@ -623,7 +678,8 @@ public final class TranslatorHooks {
 
         Logger.w("Translator: intercepting panel " + entry + " pid=" + request.dialogId
                 + " mid=" + request.msgId + " len=" + request.text.length()
-                + " src=" + request.origin);
+                + " cls=" + dialog.getClass().getName()
+                + " src=" + request.origin + " txt=\"" + preview(request.text) + "\"");
 
         final State st = TranslatorConfig.getMutableCopy();
         final String targetLang = request.toLang != null && !request.toLang.isEmpty()
@@ -666,20 +722,53 @@ public final class TranslatorHooks {
         });
     }
 
+    /** First characters of a message body, single line, for the diagnostic log only. */
+    private static String preview(String text) {
+        if (text == null) return "";
+        String flat = text.replace('\n', ' ').replace('\r', ' ').trim();
+        return flat.length() <= 24 ? flat : flat.substring(0, 24) + "…";
+    }
+
     private static void notifyNothingToTranslate(Object dialog) {
         try {
-            android.content.Context ctx = dialog instanceof android.app.Dialog
-                    ? ((android.app.Dialog) dialog).getContext() : null;
-            if (ctx == null) return;
+            android.content.Context ctx = appContext(dialog);
+            if (ctx == null) {
+                Logger.w("Translator: no context for the 'nothing to translate' hint");
+                return;
+            }
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
                     android.widget.Toast.makeText(ctx,
                             "这段内容翻译后与原样相同（代码、链接或专有名词）",
                             android.widget.Toast.LENGTH_SHORT).show());
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Logger.w("Translator: could not show the 'nothing to translate' hint: " + t);
         }
     }
 
+    /** The dialog's own context, falling back to the process-wide application context. */
+    private static android.content.Context appContext(Object dialog) {
+        if (dialog instanceof android.app.Dialog) {
+            android.content.Context own = ((android.app.Dialog) dialog).getContext();
+            if (own != null) return own;
+        }
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object app = at.getMethod("currentApplication").invoke(null);
+            if (app instanceof android.content.Context) return (android.content.Context) app;
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
     private static PanelRequest resolvePanelRequest(Object dialog, Object fragment, String entry) {
+        PanelRequest linked = requestFromMessageField(dialog);
+        if (linked != null) {
+            Logger.w("Translator: panel " + entry + " resolved from the message field (mid="
+                    + linked.msgId + " pid=" + linked.dialogId + " len=" + linked.text.length()
+                    + ")");
+            return new PanelRequest(fragment != null ? fragment : linked.fragment,
+                    linked.dialogId, linked.msgId, linked.text, linked.toLang, linked.origin);
+        }
         int msgId = (int) readLongField(dialog, "reqMessageId", 0L);
         String text = readStringField(dialog, "reqText");
         String toLang = readStringField(dialog, "toLanguage");
