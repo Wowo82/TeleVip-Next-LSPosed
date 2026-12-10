@@ -322,27 +322,34 @@ public final class TranslatorHooks {
                 InlineTranslation.CLS_TRANSLATE_ALERT2, Utils.classLoader, false);
         final Class<?> fragmentCls = ClassLoad.getClass(
                 InlineTranslation.CLS_BASE_FRAGMENT, Utils.classLoader, false);
-        if (alertCls == null || fragmentCls == null) {
-            Logger.w("Translator: translate panel classes missing (alert=" + alertCls
-                    + ", fragment=" + fragmentCls + "), keeping the native panel");
+        if (fragmentCls == null) {
+            Logger.w("Translator: BaseFragment missing (" + fragmentCls
+                    + "), keeping the native panel");
             return;
         }
 
-        // Obfuscated clients rename the panel's fields but not its constructor signature, so the
-        // request is captured here as (Peer, int messageId, String text) before the sheet opens.
-        for (Constructor<?> ctor : alertCls.getDeclaredConstructors()) {
-            try {
-                XposedCompat.hookConstructor(ctor, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        try {
-                            PanelArgs captured = scanPanelArgs(param.args, fragmentCls);
-                            if (captured != null) PANEL_ARGS.set(captured);
-                        } catch (Throwable ignored) {
+        if (alertCls == null) {
+            // Telegram 13.x web builds rename TranslateAlert2 entirely; the panel is then matched
+            // by shape (a Dialog holding a Peer plus a message id that we already know).
+            Logger.w("Translator: TranslateAlert2 not resolvable in this client,"
+                    + " falling back to structural panel detection");
+        } else {
+            // Obfuscated clients rename the panel's fields but not its constructor signature, so
+            // the request is captured as (Peer, int messageId, String text) before it opens.
+            for (Constructor<?> ctor : alertCls.getDeclaredConstructors()) {
+                try {
+                    XposedCompat.hookConstructor(ctor, new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            try {
+                                PanelArgs captured = scanPanelArgs(param.args, fragmentCls);
+                                if (captured != null) PANEL_ARGS.set(captured);
+                            } catch (Throwable ignored) {
+                            }
                         }
-                    }
-                });
-            } catch (Throwable ignored) {
+                    });
+                } catch (Throwable ignored) {
+                }
             }
         }
 
@@ -352,8 +359,16 @@ public final class TranslatorHooks {
                 try {
                     if (param.args == null || param.args.length == 0) return;
                     Object dialog = param.args[0];
-                    if (!alertCls.isInstance(dialog)) return;
-                    interceptTranslatePanel(dialog, param.thisObject, "showDialog", param);
+                    if (dialog == null) return;
+                    boolean known = alertCls != null && alertCls.isInstance(dialog);
+                    if (!known) {
+                        if (!looksLikeTranslatePanel(dialog)) {
+                            logSeenDialog(dialog);
+                            return;
+                        }
+                    }
+                    interceptTranslatePanel(dialog, param.thisObject,
+                            known ? "showDialog" : "showDialog/struct", param);
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
@@ -361,10 +376,28 @@ public final class TranslatorHooks {
         };
 
         try {
-            XposedCompat.hookAllMethods(fragmentCls, "showDialog", dialogHook);
+            // showDialog itself is renamed by R8, so match it by signature: void (Dialog[, int]).
+            int hooked = 0;
+            for (Method m : fragmentCls.getDeclaredMethods()) {
+                if (m.getReturnType() != void.class) continue;
+                Class<?>[] ps = m.getParameterTypes();
+                if (ps.length < 1 || ps.length > 2) continue;
+                if (ps[0] != android.app.Dialog.class) continue;
+                try {
+                    XposedCompat.hookMethod(m, dialogHook);
+                    hooked++;
+                } catch (Throwable ignored) {
+                }
+            }
+            if (hooked == 0) {
+                XposedCompat.hookAllMethods(fragmentCls, "showDialog", dialogHook);
+            }
+            Logger.w("Translator: showDialog hooks installed: " + hooked);
 
             // Some client builds push the sheet without BaseFragment.showDialog.
-            Method show = ReflectHelper.findMethodInHierarchy(alertCls, "show");
+            Method show = alertCls != null
+                    ? ReflectHelper.findMethodInHierarchy(alertCls, "show")
+                    : null;
             if (show != null) {
                 XposedCompat.hookMethod(show, new BaseMethodHook() {
                     @Override
@@ -379,10 +412,85 @@ public final class TranslatorHooks {
                     }
                 });
             }
-            Logger.w("Translator: translate panel hook armed (showDialog+show)");
+            Logger.w("Translator: translate panel hook armed (alert="
+                    + (alertCls != null ? alertCls.getName() : "structural") + ", show=" + (show != null) + ")");
         } catch (Throwable t) {
             Logger.w("Translator: could not hook the translate panel: " + t);
         }
+    }
+
+    private static final java.util.Set<String> PEER_DIALOGS = java.util.Collections.newSetFromMap(
+            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+
+    private static final java.util.Set<String> SEEN_DIALOGS = java.util.Collections.newSetFromMap(
+            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+
+    /** Records dialog class names (max 8) so a future report shows what the translate sheet is called. */
+    private static void logSeenDialog(Object dialog) {
+        String name = dialog.getClass().getName();
+        if (SEEN_DIALOGS.size() >= 8 || !SEEN_DIALOGS.add(name)) return;
+        Logger.w("Translator: dialog seen " + name);
+    }
+
+    /**
+     * Structural match for clients that renamed {@code TranslateAlert2}: any {@link Dialog} that
+     * carries a Telegram peer and an int field equal to a message we have cached on screen.
+     */
+    private static boolean looksLikeTranslatePanel(Object dialog) {
+        if (!(dialog instanceof android.app.Dialog)) return false;
+        long dialogId = resolvePeerDialogId(dialog);
+        if (dialogId == 0L) return false;
+        if (findCachedMessageId(dialog, dialogId) > 0) return true;
+        String name = dialog.getClass().getName();
+        if (PEER_DIALOGS.size() < 8 && PEER_DIALOGS.add(name)) {
+            Logger.w("Translator: dialog " + name + " holds peer " + dialogId
+                    + " but no cached message; leaving it alone");
+        }
+        return false;
+    }
+
+    /** First field on the dialog that holds a TLRPC peer, resolved to a dialog id. */
+    private static long resolvePeerDialogId(Object dialog) {
+        Class<?> peerCls = ClassLoad.getClass(
+                "org.telegram.tgnet.TLRPC$Peer", Utils.classLoader, false);
+        if (peerCls == null) return 0L;
+        for (Class<?> c = dialog.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            Field[] fields = c.getDeclaredFields();
+            for (Field f : fields) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                if (!peerCls.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(dialog);
+                    if (v == null) continue;
+                    long id = extractInputPeerDialogId(v);
+                    if (id != 0L) return id;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return 0L;
+    }
+
+    /** Longest string field on the dialog: for the translate sheet that is the source text. */
+    private static String findBodyText(Object dialog) {
+        String best = null;
+        for (Class<?> c = dialog.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            Field[] fields = c.getDeclaredFields();
+            for (Field f : fields) {
+                if (f.getType() != String.class) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(dialog);
+                    if (!(v instanceof String)) continue;
+                    String s = (String) v;
+                    if (s.trim().isEmpty() || looksLikeLangCode(s)) continue;
+                    if (best == null || s.length() > best.length()) best = s;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return best;
     }
 
     /** Constructor arguments captured before the panel is built; survives field renaming. */
@@ -496,6 +604,15 @@ public final class TranslatorHooks {
             }
         }
 
+        if (peer == null) {
+            peer = findPeerObject(dialog);
+            if (peer != null) origin = origin + "+shape";
+        }
+        if (text == null) {
+            text = findBodyText(dialog);
+            if (text != null) origin = origin + "+text";
+        }
+
         if (text == null || text.trim().isEmpty()) {
             Logger.w("Translator: panel " + entry + " carries no source text; keeping it");
             return null;
@@ -521,12 +638,34 @@ public final class TranslatorHooks {
         return new PanelRequest(peer, fragment, dialogId, msgId, text, toLang, origin);
     }
 
+    /** First field on the dialog that holds a TLRPC peer object. */
+    private static Object findPeerObject(Object dialog) {
+        Class<?> peerCls = ClassLoad.getClass(
+                "org.telegram.tgnet.TLRPC$Peer", Utils.classLoader, false);
+        if (peerCls == null) return null;
+        for (Class<?> c = dialog.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            Field[] fields = c.getDeclaredFields();
+            for (Field f : fields) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                if (!peerCls.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(dialog);
+                    if (v != null) return v;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
     /** Picks the int field on the panel whose value is a message id we already cached. */
     private static int findCachedMessageId(Object dialog, long dialogId) {
         for (Class<?> c = dialog.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             Field[] fields = c.getDeclaredFields();
             for (Field f : fields) {
                 if (f.getType() != int.class) continue;
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
                 try {
                     f.setAccessible(true);
                     int v = f.getInt(dialog);
