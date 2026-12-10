@@ -502,9 +502,8 @@ public final class TranslatorHooks {
                     }
                     if (isFeatureEnabled() && InlineTranslation.isEnabled()
                             && isTranslateSheet(dialog)) {
-                        param.setResult(null);
-                        cancelSheetQuietly(dialog);
-                        Logger.w("Translator: sheet cancelled before it opened (cls="
+                        suppressSheet(dialog);
+                        Logger.w("Translator: sheet suppressed (cls="
                                 + dialog.getClass().getName() + ", via showDialog)");
                         return;
                     }
@@ -580,9 +579,8 @@ public final class TranslatorHooks {
                                 && ((android.app.Dialog) dialog).isShowing()) return;
                         if (isFeatureEnabled() && InlineTranslation.isEnabled()
                                 && isTranslateSheet(dialog)) {
-                            param.setResult(null);
-                            cancelSheetQuietly(dialog);
-                            Logger.w("Translator: sheet cancelled before it opened (cls="
+                            suppressSheet(dialog);
+                            Logger.w("Translator: sheet suppressed (cls="
                                     + dialog.getClass().getName() + ")");
                             return;
                         }
@@ -888,8 +886,7 @@ public final class TranslatorHooks {
         }
         PendingBatch hit = byBody != null ? byBody : (byPeer != null ? byPeer : newest);
         if (hit == null) return false;
-        param.setResult(null);
-        cancelSheetQuietly(dialog);
+        suppressSheet(dialog);
         Logger.w("Translator: panel " + entry + " cancelled on a fresh request (pid="
                 + hit.dialogId + " mid=" + hit.ids[0] + "), bubble mode shows no sheet");
         return true;
@@ -920,8 +917,7 @@ public final class TranslatorHooks {
             if ("pending".equals(request.origin)) {
                 // The user just asked for this exact message: never let the sheet appear, even when
                 // the bubble itself is not cached yet (the batch paint repainted it already).
-                param.setResult(null);
-                cancelSheetQuietly(dialog);
+                suppressSheet(dialog);
                 Logger.w("Translator: panel " + entry + " cancelled (pid=" + request.dialogId
                         + " mid=" + request.msgId + "), the bubble paints on its next bind");
                 return;
@@ -945,8 +941,7 @@ public final class TranslatorHooks {
         final Object panel = dialog;
         final Object owner = fragment != null ? fragment : request.fragment;
 
-        param.setResult(null);
-        cancelSheetQuietly(dialog);
+        suppressSheet(dialog);
         EXECUTOR.execute(() -> {
             try {
                 TranslationResponse res = TranslatorEngine.translateBatch(
@@ -1018,21 +1013,35 @@ public final class TranslatorHooks {
     }
 
     /**
-     * Cancels a sheet and lets the client finish its own bookkeeping.
+     * Makes a sheet that is about to open invisible, untouchable and closed, without interrupting
+     * the call that opened it.
      *
-     * <p>Skipping {@code show()} leaves the dialog with no window, and the fragment that asked for
-     * it can stay in its "panel is open" state - input disabled, no way back. Dismissing the same
-     * instance runs the teardown the client expects, without ever drawing the sheet.
+     * <p>Skipping {@code show()} looks like the obvious fix and is a trap: the client starts its
+     * open animation against the sheet's container view, and cancelling the call leaves that
+     * animation with a null target - the UI thread dies with an NPE inside
+     * {@code setTranslationY}, and everything after the tap stops working. So the call runs, and
+     * the very next message on the main looper hides the window, blocks touches and dismisses it,
+     * which lets the client run its own teardown.
      */
-    private static void cancelSheetQuietly(Object dialog) {
+    private static void suppressSheet(Object dialog) {
         if (!(dialog instanceof android.app.Dialog)) return;
         final android.app.Dialog d = (android.app.Dialog) dialog;
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
             try {
-                d.dismiss();
-            } catch (Throwable ignored) {
+                android.view.Window w = d.getWindow();
+                if (w != null) {
+                    w.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+                    android.view.View decor = w.getDecorView();
+                    if (decor != null) {
+                        decor.setAlpha(0f);
+                        decor.setVisibility(android.view.View.INVISIBLE);
+                    }
+                }
+                if (d.isShowing()) d.dismiss();
+            } catch (Throwable t) {
+                Logger.w("Translator: could not suppress the sheet: " + t);
             }
-        }, 80);
+        });
     }
 
     /** The dialog's own context, falling back to the process-wide application context. */
