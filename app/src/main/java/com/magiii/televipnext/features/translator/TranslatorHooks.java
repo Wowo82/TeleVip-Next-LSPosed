@@ -260,11 +260,11 @@ public final class TranslatorHooks {
     private static void hookChatMessageCellCache() {
         MessageBubblePipeline.registerCellBindObserver((cell, rawMsgObj) -> {
             if (!isFeatureEnabled() || rawMsgObj == null) return;
-            cacheRawMessageObject(rawMsgObj);
+            cacheRawMessageObject(rawMsgObj, cell);
         });
     }
 
-    private static void cacheRawMessageObject(Object rawMsgObj) {
+    private static void cacheRawMessageObject(Object rawMsgObj, android.view.View cell) {
         if (rawMsgObj == null) return;
         try {
             MessageObject mo = new MessageObject(rawMsgObj);
@@ -283,7 +283,7 @@ public final class TranslatorHooks {
 
             // Keep a weak handle on the object itself: in-bubble output needs the exact instance the
             // cell renders, not just the text.
-            InlineTranslation.remember(dialogId, msgId, rawMsgObj);
+            InlineTranslation.onBound(dialogId, msgId, rawMsgObj, cell);
 
             Object richMsg = readObjectField(tlMsg, "rich_message");
             if (richMsg != null) {
@@ -608,9 +608,11 @@ public final class TranslatorHooks {
                     throw new IllegalStateException("empty translation");
                 }
                 String display = BilingualFormatter.combine(st.displayMode, translated, source);
-                if (!InlineTranslation.apply(messageObject, display, targetLang)) {
-                    throw new IllegalStateException("bubble is not writable");
+                if (!InlineTranslation.apply(messageObject, display, source)) {
+                    throw new IllegalStateException("bubble refused the text");
                 }
+                InlineTranslation.remember(request.dialogId, request.msgId, display);
+                InlineTranslation.refresh(request.dialogId, request.msgId);
                 Logger.w("Translator: in-bubble output ok (pid=" + request.dialogId
                         + " mid=" + request.msgId + " mode=" + st.displayMode + ")");
             } catch (Throwable err) {

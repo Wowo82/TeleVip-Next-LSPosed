@@ -200,6 +200,10 @@ public final class MessageBubblePipeline {
     // Live weak registry of observed ChatMessageCell instances for instant refresh
     private static final Map<View, Boolean> LIVE_CELLS = Collections.synchronizedMap(new WeakHashMap<>());
 
+    // Last setMessageObject call per cell, so a feature can ask the bubble to rebuild its layout
+    private static final Map<View, Method> LAST_BIND_METHOD = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, Object[]> LAST_BIND_ARGS = Collections.synchronizedMap(new WeakHashMap<>());
+
     // Per-hook-group installation flags (each hook group installed at most once)
     private static volatile boolean mdHookAttempted = false;
     private static volatile String mdHookSummary = null;
@@ -346,6 +350,24 @@ public final class MessageBubblePipeline {
             BIND_OBSERVERS.add(observer);
         }
         ensureSetMessageObjectHook();
+    }
+
+    /**
+     * Replays the last {@code setMessageObject} call on {@code cell}. Used after a feature changes
+     * the message's text in place (e.g. in-bubble translation) so the cell rebuilds its text layout.
+     */
+    public static boolean rebindCell(View cell) {
+        if (cell == null) return false;
+        Method method = LAST_BIND_METHOD.get(cell);
+        Object[] args = LAST_BIND_ARGS.get(cell);
+        if (method == null || args == null) return false;
+        try {
+            method.invoke(cell, args.clone());
+            return true;
+        } catch (Throwable t) {
+            Logger.w("Bubble: could not rebind cell: " + t);
+            return false;
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -1398,6 +1420,12 @@ public final class MessageBubblePipeline {
                 if (!(param.thisObject instanceof View)) return;
                 View cell = (View) param.thisObject;
                 LIVE_CELLS.put(cell, Boolean.TRUE);
+                if (param.method instanceof Method && param.args != null) {
+                    Method bound = (Method) param.method;
+                    bound.setAccessible(true);
+                    LAST_BIND_METHOD.put(cell, bound);
+                    LAST_BIND_ARGS.put(cell, param.args.clone());
+                }
                 if (BIND_OBSERVERS.isEmpty() || param.args == null || param.args.length == 0) return;
                 Object msgObj = param.args[0];
                 for (int i = 0, n = BIND_OBSERVERS.size(); i < n; i++) {
