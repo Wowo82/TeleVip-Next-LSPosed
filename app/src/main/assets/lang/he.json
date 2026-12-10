@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "נתב את כל תרגומי הטלגרם דרך הספק שבחרת",
   "TranslatorEnableTitle": "אפשר את מתרגם צד שלישי",
   "TranslatorGoogleDesc": "חינם · מהיר · תומך בתרגום צ'אט אצווה",
+  "TranslatorInlineDesc": "התרגום נכתב לתוך ההודעה עצמה במקום לפתוח את חלונית התרגום",
+  "TranslatorInlineTitle": "הצג תרגום בצ׳אט",
   "TranslatorOpenAIBaseUrlLabel": "כתובת האתר של בסיס API",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter או Ollama מקומי",
   "TranslatorOpenAIKeyHint": "sk-...",

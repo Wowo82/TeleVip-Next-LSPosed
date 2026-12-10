@@ -75,6 +75,7 @@ public final class TranslatorHooks {
             hookConnectionsManager();
             hookTranslateController();
             hookChatMessageCellCache();
+            hookTranslateSheet();
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -279,6 +280,10 @@ public final class TranslatorHooks {
             if (text == null) text = readStringField(tlMsg, "message");
             MESSAGE_TEXT_CACHE.put(key, text != null ? text : "");
 
+            // Keep a weak handle on the object itself: in-bubble output needs the exact instance the
+            // cell renders, not just the text.
+            InlineTranslation.remember(dialogId, msgId, rawMsgObj);
+
             Object richMsg = readObjectField(tlMsg, "rich_message");
             if (richMsg != null) {
                 MESSAGE_RICH_CACHE.put(key, richMsg);
@@ -290,6 +295,112 @@ public final class TranslatorHooks {
 
     private static String msgCacheKey(long dialogId, int msgId) {
         return dialogId + ":" + msgId;
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. TranslateAlert2: put the result in the bubble instead of the panel
+    // -------------------------------------------------------------------------
+
+    /** Guards a re-shown panel from being intercepted again by the same hook. */
+    private static final ThreadLocal<Boolean> SHEET_BYPASS = new ThreadLocal<Boolean>() {
+        @Override
+        protected Boolean initialValue() {
+            return Boolean.FALSE;
+        }
+    };
+
+    /**
+     * Tapping "Translate" on a message makes the client open a {@code TranslateAlert2} bottom sheet
+     * and render the result there. When the client can show a local translation in the bubble
+     * ({@link InlineTranslation}), the sheet is skipped: the text is translated here and written
+     * straight into the message. Free-standing text (compose field, bio, channel description) and
+     * anything that cannot be resolved to a live bubble keep the panel untouched.
+     */
+    private static void hookTranslateSheet() {
+        Class<?> alertCls = ClassLoad.getClass(
+                InlineTranslation.CLS_TRANSLATE_ALERT2, Utils.classLoader, false);
+        Class<?> fragmentCls = ClassLoad.getClass(
+                InlineTranslation.CLS_BASE_FRAGMENT, Utils.classLoader, false);
+        if (alertCls == null || fragmentCls == null) return;
+
+        BaseMethodHook hook = new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                try {
+                    if (param.args == null || param.args.length == 0) return;
+                    Object dialog = param.args[0];
+                    if (!alertCls.isInstance(dialog)) return;
+                    if (Boolean.TRUE.equals(SHEET_BYPASS.get())) return;
+                    if (!isFeatureEnabled() || !InlineTranslation.isEnabled()) return;
+
+                    Object peer = readObjectField(dialog, "reqPeer");
+                    if (peer == null) return;
+                    int msgId = (int) readLongField(dialog, "reqMessageId", 0L);
+                    Object rawText = readObjectField(dialog, "reqText");
+                    if (msgId <= 0 || !(rawText instanceof CharSequence)) return;
+                    final String source = rawText.toString();
+                    if (source.trim().isEmpty()) return;
+
+                    long dialogId = extractInputPeerDialogId(peer);
+                    final Object messageObject = InlineTranslation.lookup(dialogId, msgId);
+                    if (messageObject == null) {
+                        // Not a bubble we have seen (search results, previews): keep the panel.
+                        return;
+                    }
+
+                    final State st = TranslatorConfig.getMutableCopy();
+                    String toLang = readStringField(dialog, "toLanguage");
+                    final String targetLang =
+                            toLang != null && !toLang.isEmpty() ? toLang : st.targetLangOverride;
+                    final Object fragment = param.thisObject;
+                    final Object panel = dialog;
+
+                    param.setResult(null);
+                    EXECUTOR.execute(() -> {
+                        try {
+                            TranslationResponse res = TranslatorEngine.translateBatch(
+                                    st, Collections.singletonList(source), targetLang);
+                            String translated = res.texts.isEmpty() ? null : res.texts.get(0);
+                            if (translated == null || translated.trim().isEmpty()) {
+                                throw new IllegalStateException("empty translation");
+                            }
+                            String display = BilingualFormatter.combine(
+                                    st.displayMode, translated, source);
+                            if (!InlineTranslation.apply(messageObject, display, targetLang)) {
+                                throw new IllegalStateException("bubble is not writable");
+                            }
+                        } catch (Throwable err) {
+                            Logger.w("Translator: in-bubble output failed ("
+                                    + err + "), showing panel");
+                            reshowTranslateSheet(fragment, panel);
+                        }
+                    });
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
+            }
+        };
+
+        try {
+            XposedCompat.hookAllMethods(fragmentCls, "showDialog", hook);
+        } catch (Throwable t) {
+            Logger.w("Translator: could not hook the translate panel: " + t);
+        }
+    }
+
+    /** Re-opens the panel the user would have seen, bypassing this hook for that one call. */
+    private static void reshowTranslateSheet(Object fragment, Object panel) {
+        if (fragment == null || panel == null) return;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            try {
+                SHEET_BYPASS.set(Boolean.TRUE);
+                ReflectHelper.callMethod(fragment, "showDialog", panel);
+            } catch (Throwable t) {
+                Logger.w("Translator: could not reopen the translate panel: " + t);
+            } finally {
+                SHEET_BYPASS.set(Boolean.FALSE);
+            }
+        });
     }
 
     // -------------------------------------------------------------------------

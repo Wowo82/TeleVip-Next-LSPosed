@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Elekeza tafsiri zote za Telegramu kupitia mtoa huduma uliyochagua",
   "TranslatorEnableTitle": "Washa Kitafsiri cha Wengine",
   "TranslatorGoogleDesc": "Bila malipo · Haraka · Inaauni tafsiri ya gumzo la kundi",
+  "TranslatorInlineDesc": "Tafsiri inaandikwa ndani ya ujumbe wenyewe badala ya kufungua paneli ya tafsiri",
+  "TranslatorInlineTitle": "Onyesha tafsiri kwenye gumzo",
   "TranslatorOpenAIBaseUrlLabel": "URL ya Msingi wa API",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter, au Ollama ya karibu",
   "TranslatorOpenAIKeyHint": "sk-...",

@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Az összes távirat-fordítást a kiválasztott szolgáltatón keresztül irányítsa",
   "TranslatorEnableTitle": "Engedélyezze a Harmadik fél fordítóját",
   "TranslatorGoogleDesc": "Ingyenes · Gyors · Támogatja a kötegelt chat-fordítást",
+  "TranslatorInlineDesc": "A fordítás magába az üzenetbe kerül, a fordítási panel megnyitása helyett",
+  "TranslatorInlineTitle": "Fordítás megjelenítése a csevegésben",
   "TranslatorOpenAIBaseUrlLabel": "API alap URL",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter vagy helyi Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

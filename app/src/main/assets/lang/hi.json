@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "अपने चुने हुए प्रदाता के माध्यम से सभी टेलीग्राम अनुवादों को रूट करें",
   "TranslatorEnableTitle": "तृतीय-पक्ष अनुवादक सक्षम करें",
   "TranslatorGoogleDesc": "मुफ़्त · तेज़ · बैच चैट अनुवाद का समर्थन करता है",
+  "TranslatorInlineDesc": "अनुवाद पैनल खोलने के बजाय अनुवाद सीधे संदेश में लिखा जाता है",
+  "TranslatorInlineTitle": "चैट में अनुवाद दिखाएँ",
   "TranslatorOpenAIBaseUrlLabel": "एपीआई बेस यूआरएल",
   "TranslatorOpenAIDesc": "चैटजीपीटी, जेमिनी, डीपसीक, ओपनराउटर, या स्थानीय ओलामा",
   "TranslatorOpenAIKeyHint": "sk-...",

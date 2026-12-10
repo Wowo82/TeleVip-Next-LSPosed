@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Tüm Telegram çevirilerini seçtiğiniz sağlayıcı üzerinden yönlendirin",
   "TranslatorEnableTitle": "Üçüncü Taraf Çevirmeni Etkinleştir",
   "TranslatorGoogleDesc": "Ücretsiz · Hızlı · Toplu sohbet çevirisini destekler",
+  "TranslatorInlineDesc": "Çeviri panelini açmak yerine çeviriyi doğrudan mesajın içine yazar",
+  "TranslatorInlineTitle": "Çeviriyi sohbette göster",
   "TranslatorOpenAIBaseUrlLabel": "API Temel URL'si",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter veya yerel Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

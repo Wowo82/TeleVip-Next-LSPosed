@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "သင်ရွေးချယ်ထားသော ဝန်ဆောင်မှုပေးသူမှတစ်ဆင့် Telegram ဘာသာပြန်ဆိုမှုများအားလုံးကို လမ်းကြောင်းပေးပါ။",
   "TranslatorEnableTitle": "ပြင်ပဘာသာပြန်ဆိုသူကို ဖွင့်ပါ။",
   "TranslatorGoogleDesc": "အခမဲ့ · မြန်ဆန် · batch chat ဘာသာပြန်ခြင်းကို ပံ့ပိုးပေးသည်။",
+  "TranslatorInlineDesc": "ဘာသာပြန် အကန့်ကို မဖွင့်ဘဲ ဘာသာပြန်ကို မက်ဆေ့ခ်ထဲ တိုက်ရိုက် ရေးသွင်းသည်",
+  "TranslatorInlineTitle": "ချတ်တွင် ဘာသာပြန် ပြပါ",
   "TranslatorOpenAIBaseUrlLabel": "API အခြေခံ URL",
   "TranslatorOpenAIDesc": "ChatGPT၊ Gemini၊ DeepSeek၊ OpenRouter သို့မဟုတ် ဒေသတွင်း Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

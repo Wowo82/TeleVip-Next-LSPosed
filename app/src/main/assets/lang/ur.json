@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "ٹیلیگرام کے تمام تراجم کو اپنے منتخب فراہم کنندہ کے ذریعے روٹ کریں۔",
   "TranslatorEnableTitle": "فریق ثالث مترجم کو فعال کریں۔",
   "TranslatorGoogleDesc": "مفت · تیز · بیچ چیٹ ترجمہ کی حمایت کرتا ہے۔",
+  "TranslatorInlineDesc": "ترجمہ پینل کھولنے کے بجائے ترجمہ پیغام کے اندر ہی لکھا جاتا ہے",
+  "TranslatorInlineTitle": "چیٹ میں ترجمہ دکھائیں",
   "TranslatorOpenAIBaseUrlLabel": "API بیس یو آر ایل",
   "TranslatorOpenAIDesc": "چیٹ جی پی ٹی، جیمنی، ڈیپ سیک، اوپن راؤٹر، یا مقامی اولاما",
   "TranslatorOpenAIKeyHint": "sk-...",

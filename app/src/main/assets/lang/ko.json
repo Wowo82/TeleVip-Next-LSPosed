@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "모든 Telegram 번역 요청을 선택한 제공자로 처리",
   "TranslatorEnableTitle": "서드파티 번역기 활성화",
   "TranslatorGoogleDesc": "무료 · 빠름 · 전체 채팅 일괄 번역 지원",
+  "TranslatorInlineDesc": "번역 패널을 열지 않고 번역을 메시지 본문에 바로 기록합니다",
+  "TranslatorInlineTitle": "채팅에 번역 표시",
   "TranslatorOpenAIBaseUrlLabel": "API 기본 URL",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter 또는 로컬 Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

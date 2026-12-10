@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "กำหนดเส้นทางการแปล Telegram ทั้งหมดผ่านผู้ให้บริการที่คุณเลือก",
   "TranslatorEnableTitle": "เปิดใช้งานนักแปลบุคคลที่สาม",
   "TranslatorGoogleDesc": "ฟรี · รวดเร็ว · รองรับการแปลแชทเป็นกลุ่ม",
+  "TranslatorInlineDesc": "เขียนคำแปลลงในข้อความโดยตรงแทนการเปิดแผงแปล",
+  "TranslatorInlineTitle": "แสดงคำแปลในแชท",
   "TranslatorOpenAIBaseUrlLabel": "URL ฐาน API",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter หรือ Ollama ในพื้นที่",
   "TranslatorOpenAIKeyHint": "sk-...",

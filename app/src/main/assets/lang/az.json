@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Bütün Telegram tərcümələrini seçdiyiniz provayder vasitəsilə yönləndirin",
   "TranslatorEnableTitle": "Üçüncü Tərəf Tərcüməçisini aktivləşdirin",
   "TranslatorGoogleDesc": "Pulsuz · Sürətli · Toplu söhbət tərcüməsini dəstəkləyir",
+  "TranslatorInlineDesc": "Tərcümə panelini açmaq əvəzinə tərcümə mesajın özünə yazılır",
+  "TranslatorInlineTitle": "Tərcüməni söhbətdə göstər",
   "TranslatorOpenAIBaseUrlLabel": "API Əsas URL",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter və ya yerli Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

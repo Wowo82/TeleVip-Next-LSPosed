@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Halakan semua terjemahan Telegram melalui pembekal pilihan anda",
   "TranslatorEnableTitle": "Dayakan Penterjemah Pihak Ketiga",
   "TranslatorGoogleDesc": "Percuma · Cepat · Menyokong terjemahan sembang kelompok",
+  "TranslatorInlineDesc": "Terjemahan ditulis ke dalam mesej itu sendiri dan bukan membuka panel terjemahan",
+  "TranslatorInlineTitle": "Tunjuk terjemahan dalam sembang",
   "TranslatorOpenAIBaseUrlLabel": "URL Pangkalan API",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter atau Ollama tempatan",
   "TranslatorOpenAIKeyHint": "sk-...",

@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Ohjaa kaikki Telegram-käännökset valitsemasi palveluntarjoajan kautta",
   "TranslatorEnableTitle": "Ota käyttöön kolmannen osapuolen kääntäjä",
   "TranslatorGoogleDesc": "Ilmainen · Nopea · Tukee eräajon chat-käännöstä",
+  "TranslatorInlineDesc": "Käännös kirjoitetaan viestiin itseensä käännöspaneelin avaamisen sijaan",
+  "TranslatorInlineTitle": "Näytä käännös keskustelussa",
   "TranslatorOpenAIBaseUrlLabel": "API-perus-URL-osoite",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter tai paikallinen Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "നിങ്ങൾ തിരഞ്ഞെടുത്ത ദാതാവിലൂടെ എല്ലാ ടെലിഗ്രാം വിവർത്തനങ്ങളും റൂട്ട് ചെയ്യുക",
   "TranslatorEnableTitle": "മൂന്നാം കക്ഷി വിവർത്തകനെ പ്രവർത്തനക്ഷമമാക്കുക",
   "TranslatorGoogleDesc": "സൗജന്യം · ഫാസ്റ്റ് · ബാച്ച് ചാറ്റ് വിവർത്തനം പിന്തുണയ്ക്കുന്നു",
+  "TranslatorInlineDesc": "വിവർത്തന പാനൽ തുറക്കാതെ വിവർത്തനം സന്ദേശത്തിനുള്ളിൽ തന്നെ എഴുതുന്നു",
+  "TranslatorInlineTitle": "ചാറ്റിൽ വിവർത്തനം കാണിക്കുക",
   "TranslatorOpenAIBaseUrlLabel": "API അടിസ്ഥാന URL",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter, അല്ലെങ്കിൽ ലോക്കൽ ഒല്ലാമ",
   "TranslatorOpenAIKeyHint": "sk-...",

@@ -524,6 +524,21 @@ public final class TranslatorSheet {
                 displayBody.addView(displayChips, matchWrap());
                 optionsCard.addView(displayBody, matchWrap());
 
+                // In-bubble output: skip the client's translate panel entirely
+                optionsCard.addView(CreditsSheet.createDivider(activity, p));
+                optionsCard.addView(buildSwitchRow(
+                        activity, p, mediumTf, rtl,
+                        Translator.get(Keys.TranslatorInlineTitle),
+                        Translator.get(Keys.TranslatorInlineDesc),
+                        st.inlineInBubble,
+                        next -> {
+                            State cur = TranslatorConfig.getMutableCopy();
+                            cur.inlineInBubble = next;
+                            TranslatorConfig.saveState(cur);
+                            notifyChanged.run();
+                            rebuildHolder[0].run();
+                        }));
+
                 // Target Language selector row + collapsible chip grid
                 optionsCard.addView(CreditsSheet.createDivider(activity, p));
                 LinearLayout langRow = new LinearLayout(activity);

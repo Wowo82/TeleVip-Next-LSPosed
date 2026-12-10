@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Rutekan semua terjemahan Telegram melalui penyedia pilihan Anda",
   "TranslatorEnableTitle": "Aktifkan Penerjemah Pihak Ketiga",
   "TranslatorGoogleDesc": "Gratis · Cepat · Mendukung terjemahan obrolan batch",
+  "TranslatorInlineDesc": "Terjemahan ditulis ke dalam pesan itu sendiri, bukan membuka panel terjemahan",
+  "TranslatorInlineTitle": "Tampilkan terjemahan di chat",
   "TranslatorOpenAIBaseUrlLabel": "URL Basis API",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter, atau Ollama lokal",
   "TranslatorOpenAIKeyHint": "sk-...",

@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Направлять все переводы Telegram через выбранный сервис",
   "TranslatorEnableTitle": "Включить сторонний переводчик",
   "TranslatorGoogleDesc": "Бесплатно · Быстро · Пакетный перевод чатов",
+  "TranslatorInlineDesc": "Перевод записывается в само сообщение, а не открывает панель перевода",
+  "TranslatorInlineTitle": "Показывать перевод в чате",
   "TranslatorOpenAIBaseUrlLabel": "Базовый URL API",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter или локальная Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

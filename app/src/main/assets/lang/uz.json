@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Barcha Telegram tarjimalarini tanlagan provayderingiz orqali yo'naltiring",
   "TranslatorEnableTitle": "Uchinchi tomon tarjimonini yoqing",
   "TranslatorGoogleDesc": "Bepul · Tez · Ommaviy chat tarjimasini qo'llab-quvvatlaydi",
+  "TranslatorInlineDesc": "Tarjima panelini ochish o‘rniga tarjima xabarning o‘ziga yoziladi",
+  "TranslatorInlineTitle": "Tarjimani chatda ko‘rsatish",
   "TranslatorOpenAIBaseUrlLabel": "API bazasi URL",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter yoki mahalliy Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

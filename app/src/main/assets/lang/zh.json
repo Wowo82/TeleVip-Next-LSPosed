@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "将所有 Telegram 翻译请求路由至所选翻译引擎",
   "TranslatorEnableTitle": "启用第三方翻译",
   "TranslatorGoogleDesc": "免费 · 快速 · 支持整段聊天批量翻译",
+  "TranslatorInlineDesc": "翻译结果写入消息气泡，不再弹出翻译面板",
+  "TranslatorInlineTitle": "译文直接显示在消息里",
   "TranslatorOpenAIBaseUrlLabel": "API 基础地址",
   "TranslatorOpenAIDesc": "ChatGPT、Gemini、DeepSeek、OpenRouter 或本地 Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "قم بتوجيه جميع ترجمات Telegram من خلال المزود الذي اخترته",
   "TranslatorEnableTitle": "تمكين مترجم الطرف الثالث",
   "TranslatorGoogleDesc": "مجاني · سريع · يدعم ترجمة الدردشة الجماعية",
+  "TranslatorInlineDesc": "تُكتب الترجمة داخل الرسالة نفسها بدل فتح لوحة الترجمة",
+  "TranslatorInlineTitle": "إظهار الترجمة في المحادثة",
   "TranslatorOpenAIBaseUrlLabel": "عنوان URL الأساسي لواجهة برمجة التطبيقات",
   "TranslatorOpenAIDesc": "ChatGPT أو Gemini أو DeepSeek أو OpenRouter أو Ollama المحلي",
   "TranslatorOpenAIKeyHint": "sk-...",
