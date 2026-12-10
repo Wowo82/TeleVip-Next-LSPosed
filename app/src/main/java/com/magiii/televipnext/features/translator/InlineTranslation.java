@@ -6,6 +6,7 @@ import android.view.View;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.hooks.MessageBubblePipeline;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
@@ -82,6 +83,15 @@ public final class InlineTranslation {
             new LinkedHashMap<String, String>(32, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                    return size() > MAX_CACHE;
+                }
+            });
+
+    /** Entity lists dropped before painting, so leaving the chat can restore the source message. */
+    private static final Map<String, Object> ENTITIES = Collections.synchronizedMap(
+            new LinkedHashMap<String, Object>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Object> eldest) {
                     return size() > MAX_CACHE;
                 }
             });
@@ -490,7 +500,9 @@ public final class InlineTranslation {
      */
     private static void repaint(View cell, String display, String source, int attempt) {
         if (cell == null || display == null) return;
-        boolean rebound = requestRebind(cell);
+        // Replaying setMessageObject is the only call that also re-measures the bubble: the cell
+        // cached its text layout and height inside that method, and a plain layout pass keeps them.
+        boolean rebound = MessageBubblePipeline.rebindCell(cell) || requestRebind(cell);
         boolean painted = paintCell(cell, display, source);
         if (rebound || painted) {
             Logger.w("Inline: repaint ok (rebind=" + rebound + " view=" + painted
@@ -748,6 +760,27 @@ public final class InlineTranslation {
      * unrelated data such as restriction reasons.
      */
     private static void clearEntities(Object message) {
+        Field target = entitiesFieldOf(message);
+        if (target == null) return;
+        try {
+            target.setAccessible(true);
+            Object value = target.get(message);
+            if (value instanceof List) {
+                if (!((List<?>) value).isEmpty()) {
+                    ENTITIES.put(String.valueOf(System.identityHashCode(message)),
+                            new ArrayList<>((List<?>) value));
+                }
+                ((List<?>) value).clear();
+            } else if (value == null) {
+                target.set(message, new ArrayList<>());
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** The message's entity list field, named when R8 kept the name, else inferred by content. */
+    private static Field entitiesFieldOf(Object message) {
+        if (message == null) return null;
         Field target = null;
         for (Field f : message.getClass().getDeclaredFields()) {
             if (Modifier.isStatic(f.getModifiers())) continue;
@@ -774,17 +807,8 @@ public final class InlineTranslation {
                 }
             }
         }
-        if (target == null) return;
-        try {
-            target.setAccessible(true);
-            Object value = target.get(message);
-            if (value instanceof List) {
-                ((List<?>) value).clear();
-            } else if (value == null) {
-                target.set(message, new ArrayList<>());
-            }
-        } catch (Throwable ignored) {
-        }
+        if (target != null) target.setAccessible(true);
+        return target;
     }
 
     /** True when one of the message's text fields now holds exactly {@code text}. */
@@ -809,5 +833,66 @@ public final class InlineTranslation {
         String key = key(dialogId, msgId);
         OVERRIDES.put(key, displayText);
         if (sourceText != null) SOURCES.put(key, sourceText);
+    }
+
+    /**
+     * Undoes every in-bubble translation and restores the source text.
+     *
+     * <p>Called when the chat is closed: the translation is a rendering of the message, not an edit
+     * of it, so re-opening the chat has to show the original again. The client's own text sink puts
+     * the source string back and the entity list dropped before painting is reinstated.
+     */
+    static void revertAll(String reason) {
+        if (OVERRIDES.isEmpty()) return;
+        final List<String> keys;
+        synchronized (OVERRIDES) {
+            keys = new ArrayList<>(OVERRIDES.keySet());
+        }
+        Logger.w("Inline: restoring " + keys.size() + " bubbles (" + reason + ")");
+        MAIN.post(() -> {
+            int restored = 0;
+            for (String k : keys) {
+                String source = SOURCES.get(k);
+                WeakReference<Object> ref = MESSAGES.get(k);
+                Object messageObject = ref != null ? ref.get() : null;
+                OVERRIDES.remove(k);
+                SOURCES.remove(k);
+                if (messageObject == null || source == null) continue;
+                try {
+                    if (restoreSource(messageObject, source)) restored++;
+                } catch (Throwable t) {
+                    Logger.w("Inline: could not restore " + k + ": " + t);
+                }
+            }
+            Logger.w("Inline: restored " + restored + "/" + keys.size() + " bubbles");
+        });
+    }
+
+    private static boolean restoreSource(Object messageObject, String source) {
+        Field owner = ownerField;
+        if (owner == null) return false;
+        try {
+            Object message = owner.get(messageObject);
+            if (message == null) return false;
+            if (translatedTextField != null) translatedTextField.set(message, null);
+            if (translatedLangField != null) translatedLangField.set(message, "");
+            Object entities = ENTITIES.remove(String.valueOf(System.identityHashCode(message)));
+            if (entities != null) {
+                Field ef = entitiesFieldOf(message);
+                if (ef != null) ef.set(message, entities);
+            }
+            if (applyTextMethod != null) {
+                applyTextMethod.invoke(messageObject, source);
+            }
+            if (refreshTranslationMethod != null) {
+                try {
+                    refreshTranslationMethod.invoke(messageObject, false);
+                } catch (Throwable ignored) {
+                }
+            }
+            return holdsText(messageObject, source);
+        } catch (Throwable t) {
+            return false;
+        }
     }
 }

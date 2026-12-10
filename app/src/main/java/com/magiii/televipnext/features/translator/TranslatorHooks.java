@@ -92,6 +92,7 @@ public final class TranslatorHooks {
             hookChatMessageCellCache();
             hookTranslateSheet();
             hookTextSink();
+            hookChatClose();
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -321,6 +322,46 @@ public final class TranslatorHooks {
         } catch (Throwable t) {
             Logger.w("Translator: could not hook the text sink: " + t);
         }
+    }
+
+    /**
+     * Restores the original message text when the chat is closed.
+     *
+     * <p>A translation is only a rendering of the message; leaving the chat and coming back has to
+     * show the source again, otherwise the translated text stays behind in the client's message
+     * cache with no way to bring the original back.
+     */
+    private static void hookChatClose() {
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (chatCls == null) return;
+        String name = Obfuscate.getMethodName("BaseFragment", "onFragmentDestroy");
+        if (name == null || name.isEmpty()) name = "onFragmentDestroy";
+
+        BaseMethodHook hook = new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (!isFeatureEnabled()) return;
+                try {
+                    InlineTranslation.revertAll("chat closed");
+                } catch (Throwable ignored) {
+                }
+            }
+        };
+        int hooked = 0;
+        for (Class<?> c = chatCls; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (m.getParameterTypes().length != 0) continue;
+                if (m.getReturnType() != void.class) continue;
+                if (!name.equals(m.getName())) continue;
+                try {
+                    HMethod.hookMethod(m, hook);
+                    hooked++;
+                } catch (Throwable ignored) {
+                }
+            }
+            if (hooked > 0) break;
+        }
+        Logger.w("Translator: chat-close hook " + (hooked > 0 ? "installed (" + name + ")" : "missing"));
     }
 
     private static void cacheRawMessageObject(Object rawMsgObj, android.view.View cell) {
@@ -693,6 +734,14 @@ public final class TranslatorHooks {
 
         final Object messageObject = InlineTranslation.lookup(request.dialogId, request.msgId);
         if (messageObject == null) {
+            if ("pending".equals(request.origin)) {
+                // The user just asked for this exact message: never let the sheet appear, even when
+                // the bubble itself is not cached yet (the batch paint repainted it already).
+                param.setResult(null);
+                Logger.w("Translator: panel " + entry + " cancelled (pid=" + request.dialogId
+                        + " mid=" + request.msgId + "), the bubble paints on its next bind");
+                return;
+            }
             Logger.w("Translator: panel " + entry + " pid=" + request.dialogId
                     + " mid=" + request.msgId + " src=" + request.origin
                     + " but the bubble is not cached; keeping the panel");
@@ -834,7 +883,6 @@ public final class TranslatorHooks {
         int mid = ids[0];
         String cached = MESSAGE_TEXT_CACHE.get(msgCacheKey(pid, mid));
         if (cached == null || cached.trim().isEmpty()) return null;
-        if (InlineTranslation.lookup(pid, mid) == null) return null;
         String toLang = pendingToLang;
         clearPendingBatch();
         Logger.w("Translator: panel " + entry + " resolved from the translate request (mid=" + mid
