@@ -606,7 +606,7 @@ public final class TranslatorHooks {
                     throw new IllegalStateException("empty translation");
                 }
                 String display = BilingualFormatter.combine(st.displayMode, translated, source);
-                if (!InlineTranslation.apply(messageObject, display, source)) {
+                if (!InlineTranslation.apply(messageObject, display, targetLang)) {
                     throw new IllegalStateException("bubble refused the text");
                 }
                 InlineTranslation.remember(request.dialogId, request.msgId, display);

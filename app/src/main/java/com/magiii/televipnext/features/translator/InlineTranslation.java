@@ -6,13 +6,13 @@ import android.view.View;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.hooks.MessageBubblePipeline;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -25,24 +25,23 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Paints a finished translation straight into a message bubble, so the client never needs to open
- * its translate panel.
+ * Paints a finished translation straight into a message bubble, so the client never opens its
+ * translate panel.
  *
- * <p>Every name in this client is renamed by R8, and the translation fields
- * ({@code MessageObject#translatedLocally}, {@code TLRPC.Message#translatedText}) are not part of the
- * mapping table either, so nothing here is looked up by name. The class is resolved through the
- * module's mapping layer and its members are found by signature and by value:
+ * <p>Every name in this client is renamed by R8 and the panel is not even {@code TranslateAlert2},
+ * so nothing here is looked up by an obfuscated name. The translation is attached the way the client
+ * attaches it itself:
  *
  * <ul>
  *   <li>{@code messageOwner} — the single field whose type is {@code TLRPC$Message};
- *   <li>the text sink — the public {@code void (CharSequence)} method, i.e. the client's own
- *       {@code applyNewText}, which rebuilds the text layout and the bubble type;
- *   <li>validation — the {@code CharSequence} field that now holds the text we asked for.
+ *   <li>{@code translatedText} — the {@code TL_textWithEntities} field on {@code TLRPC.Message};
+ *   <li>the language tag — the {@code String} field declared next to it;
+ *   <li>the text sink — the client's own {@code applyNewText(CharSequence)}, matched by signature.
  * </ul>
  *
- * <p>The rich-text entries are detached for the duration of the call (they describe the original
- * text and would not line up with the translation) and restored right after, so the message itself is
- * never modified: copying, replying and forwarding keep the source text.
+ * <p>The rich-text entries of the source message are dropped first: their offsets describe the
+ * original string and would land far outside the translation, which is what turned the previous
+ * build into a tall, empty bubble.
  */
 public final class InlineTranslation {
 
@@ -83,6 +82,13 @@ public final class InlineTranslation {
     private static volatile String probeNote = "";
     private static volatile Field ownerField;
     private static volatile Method applyTextMethod;
+    private static volatile Method refreshTranslationMethod;
+    private static volatile Class<?> textWithEntitiesCls;
+    private static volatile Constructor<?> textWithEntitiesCtor;
+    private static volatile Field tweTextField;
+    private static volatile Field tweEntitiesField;
+    private static volatile Field translatedTextField;
+    private static volatile Field translatedLangField;
     private static volatile List<Field> textFields = Collections.emptyList();
     private static volatile boolean unsupportedLogged;
 
@@ -114,19 +120,22 @@ public final class InlineTranslation {
             try {
                 Class<?> moCls = ClassLoad.getClass(
                         ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+                Class<?> msgCls = ClassLoad.getClass(ClassNames.MESSAGE, Utils.classLoader, false);
                 if (moCls == null) {
                     note.append("MessageObject missing");
                 } else {
                     ownerField = findOwnerField(moCls, note);
                     applyTextMethod = findApplyText(moCls, note);
+                    refreshTranslationMethod = findRefreshTranslation(moCls, note);
                     textFields = findTextFields(moCls);
+                    if (msgCls != null) resolveTranslatedText(msgCls, note);
                     note.append("textFields=").append(textFields.size());
                 }
             } catch (Throwable t) {
                 note.append("probe failed: ").append(t);
             }
             probeNote = note.toString();
-            ready = ownerField != null && applyTextMethod != null && !textFields.isEmpty();
+            ready = ownerField != null && (applyTextMethod != null || translatedTextField != null);
             Logger.w("Inline: render probe ready=" + ready + " (" + probeNote + ")");
         }
     }
@@ -168,8 +177,7 @@ public final class InlineTranslation {
                 return m;
             }
         }
-        // Signature match: a void method taking a bare CharSequence.
-        for (Method m : moCls.getMethods()) {
+        for (Method m : moCls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers())) continue;
             if (m.getReturnType() != void.class || m.getParameterTypes().length != 1) continue;
             if (m.getParameterTypes()[0] != CharSequence.class) continue;
@@ -179,6 +187,78 @@ public final class InlineTranslation {
         }
         note.append("sink missing; ");
         return null;
+    }
+
+    /**
+     * The client's translation refresh ({@code boolean updateTranslation(boolean)}): it flips the
+     * "translated" flag and re-applies the translated text through the client's own path.
+     */
+    private static Method findRefreshTranslation(Class<?> moCls, StringBuilder note) {
+        String mapped = Obfuscate.getMethodName("MessageObject", "updateTranslation");
+        for (String name : new String[]{mapped, "updateTranslation"}) {
+            Method m = ReflectHelper.findMethodInHierarchy(moCls, name, boolean.class);
+            if (m != null && m.getReturnType() == boolean.class) {
+                note.append("refresh=").append(m.getName()).append("/name; ");
+                return m;
+            }
+        }
+        note.append("refresh missing; ");
+        return null;
+    }
+
+    /**
+     * Locates {@code TLRPC.Message#translatedText} by type. The language tag sits next to it in the
+     * class (a {@code String} field), and {@code TL_textWithEntities} carries {@code text} +
+     * {@code entities}.
+     */
+    private static void resolveTranslatedText(Class<?> msgCls, StringBuilder note) {
+        Field[] fields = msgCls.getDeclaredFields();
+        int idx = -1;
+        for (int i = 0; i < fields.length; i++) {
+            if (Modifier.isStatic(fields[i].getModifiers())) continue;
+            if (!fields[i].getType().getName().endsWith("TL_textWithEntities")) continue;
+            idx = i;
+            translatedTextField = fields[i];
+            textWithEntitiesCls = fields[i].getType();
+            break;
+        }
+        if (idx < 0) {
+            note.append("translatedText missing; ");
+            return;
+        }
+        translatedTextField.setAccessible(true);
+        // The language tag is declared right before it, but only write it when the name survived:
+        // a wrong guess would overwrite an unrelated String on the message.
+        Field candidate = null;
+        for (int i = idx - 1; i >= 0 && candidate == null; i--) {
+            if (fields[i].getType() == String.class) candidate = fields[i];
+        }
+        for (int i = idx + 1; i < fields.length && candidate == null; i++) {
+            if (fields[i].getType() == String.class) candidate = fields[i];
+        }
+        if (candidate != null && candidate.getName().toLowerCase(java.util.Locale.ROOT)
+                .matches(".*(translated|lang|language).*")) {
+            translatedLangField = candidate;
+            translatedLangField.setAccessible(true);
+        }
+
+        try {
+            textWithEntitiesCtor = textWithEntitiesCls.getDeclaredConstructor();
+            textWithEntitiesCtor.setAccessible(true);
+        } catch (Throwable ignored) {
+        }
+        for (Field f : textWithEntitiesCls.getDeclaredFields()) {
+            if (Modifier.isStatic(f.getModifiers())) continue;
+            f.setAccessible(true);
+            if (f.getType() == String.class && tweTextField == null) {
+                tweTextField = f;
+            } else if (List.class.isAssignableFrom(f.getType()) && tweEntitiesField == null) {
+                tweEntitiesField = f;
+            }
+        }
+        note.append("translatedText=").append(translatedTextField.getName())
+                .append("(lang=").append(translatedLangField != null
+                        ? translatedLangField.getName() : "?").append("); ");
     }
 
     /** Every non-static {@code CharSequence} field: the message text lives in one of them. */
@@ -244,10 +324,11 @@ public final class InlineTranslation {
     private static void refreshCell(View cell) {
         if (cell == null) return;
         try {
-            if (!MessageBubblePipeline.rebindCell(cell)) {
-                cell.requestLayout();
-                cell.invalidate();
-            }
+            // The bubble measures itself from the message's text layout, so a fresh layout pass is
+            // enough; re-running bind would push a second set of stale arguments into it.
+            cell.forceLayout();
+            cell.requestLayout();
+            cell.invalidate();
         } catch (Throwable t) {
             Logger.w("Inline: could not refresh the bubble: " + t);
         }
@@ -262,19 +343,19 @@ public final class InlineTranslation {
      *
      * @return false when the client refused the text, in which case the caller keeps its panel.
      */
-    static boolean apply(Object messageObject, String displayText, String ignoredLang) {
+    static boolean apply(Object messageObject, String displayText, String lang) {
         if (messageObject == null || displayText == null) return false;
         probe();
         if (!ready) return false;
 
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            return applyOnMain(messageObject, displayText);
+            return applyOnMain(messageObject, displayText, lang);
         }
         final boolean[] ok = new boolean[1];
         final CountDownLatch latch = new CountDownLatch(1);
         MAIN.post(() -> {
             try {
-                ok[0] = applyOnMain(messageObject, displayText);
+                ok[0] = applyOnMain(messageObject, displayText, lang);
             } catch (Throwable t) {
                 Logger.w("Inline: paint failed: " + t);
             } finally {
@@ -288,42 +369,48 @@ public final class InlineTranslation {
         return ok[0];
     }
 
-    private static boolean applyOnMain(Object messageObject, String displayText) {
+    private static boolean applyOnMain(Object messageObject, String displayText, String lang) {
         Field owner = ownerField;
-        Method sink = applyTextMethod;
-        if (owner == null || sink == null) return false;
+        if (owner == null) return false;
         try {
             Object message = owner.get(messageObject);
             if (message == null) return false;
 
-            List<Field> detached = new ArrayList<>(2);
-            List<Object> saved = new ArrayList<>(2);
-            detachEntities(message, detached, saved, false);
-            boolean painted;
-            try {
-                sink.invoke(messageObject, displayText);
-                painted = true;
-            } catch (Throwable first) {
-                // Entity offsets describe the source text; drop every list and retry once.
-                restore(message, detached, saved);
-                detached = new ArrayList<>(2);
-                saved = new ArrayList<>(2);
-                detachEntities(message, detached, saved, true);
+            String langTag = lang != null && !lang.isEmpty()
+                    ? lang : TranslatorConfig.getState().targetLangOverride;
+
+            // Source entities describe the original string; keeping them would push spans past the
+            // end of the translation and leave the bubble blank.
+            clearEntities(message);
+
+            boolean nativePath = installTranslatedText(message, displayText, langTag);
+
+            if (nativePath && refreshTranslationMethod != null) {
                 try {
-                    sink.invoke(messageObject, displayText);
-                    painted = true;
-                } catch (Throwable second) {
-                    Logger.w("Inline: the client rejected the text: " + second);
-                    painted = false;
+                    refreshTranslationMethod.invoke(messageObject, true);
+                } catch (Throwable t) {
+                    Logger.w("Inline: translation refresh refused: " + t);
                 }
             }
-            restore(message, detached, saved);
-
-            if (!painted) return false;
+            if (!holdsText(messageObject, displayText)) {
+                Method sink = applyTextMethod;
+                if (sink == null) {
+                    Logger.w("Inline: no text sink, this client cannot repaint bubbles");
+                    return false;
+                }
+                try {
+                    sink.invoke(messageObject, displayText);
+                } catch (Throwable t) {
+                    Logger.w("Inline: the client rejected the text: " + t);
+                    return false;
+                }
+            }
             if (!holdsText(messageObject, displayText)) {
                 Logger.w("Inline: the bubble kept the source text, this is not a text bubble");
                 return false;
             }
+            Logger.w("Inline: painted (lang=" + langTag + " native=" + nativePath
+                    + " len=" + displayText.length() + ")");
             return true;
         } catch (Throwable t) {
             Logger.w("Inline: paint failed: " + t);
@@ -331,21 +418,29 @@ public final class InlineTranslation {
         }
     }
 
-    private static void restore(Object message, List<Field> fields, List<Object> values) {
-        for (int i = 0; i < fields.size(); i++) {
-            try {
-                fields.get(i).set(message, values.get(i));
-            } catch (Throwable ignored) {
+    /** Builds {@code messageOwner.translatedText} and its language tag, like the client does. */
+    private static boolean installTranslatedText(Object message, String text, String lang) {
+        if (translatedTextField == null || textWithEntitiesCtor == null) return false;
+        try {
+            Object holder = textWithEntitiesCtor.newInstance();
+            if (tweTextField != null) tweTextField.set(holder, text);
+            if (tweEntitiesField != null) tweEntitiesField.set(holder, new ArrayList<>());
+            translatedTextField.set(message, holder);
+            if (translatedLangField != null && lang != null && !lang.isEmpty()) {
+                translatedLangField.set(message, lang);
             }
+            return translatedTextField.get(message) == holder;
+        } catch (Throwable t) {
+            Logger.w("Inline: could not attach translatedText: " + t);
+            return false;
         }
     }
 
     /**
-     * Temporarily clears the rich-text entries so the client does not apply source offsets to the
-     * translated text. Only {@code MessageEntity} lists are touched unless {@code everything} is set.
+     * Drops every entity list on the message. The translation is plain text, so nothing of the
+     * original formatting can apply to it; the client rebuilds them on the next server update.
      */
-    private static void detachEntities(
-            Object message, List<Field> detached, List<Object> saved, boolean everything) {
+    private static void clearEntities(Object message) {
         for (Class<?> c = message.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers())) continue;
@@ -353,13 +448,8 @@ public final class InlineTranslation {
                 try {
                     f.setAccessible(true);
                     Object value = f.get(message);
-                    if (!(value instanceof List) || ((List<?>) value).isEmpty()) continue;
-                    Object first = ((List<?>) value).get(0);
-                    if (first == null) continue;
-                    if (!everything && !first.getClass().getName().contains("Entity")) continue;
-                    detached.add(f);
-                    saved.add(value);
-                    f.set(message, null);
+                    if (!(value instanceof List)) continue;
+                    ((List<?>) value).clear();
                 } catch (Throwable ignored) {
                 }
             }
