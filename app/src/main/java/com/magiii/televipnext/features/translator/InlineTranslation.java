@@ -89,6 +89,12 @@ public final class InlineTranslation {
     private static volatile Field tweEntitiesField;
     private static volatile Field translatedTextField;
     private static volatile Field translatedLangField;
+    private static volatile Field textWidthField;
+    private static volatile Field msgIdField;
+    private static volatile Field peerField;
+    private static volatile Field peerUserIdField;
+    private static volatile Field peerChatIdField;
+    private static volatile Field peerChannelIdField;
     private static volatile List<Field> textFields = Collections.emptyList();
     private static volatile boolean unsupportedLogged;
 
@@ -128,6 +134,9 @@ public final class InlineTranslation {
                     applyTextMethod = findApplyText(moCls, note);
                     refreshTranslationMethod = findRefreshTranslation(moCls, note);
                     textFields = findTextFields(moCls);
+                    textWidthField = ReflectHelper.findFieldIfExists(moCls, "textWidth");
+                    if (textWidthField != null) textWidthField.setAccessible(true);
+                    if (msgCls != null) resolveMessageIds(msgCls);
                     if (msgCls != null) resolveTranslatedText(msgCls, note);
                     note.append("textFields=").append(textFields.size());
                 }
@@ -202,44 +211,68 @@ public final class InlineTranslation {
                 return m;
             }
         }
-        note.append("refresh missing; ");
+        // Renamed by R8: a boolean-returning boolean(boolean) is unambiguous on this class.
+        List<Method> candidates = new ArrayList<>();
+        for (Method m : moCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers())) continue;
+            if (m.getReturnType() != boolean.class) continue;
+            Class<?>[] p = m.getParameterTypes();
+            if (p.length == 1 && p[0] == boolean.class) candidates.add(m);
+        }
+        if (candidates.size() == 1) {
+            candidates.get(0).setAccessible(true);
+            note.append("refresh=").append(candidates.get(0).getName()).append("/sig; ");
+            return candidates.get(0);
+        }
+        note.append("refresh missing(").append(candidates.size()).append(" cands");
+        for (int i = 0; i < Math.min(4, candidates.size()); i++) {
+            note.append(' ').append(candidates.get(i).getName());
+        }
+        note.append("); ");
         return null;
     }
 
     /**
-     * Locates {@code TLRPC.Message#translatedText} by type. The language tag sits next to it in the
-     * class (a {@code String} field), and {@code TL_textWithEntities} carries {@code text} +
-     * {@code entities}.
+     * Locates {@code TLRPC.Message#translatedText}. The client keeps TLRPC field names (the report
+     * printed {@code summaryText}), so the name is used first and the type only as a fallback —
+     * writing the wrong {@code TL_textWithEntities} field would corrupt chat summaries.
      */
     private static void resolveTranslatedText(Class<?> msgCls, StringBuilder note) {
-        Field[] fields = msgCls.getDeclaredFields();
-        int idx = -1;
-        for (int i = 0; i < fields.length; i++) {
-            if (Modifier.isStatic(fields[i].getModifiers())) continue;
-            if (!fields[i].getType().getName().endsWith("TL_textWithEntities")) continue;
-            idx = i;
-            translatedTextField = fields[i];
-            textWithEntitiesCls = fields[i].getType();
-            break;
+        Field byName = null;
+        Field byType = null;
+        for (Field f : msgCls.getDeclaredFields()) {
+            if (Modifier.isStatic(f.getModifiers())) continue;
+            if (!f.getType().getName().endsWith("TL_textWithEntities")) continue;
+            String n = f.getName();
+            if ("translatedText".equals(n)) {
+                byName = f;
+                break;
+            }
+            if (byType == null && n.toLowerCase(java.util.Locale.ROOT).contains("translat")
+                    && !n.toLowerCase(java.util.Locale.ROOT).contains("summary")
+                    && !n.toLowerCase(java.util.Locale.ROOT).contains("voice")) {
+                byType = f;
+            }
         }
-        if (idx < 0) {
+        translatedTextField = byName != null ? byName : byType;
+        if (translatedTextField == null) {
             note.append("translatedText missing; ");
             return;
         }
         translatedTextField.setAccessible(true);
-        // The language tag is declared right before it, but only write it when the name survived:
-        // a wrong guess would overwrite an unrelated String on the message.
-        Field candidate = null;
-        for (int i = idx - 1; i >= 0 && candidate == null; i--) {
-            if (fields[i].getType() == String.class) candidate = fields[i];
-        }
-        for (int i = idx + 1; i < fields.length && candidate == null; i++) {
-            if (fields[i].getType() == String.class) candidate = fields[i];
-        }
-        if (candidate != null && candidate.getName().toLowerCase(java.util.Locale.ROOT)
-                .matches(".*(translated|lang|language).*")) {
-            translatedLangField = candidate;
-            translatedLangField.setAccessible(true);
+        textWithEntitiesCls = translatedTextField.getType();
+
+        // Only write the language tag when its name survived; guessing would overwrite a random
+        // String on the message.
+        for (Field f : msgCls.getDeclaredFields()) {
+            if (Modifier.isStatic(f.getModifiers())) continue;
+            if (f.getType() != String.class) continue;
+            if ("translatedToLanguage".equals(f.getName())
+                    || f.getName().toLowerCase(java.util.Locale.ROOT).contains("translatedto")) {
+                translatedLangField = f;
+                f.setAccessible(true);
+                break;
+            }
         }
 
         try {
@@ -257,8 +290,79 @@ public final class InlineTranslation {
             }
         }
         note.append("translatedText=").append(translatedTextField.getName())
+                .append(byName != null ? "" : "(byType)")
                 .append("(lang=").append(translatedLangField != null
                         ? translatedLangField.getName() : "?").append("); ");
+    }
+
+    /** Message id and peer, so a cached translation can be found from a bare MessageObject. */
+    private static void resolveMessageIds(Class<?> msgCls) {
+        try {
+            msgIdField = msgCls.getDeclaredField("id");
+            msgIdField.setAccessible(true);
+        } catch (Throwable ignored) {
+        }
+        try {
+            peerField = msgCls.getDeclaredField("peer_id");
+            peerField.setAccessible(true);
+            Class<?> pc = peerField.getType();
+            peerUserIdField = fieldOrNull(pc, "user_id");
+            peerChatIdField = fieldOrNull(pc, "chat_id");
+            peerChannelIdField = fieldOrNull(pc, "channel_id");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Field fieldOrNull(Class<?> cls, String name) {
+        try {
+            Field f = cls.getDeclaredField(name);
+            f.setAccessible(true);
+            return f;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static long dialogIdOf(Object peer) {
+        if (peer == null) return 0L;
+        try {
+            if (peerChannelIdField != null) {
+                long c = peerChannelIdField.getLong(peer);
+                if (c != 0L) return -Math.abs(c);
+            }
+            if (peerChatIdField != null) {
+                long g = peerChatIdField.getLong(peer);
+                if (g != 0L) return -Math.abs(g);
+            }
+            if (peerUserIdField != null) {
+                long u = peerUserIdField.getLong(peer);
+                if (u != 0L) return Math.abs(u);
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0L;
+    }
+
+    /** The client's text sink, exposed so the caller can keep replayed text translated. */
+    static Method applyTextSink() {
+        probe();
+        return applyTextMethod;
+    }
+
+    /** The translation cached for this message, or null. Used by the text-sink hook. */
+    static String displayFor(Object messageObject) {
+        if (messageObject == null || ownerField == null) return null;
+        if (msgIdField == null || peerField == null) return null;
+        try {
+            Object message = ownerField.get(messageObject);
+            if (message == null) return null;
+            int id = msgIdField.getInt(message);
+            long dialogId = dialogIdOf(peerField.get(message));
+            if (id == 0 || dialogId == 0L) return null;
+            return OVERRIDES.get(key(dialogId, id));
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** Every non-static {@code CharSequence} field: the message text lives in one of them. */
@@ -409,8 +513,13 @@ public final class InlineTranslation {
                 Logger.w("Inline: the bubble kept the source text, this is not a text bubble");
                 return false;
             }
+            int tw = -1;
+            try {
+                tw = textWidthField != null ? (int) textWidthField.get(messageObject) : -1;
+            } catch (Throwable ignored) {
+            }
             Logger.w("Inline: painted (lang=" + langTag + " native=" + nativePath
-                    + " len=" + displayText.length() + ")");
+                    + " len=" + displayText.length() + " tw=" + tw + ")");
             return true;
         } catch (Throwable t) {
             Logger.w("Inline: paint failed: " + t);
@@ -437,22 +546,49 @@ public final class InlineTranslation {
     }
 
     /**
-     * Drops every entity list on the message. The translation is plain text, so nothing of the
-     * original formatting can apply to it; the client rebuilds them on the next server update.
+     * Drops the entity list of the message. The translation is plain text, so none of the original
+     * formatting can apply to it; the client rebuilds the list on the next server update.
+     *
+     * <p>Only {@code entities} is touched — clearing every list on the message would also wipe
+     * unrelated data such as restriction reasons.
      */
     private static void clearEntities(Object message) {
-        for (Class<?> c = message.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
+        Field target = null;
+        for (Field f : message.getClass().getDeclaredFields()) {
+            if (Modifier.isStatic(f.getModifiers())) continue;
+            if (!List.class.isAssignableFrom(f.getType())) continue;
+            if ("entities".equals(f.getName())) {
+                target = f;
+                break;
+            }
+        }
+        if (target == null) {
+            for (Field f : message.getClass().getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers())) continue;
                 if (!List.class.isAssignableFrom(f.getType())) continue;
                 try {
                     f.setAccessible(true);
-                    Object value = f.get(message);
-                    if (!(value instanceof List)) continue;
-                    ((List<?>) value).clear();
+                    Object v = f.get(message);
+                    if (!(v instanceof List) || ((List<?>) v).isEmpty()) continue;
+                    Object first = ((List<?>) v).get(0);
+                    if (first == null) continue;
+                    if (!first.getClass().getName().contains("Entity")) continue;
+                    target = f;
+                    break;
                 } catch (Throwable ignored) {
                 }
             }
+        }
+        if (target == null) return;
+        try {
+            target.setAccessible(true);
+            Object value = target.get(message);
+            if (value instanceof List) {
+                ((List<?>) value).clear();
+            } else if (value == null) {
+                target.set(message, new ArrayList<>());
+            }
+        } catch (Throwable ignored) {
         }
     }
 

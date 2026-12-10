@@ -77,6 +77,7 @@ public final class TranslatorHooks {
             hookTranslateController();
             hookChatMessageCellCache();
             hookTranslateSheet();
+            hookTextSink();
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -262,6 +263,40 @@ public final class TranslatorHooks {
             if (!isFeatureEnabled() || rawMsgObj == null) return;
             cacheRawMessageObject(rawMsgObj, cell);
         });
+    }
+
+    /**
+     * Keeps in-bubble translations alive: the client rebuilds a message's text from the database on
+     * every update, which silently reverted earlier translations. Every text re-application now goes
+     * through our cached translation for that message.
+     */
+    private static void hookTextSink() {
+        java.lang.reflect.Method sink = InlineTranslation.applyTextSink();
+        if (sink == null) {
+            Logger.w("Translator: no text sink to hook, translations may revert on reload");
+            return;
+        }
+        try {
+            XposedCompat.hookMethod(sink, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    try {
+                        if (param.args == null || param.args.length != 1) return;
+                        String display = InlineTranslation.displayFor(param.thisObject);
+                        if (display == null || display.isEmpty()) return;
+                        Object arg = param.args[0];
+                        if (arg instanceof CharSequence && display.contentEquals((CharSequence) arg)) {
+                            return;
+                        }
+                        param.args[0] = display;
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            Logger.w("Translator: text sink hooked, translations survive client reloads");
+        } catch (Throwable t) {
+            Logger.w("Translator: could not hook the text sink: " + t);
+        }
     }
 
     private static void cacheRawMessageObject(Object rawMsgObj, android.view.View cell) {
