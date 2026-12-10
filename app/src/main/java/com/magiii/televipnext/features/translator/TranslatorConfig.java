@@ -27,6 +27,11 @@ public final class TranslatorConfig {
     public static final String DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
     public static final String DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 
+    /** Translated text replaces the original bubble text (Telegram's native behaviour). */
+    public static final int DISPLAY_REPLACE = 0;
+    /** Translated text is shown first, followed by a blank line and the original text. */
+    public static final int DISPLAY_BILINGUAL = 1;
+
     public static final String[] ALL_PROVIDERS = new String[]{
             PROVIDER_GOOGLE,
             PROVIDER_BING,
@@ -73,6 +78,7 @@ public final class TranslatorConfig {
         public String provider = PROVIDER_GOOGLE;
         public boolean unlockChatTranslate = true;
         public boolean autoFallback = true;
+        public int displayMode = DISPLAY_REPLACE;
         public String targetLangOverride = "";
         public String deeplApiKey = "";
         public String deeplCustomUrl = "";
@@ -88,6 +94,7 @@ public final class TranslatorConfig {
             s.provider = provider;
             s.unlockChatTranslate = unlockChatTranslate;
             s.autoFallback = autoFallback;
+            s.displayMode = displayMode;
             s.targetLangOverride = targetLangOverride;
             s.deeplApiKey = deeplApiKey;
             s.deeplCustomUrl = deeplCustomUrl;
@@ -101,6 +108,7 @@ public final class TranslatorConfig {
         public void normalize() {
             schemaVersion = SCHEMA_VERSION;
             provider = normalizeProvider(provider);
+            displayMode = normalizeDisplayMode(displayMode);
             targetLangOverride = safeTrim(targetLangOverride);
             deeplApiKey = safeTrim(deeplApiKey);
             deeplCustomUrl = safeTrim(deeplCustomUrl);
@@ -187,6 +195,10 @@ public final class TranslatorConfig {
                 Logger.e(t);
             }
         }
+    }
+
+    public static int normalizeDisplayMode(int raw) {
+        return raw == DISPLAY_BILINGUAL ? DISPLAY_BILINGUAL : DISPLAY_REPLACE;
     }
 
     public static String normalizeProvider(String raw) {

@@ -140,6 +140,14 @@ public final class TranslatorEngine {
     }
 
     /**
+     * Formats a translation for display according to the configured display mode.
+     * Used by the settings Live Test so the preview matches what a chat bubble will show.
+     */
+    public static String formatForDisplay(int displayMode, String translated, String source) {
+        return BilingualFormatter.combine(displayMode, translated, source);
+    }
+
+    /**
      * Translates a single text string (used by the Settings Live Test sandbox).
      */
     public static TranslationResponse translateSingle(State state, String text, String requestedToLang) throws Exception {

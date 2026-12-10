@@ -249,7 +249,9 @@ public final class TranslatorSheet {
                 TEST_EXECUTOR.execute(() -> {
                     try {
                         TranslationResponse resp = TranslatorEngine.translateSingle(snap, query, reqLang);
-                        String translated = resp.texts.isEmpty() ? "" : resp.texts.get(0);
+                        String rawTranslated = resp.texts.isEmpty() ? "" : resp.texts.get(0);
+                        final String translated = TranslatorEngine.formatForDisplay(
+                                snap.displayMode, rawTranslated, query);
                         String meta = TranslatorConfig.getProviderDisplayName(resp.usedProvider)
                                 + " \u00B7 " + resp.latencyMs + " ms";
                         mainHandler.post(() -> {
@@ -468,6 +470,59 @@ public final class TranslatorSheet {
                             notifyChanged.run();
                             rebuildHolder[0].run();
                         }));
+
+                // Translation display mode — fixed by settings so translating never asks again
+                optionsCard.addView(CreditsSheet.createDivider(activity, p));
+                LinearLayout displayBody = new LinearLayout(activity);
+                displayBody.setOrientation(LinearLayout.VERTICAL);
+                displayBody.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
+
+                TextView displayTitle = new TextView(activity);
+                displayTitle.setText(Translator.get(Keys.TranslatorDisplayTitle));
+                displayTitle.setTextColor(p.textPrimary);
+                displayTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                displayTitle.setTypeface(mediumTf);
+                displayTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                displayTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                displayBody.addView(displayTitle, matchWrap());
+
+                TextView displayDesc = new TextView(activity);
+                displayDesc.setText(Translator.get(Keys.TranslatorDisplayDesc));
+                displayDesc.setTextColor(p.textSecondary);
+                displayDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                displayDesc.setLineSpacing(dp(activity, 1.5f), 1f);
+                displayDesc.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                displayDesc.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                LinearLayout.LayoutParams displayDescLp = matchWrap();
+                displayDescLp.topMargin = dp(activity, 2);
+                displayBody.addView(displayDesc, displayDescLp);
+
+                FilterKeywordChips.WrapChipGroup displayChips =
+                        new FilterKeywordChips.WrapChipGroup(activity, 7f, 7f, rtl);
+                displayChips.setPadding(0, dp(activity, 8), 0, 0);
+                String[] displayLabels = new String[]{
+                        Translator.get(Keys.TranslatorDisplayReplace),
+                        Translator.get(Keys.TranslatorDisplayBilingual)
+                };
+                int[] displayModes = new int[]{
+                        TranslatorConfig.DISPLAY_REPLACE,
+                        TranslatorConfig.DISPLAY_BILINGUAL
+                };
+                for (int di = 0; di < displayModes.length; di++) {
+                    final int mode = displayModes[di];
+                    TextView chip = makeSmallChip(activity, p, mediumTf, displayLabels[di],
+                            st.displayMode == mode);
+                    chip.setOnClickListener(v -> {
+                        State cur = TranslatorConfig.getMutableCopy();
+                        cur.displayMode = mode;
+                        TranslatorConfig.saveState(cur);
+                        notifyChanged.run();
+                        rebuildHolder[0].run();
+                    });
+                    displayChips.addView(chip);
+                }
+                displayBody.addView(displayChips, matchWrap());
+                optionsCard.addView(displayBody, matchWrap());
 
                 // Target Language selector row + collapsible chip grid
                 optionsCard.addView(CreditsSheet.createDivider(activity, p));

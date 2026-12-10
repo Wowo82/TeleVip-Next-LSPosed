@@ -194,7 +194,8 @@ public class RichMessageTranslatorTest {
                 batch.coreTexts);
 
         batch.applyTranslations(
-                Arrays.asList("Xin chào", "thế giới", "bấm vào đây", "Nội dung trích dẫn", "Ghi chú tác giả", "Mục đầu tiên"));
+                Arrays.asList("Xin chào", "thế giới", "bấm vào đây", "Nội dung trích dẫn", "Ghi chú tác giả", "Mục đầu tiên"),
+                TranslatorConfig.DISPLAY_REPLACE);
 
         Object rawResp = batch.buildResponse(FakeTranslatedRichMessage.class);
         assertNotNull(rawResp);
@@ -282,7 +283,7 @@ public class RichMessageTranslatorTest {
         assertNotNull(batch);
         assertEquals(Collections.singletonList("Good morning"), batch.coreTexts);
 
-        batch.applyTranslations(Collections.singletonList("Chào buổi sáng"));
+        batch.applyTranslations(Collections.singletonList("Chào buổi sáng"), TranslatorConfig.DISPLAY_REPLACE);
         FakeTranslatedRichMessage resp =
                 (FakeTranslatedRichMessage) batch.buildResponse(FakeTranslatedRichMessage.class);
         assertNotNull(resp);
@@ -293,6 +294,30 @@ public class RichMessageTranslatorTest {
         assertFalse(out.part);
         assertEquals(1, out.flags); // only rtl bit, not inputRichMessage's noautolink bit
         assertEquals("Chào buổi sáng", ((FakeTLiv.textPlain) ((FakeTLiv.pageBlockParagraph) out.blocks.get(0)).text).text);
+        assertEquals("Good morning", ((FakeTLiv.textPlain) para.text).text);
+    }
+
+    @Test
+    public void bilingualModeKeepsOriginalBelowTranslationAndLeavesSourceUntouched() {
+        FakeTLiv.RichMessage src = new FakeTLiv.RichMessage();
+        FakeTLiv.pageBlockParagraph para = new FakeTLiv.pageBlockParagraph();
+        para.text = new FakeTLiv.textPlain("Good morning");
+        src.blocks.add(para);
+
+        RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(
+                Collections.singletonList(src), FakeTLiv.RichMessage.class);
+        assertNotNull(batch);
+        assertEquals(Collections.singletonList("Good morning"), batch.coreTexts);
+
+        batch.applyTranslations(Collections.singletonList("Chào buổi sáng"),
+                TranslatorConfig.DISPLAY_BILINGUAL);
+
+        FakeTranslatedRichMessage resp =
+                (FakeTranslatedRichMessage) batch.buildResponse(FakeTranslatedRichMessage.class);
+        assertNotNull(resp);
+        FakeTLiv.RichMessage out = resp.result.get(0);
+        assertEquals("Chào buổi sáng\n\nGood morning",
+                ((FakeTLiv.textPlain) ((FakeTLiv.pageBlockParagraph) out.blocks.get(0)).text).text);
         assertEquals("Good morning", ((FakeTLiv.textPlain) para.text).text);
     }
 
