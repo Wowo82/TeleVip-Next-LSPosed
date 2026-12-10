@@ -428,6 +428,30 @@ public final class InlineTranslation {
         MAIN.post(() -> paintCell(cell, text, source));
     }
 
+    /**
+     * Paints a small batch of bubbles in a single main-thread pass.
+     *
+     * <p>Used when the client itself asked for a translation ({@code messages.translateText}): the
+     * response we hand back is accepted but not always applied to the visible cell, and the sheet
+     * that follows is cancelled by the interception, so nothing would repaint otherwise.
+     */
+    static void applyBatch(final long dialogId, final int[] ids, final List<String> displays,
+                           final String lang) {
+        if (dialogId == 0L || ids == null || displays == null || ids.length == 0) return;
+        final int total = Math.min(ids.length, displays.size());
+        MAIN.post(() -> {
+            int painted = 0;
+            for (int i = 0; i < total; i++) {
+                String d = displays.get(i);
+                if (d == null || d.trim().isEmpty()) continue;
+                Object messageObject = lookup(dialogId, ids[i]);
+                if (messageObject == null) continue;
+                if (holdsText(messageObject, d) || applyOnMain(messageObject, d, lang)) painted++;
+            }
+            Logger.w("Inline: batch paint on response (" + painted + "/" + total + " bubbles)");
+        });
+    }
+
     static Object lookup(long dialogId, int msgId) {
         if (dialogId == 0L || msgId == 0) return null;
         WeakReference<Object> ref = MESSAGES.get(key(dialogId, msgId));

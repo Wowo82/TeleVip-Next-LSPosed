@@ -66,6 +66,20 @@ public final class TranslatorHooks {
                 }
             });
 
+    /**
+     * The peer+ids of the {@code translateText} batch we served a moment ago.
+     *
+     * <p>The client asks for exactly the messages the user tapped, so this is the only link between
+     * "translate was pressed" and "which bubble" that never has to be guessed. The sheet that opens
+     * right after carries no usable message reference in this build, which is why every earlier
+     * attempt painted a neighbouring message instead of the one on screen.
+     */
+    private static final long PENDING_TTL_MS = 6_000L;
+    private static volatile long pendingDialogId = 0L;
+    private static volatile int[] pendingMsgIds = null;
+    private static volatile String pendingToLang = null;
+    private static volatile long pendingAt = 0L;
+
     private TranslatorHooks() {}
 
     public static void init() {
@@ -138,9 +152,16 @@ public final class TranslatorHooks {
                             }
                             Logger.w("Translator: chat-translate batch served locally ("
                                     + sourceTexts.size() + " msgs, to="
-                                    + readStringField(req, "to_lang") + ")");
+                                    + readStringField(req, "to_lang")
+                                    + describeBatchIds(req) + " txt=\""
+                                    + preview(sourceTexts.isEmpty() ? null : sourceTexts.get(0)) + "\")");
 
                             String reqToLang = readStringField(req, "to_lang");
+                            final long reqDialogId =
+                                    extractInputPeerDialogId(readObjectField(req, "peer"));
+                            // The sheet that follows this request carries no message reference in
+                            // this client, so keep the one we were just given.
+                            rememberPendingBatch(reqDialogId, readObjectField(req, "id"), reqToLang);
                             State snapshotState = TranslatorConfig.getMutableCopy();
 
                             // Bilingual output only makes sense for message bubbles. Plain text
@@ -166,6 +187,8 @@ public final class TranslatorHooks {
                                     } else {
                                         new RequestDelegate(delegate).run(null, buildTlError(500, "TRANSLATE_BUILD_FAILED"));
                                     }
+                                    paintServedBatch(reqDialogId, readObjectField(req, "id"),
+                                            sourceTexts, displayTexts, reqToLang);
                                 } catch (Throwable err) {
                                     Logger.e(err);
                                     String msg = err.getMessage() != null ? err.getMessage() : "TRANSLATE_FAILED";
@@ -760,6 +783,65 @@ public final class TranslatorHooks {
         return null;
     }
 
+    /** Remembers the batch we just served, so the sheet it provokes can name its own message. */
+    private static void rememberPendingBatch(long dialogId, Object idsRaw, String toLang) {
+        if (dialogId == 0L || !(idsRaw instanceof List)) return;
+        List<?> ids = (List<?>) idsRaw;
+        if (ids.isEmpty() || ids.size() > 4) return;
+        int[] arr = new int[ids.size()];
+        for (int i = 0; i < arr.length; i++) {
+            Object el = ids.get(i);
+            if (!(el instanceof Number)) return;
+            arr[i] = ((Number) el).intValue();
+        }
+        pendingDialogId = dialogId;
+        pendingMsgIds = arr;
+        pendingToLang = toLang;
+        pendingAt = System.currentTimeMillis();
+    }
+
+    /**
+     * The single message the user just asked for, or {@code null}.
+     *
+     * <p>Peeked before the sheet is looked at and cleared only once the request was accepted, so a
+     * failed lookup still leaves the link in place for the next dialog of this tap.
+     */
+    private static int[] peekPendingBatch(long dialogId) {
+        int[] ids = pendingMsgIds;
+        if (ids == null) return null;
+        if (System.currentTimeMillis() - pendingAt > PENDING_TTL_MS) {
+            pendingMsgIds = null;
+            return null;
+        }
+        if (dialogId != 0L && pendingDialogId != 0L && dialogId != pendingDialogId) return null;
+        return ids;
+    }
+
+    private static void clearPendingBatch() {
+        pendingMsgIds = null;
+        pendingToLang = null;
+    }
+
+    /**
+     * Builds the request from the batch served moments ago, which is the only exact link available
+     * in this client: {@code TranslateAlert2} is renamed, its {@code MessageObject} field is gone,
+     * and its int fields no longer carry the message id we need.
+     */
+    private static PanelRequest requestFromPendingBatch(Object fragment, String entry) {
+        int[] ids = peekPendingBatch(0L);
+        if (ids == null || ids.length != 1) return null;
+        long pid = pendingDialogId;
+        int mid = ids[0];
+        String cached = MESSAGE_TEXT_CACHE.get(msgCacheKey(pid, mid));
+        if (cached == null || cached.trim().isEmpty()) return null;
+        if (InlineTranslation.lookup(pid, mid) == null) return null;
+        String toLang = pendingToLang;
+        clearPendingBatch();
+        Logger.w("Translator: panel " + entry + " resolved from the translate request (mid=" + mid
+                + " pid=" + pid + " len=" + cached.length() + " txt=\"" + preview(cached) + "\")");
+        return new PanelRequest(fragment, pid, mid, cached, toLang, "pending");
+    }
+
     private static PanelRequest resolvePanelRequest(Object dialog, Object fragment, String entry) {
         PanelRequest linked = requestFromMessageField(dialog);
         if (linked != null) {
@@ -769,6 +851,10 @@ public final class TranslatorHooks {
             return new PanelRequest(fragment != null ? fragment : linked.fragment,
                     linked.dialogId, linked.msgId, linked.text, linked.toLang, linked.origin);
         }
+        // Second best: the batch we served seconds ago names the message the user actually pressed.
+        PanelRequest pending = requestFromPendingBatch(fragment, entry);
+        if (pending != null) return pending;
+
         int msgId = (int) readLongField(dialog, "reqMessageId", 0L);
         String text = readStringField(dialog, "reqText");
         String toLang = readStringField(dialog, "toLanguage");
@@ -826,9 +912,15 @@ public final class TranslatorHooks {
 
         if (msgId <= 0 || InlineTranslation.lookup(dialogId, msgId) == null) {
             int cached = findCachedMessageId(dialog, dialogId);
-            if (cached > 0) {
+            if (cached > 0 && textMatchesMessage(dialogId, cached, text)) {
                 msgId = cached;
                 origin = origin + "+cache";
+            } else if (cached > 0) {
+                // An int that merely equals *some* cached id is not a link: this is exactly how
+                // earlier versions ended up translating a neighbouring message.
+                Logger.w("Translator: panel " + entry + " kept: guessed mid=" + cached
+                        + " does not carry \"" + preview(text) + "\"");
+                return null;
             }
         }
         if (msgId <= 0) {
@@ -836,6 +928,16 @@ public final class TranslatorHooks {
             return null;
         }
         return new PanelRequest(fragment, dialogId, msgId, text, toLang, origin);
+    }
+
+    /** True when the sheet's body text and the cached text of that message agree. */
+    private static boolean textMatchesMessage(long dialogId, int msgId, String text) {
+        if (text == null) return false;
+        String cached = MESSAGE_TEXT_CACHE.get(msgCacheKey(dialogId, msgId));
+        if (cached == null || cached.trim().isEmpty()) return false;
+        String a = text.trim();
+        String b = cached.trim();
+        return a.equals(b) || a.startsWith(b) || b.startsWith(a);
     }
 
     /** Last cached key with this message id; ids are unique enough within one account. */
@@ -1065,6 +1167,58 @@ public final class TranslatorHooks {
             out.add(cached);
         }
         return out;
+    }
+
+    /**
+     * Paints the bubbles of a small message-scoped batch we just served.
+     *
+     * <p>The client accepts our {@code translateResult} but does not always apply it to the visible
+     * cell, and for a single message it follows up with a sheet that the interception cancels — so
+     * nothing would repaint. Small batches are exactly the per-message translate the user tapped;
+     * whole-chat batches stay with the client's own pipeline.
+     */
+    private static void paintServedBatch(long dialogId, Object idsRaw, List<String> sources,
+                                         List<String> displays, String lang) {
+        if (dialogId == 0L || !(idsRaw instanceof List) || sources == null || displays == null) return;
+        List<?> ids = (List<?>) idsRaw;
+        if (ids.isEmpty() || ids.size() > 12 || ids.size() != displays.size()) return;
+        List<Integer> mids = new ArrayList<>(ids.size());
+        List<String> texts = new ArrayList<>(ids.size());
+        for (int i = 0; i < ids.size(); i++) {
+            Object el = ids.get(i);
+            if (!(el instanceof Number)) return;
+            int mid = ((Number) el).intValue();
+            String display = displays.get(i);
+            String source = sources.get(i);
+            if (display == null || display.trim().isEmpty()) continue;
+            if (source != null && display.trim().equals(source.trim())) continue;
+            InlineTranslation.remember(dialogId, mid, display, source);
+            mids.add(mid);
+            texts.add(display);
+        }
+        if (mids.isEmpty()) {
+            Logger.w("Translator: batch came back unchanged, nothing to paint (pid=" + dialogId + ")");
+            return;
+        }
+        int[] midIds = new int[mids.size()];
+        for (int i = 0; i < midIds.length; i++) midIds[i] = mids.get(i);
+        Logger.w("Translator: painting served batch (pid=" + dialogId + " ids=" + midIds.length + ")");
+        InlineTranslation.applyBatch(dialogId, midIds, texts, lang);
+        for (int mid : midIds) InlineTranslation.refresh(dialogId, mid);
+    }
+
+    /** The message ids of a batch, for the log: tells which bubble the user actually pressed. */
+    private static String describeBatchIds(Object req) {
+        Object ids = readObjectField(req, "id");
+        if (!(ids instanceof List) || ((List<?>) ids).isEmpty()) return "";
+        StringBuilder sb = new StringBuilder(" ids=[");
+        List<?> list = (List<?>) ids;
+        for (int i = 0; i < list.size() && i < 4; i++) {
+            if (i > 0) sb.append(',');
+            sb.append(list.get(i));
+        }
+        if (list.size() > 4) sb.append(",…");
+        return sb.append(']').toString();
     }
 
     /** Summarises a peer+id translate batch for the log: how many ids we can serve locally. */
