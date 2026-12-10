@@ -77,6 +77,15 @@ public final class InlineTranslation {
                 }
             });
 
+    /** Source string of every override, so a view is only rewritten when it still shows it. */
+    private static final Map<String, String> SOURCES = Collections.synchronizedMap(
+            new LinkedHashMap<String, String>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                    return size() > MAX_CACHE;
+                }
+            });
+
     private static volatile boolean probed;
     private static volatile boolean ready;
     private static volatile String probeNote = "";
@@ -400,8 +409,12 @@ public final class InlineTranslation {
             // The client reloaded this message from the database: paint it again.
             if (!apply(messageObject, display, null)) return;
         }
+        if (cell == null) return;
         final String text = display;
-        if (cell != null) MAIN.post(() -> paintCell(cell, text));
+        final String source = SOURCES.get(key);
+        // Never ask for a re-bind here: this runs from inside setMessageObject, so notifying the
+        // adapter would bounce the same row forever. Writing the view it just filled is enough.
+        MAIN.post(() -> paintCell(cell, text, source));
     }
 
     static Object lookup(long dialogId, int msgId) {
@@ -426,36 +439,96 @@ public final class InlineTranslation {
         if (display == null) return;
         final View target = cell;
         final String text = display;
-        MAIN.post(() -> refreshCell(target, text));
+        final String source = SOURCES.get(key(dialogId, msgId));
+        MAIN.post(() -> repaint(target, text, source, 0));
     }
 
-    private static void refreshCell(View cell, String display) {
-        if (cell == null) return;
-        try {
-            // The message object now carries the translated layout, so the cell only needs a new
-            // measure pass; its TextView still shows the source string, because the client sets that
-            // text inside setMessageObject and never touches it again.
-            paintCell(cell, display);
-            cell.forceLayout();
-            cell.requestLayout();
-            cell.invalidate();
-        } catch (Throwable t) {
-            Logger.w("Inline: could not refresh the bubble: " + t);
+    /**
+     * Makes the bubble show {@code display}.
+     *
+     * <p>Updating the model is not enough: {@code ChatMessageCell} builds its text layout inside
+     * {@code setMessageObject} and keeps drawing that copy, so a plain layout pass leaves the source
+     * string on screen. The only path that also re-measures the bubble is the adapter re-binding the
+     * row — the model already carries the translation, so the client rebuilds everything itself.
+     * Writing the bound text view stays as a fallback, and only when that view still shows the
+     * source (R8 renames every field, so a blind "widest child" write could hit the time label).
+     */
+    private static void repaint(View cell, String display, String source, int attempt) {
+        if (cell == null || display == null) return;
+        boolean rebound = requestRebind(cell);
+        boolean painted = paintCell(cell, display, source);
+        if (rebound || painted) {
+            Logger.w("Inline: repaint ok (rebind=" + rebound + " view=" + painted
+                    + " try=" + attempt + ")");
+            return;
         }
+        if (attempt < 2) {
+            // A bind or a scroll pass is in progress; the row can only be notified afterwards.
+            MAIN.postDelayed(() -> repaint(cell, display, source, attempt + 1), 120);
+            return;
+        }
+        Logger.w("Inline: repaint found nothing to update (len=" + display.length()
+                + ", cell=" + cell.getClass().getName() + ")");
+    }
+
+    /**
+     * Asks the chat list to re-bind the row holding {@code cell}. Anchored on the androidx class so
+     * Telegram's {@code RecyclerListView} subclass is matched too.
+     */
+    private static boolean requestRebind(View cell) {
+        try {
+            View list = null;
+            for (View v = cell; v != null; ) {
+                if (!(v.getParent() instanceof View)) break;
+                View parent = (View) v.getParent();
+                if (isRecycler(parent)) {
+                    list = parent;
+                    break;
+                }
+                v = parent;
+            }
+            if (list == null) return false;
+
+            Class<?> base = Class.forName("androidx.recyclerview.widget.RecyclerView", false,
+                    list.getClass().getClassLoader());
+            Method computing = base.getMethod("isComputingLayout");
+            if (Boolean.TRUE.equals(computing.invoke(list))) return false;
+
+            int position = (Integer) base.getMethod("getChildAdapterPosition", View.class)
+                    .invoke(list, cell);
+            if (position < 0) return false;
+
+            Method getAdapter = base.getMethod("getAdapter");
+            Object adapter = getAdapter.invoke(list);
+            if (adapter == null) return false;
+
+            Method notify = getAdapter.getReturnType().getMethod("notifyItemChanged", int.class);
+            notify.setAccessible(true);
+            notify.invoke(adapter, position);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean isRecycler(View view) {
+        for (Class<?> c = view.getClass(); c != null; c = c.getSuperclass()) {
+            if ("androidx.recyclerview.widget.RecyclerView".equals(c.getName())) return true;
+        }
+        return false;
     }
 
     /**
      * Replaces the drawn text of a bubble with the translation.
      *
-     * <p>{@code MessageObject#applyNewText} only changes the model: the cell's {@code TextView} was
-     * filled during {@code setMessageObject} and keeps rendering the source string until it is bound
-     * again — and re-binding replays stale arguments that break the bubble height. Writing the text
-     * view directly keeps the model's fresh layout and the drawn text in sync.
+     * <p>Only a text view that currently shows {@code source} is overwritten: the client draws
+     * message bodies itself and a renamed client leaves no reliable handle on that view, so any
+     * other match is a time label or a reply preview.
      */
-    static boolean paintCell(View cell, String display) {
+    static boolean paintCell(View cell, String display, String source) {
         if (cell == null || display == null) return false;
         try {
-            android.widget.TextView target = findMessageTextView(cell);
+            android.widget.TextView target = findMessageTextView(cell, display, source);
             if (target == null) return false;
             CharSequence current = target.getText();
             if (current != null && display.contentEquals(current)) return true;
@@ -467,8 +540,9 @@ public final class InlineTranslation {
         }
     }
 
-    /** The bubble's text view: the declared text field when it survived, else the widest child. */
-    private static android.widget.TextView findMessageTextView(View cell) {
+    /** The bubble's text view: the declared field when it survived, else the view showing source. */
+    private static android.widget.TextView findMessageTextView(
+            View cell, String display, String source) {
         for (Class<?> c = cell.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers())) continue;
@@ -483,32 +557,45 @@ public final class InlineTranslation {
                 }
             }
         }
-        if (!(cell instanceof android.view.ViewGroup)) return null;
-        android.view.ViewGroup group = (android.view.ViewGroup) cell;
-        android.widget.TextView best = null;
-        int bestWidth = -1;
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View child = group.getChildAt(i);
-            if (!(child instanceof android.widget.TextView)) continue;
-            android.widget.TextView tv = (android.widget.TextView) child;
+        List<android.widget.TextView> found = new ArrayList<>();
+        collectTextViews(cell, found, 0);
+        if (source != null) {
+            for (android.widget.TextView tv : found) {
+                if (showsSource(tv, source, display)) return tv;
+            }
+            return null;
+        }
+        // No source known (a legacy entry): only accept a view that does not already hold the text.
+        for (android.widget.TextView tv : found) {
             CharSequence t = tv.getText();
             if (t == null || t.length() < 2) continue;
-            int w = tv.getWidth();
-            if (w > bestWidth) {
-                bestWidth = w;
-                best = tv;
-            }
+            if (!display.contentEquals(t)) return tv;
         }
-        if (best == null && group.getChildCount() > 0) {
-            for (int i = 0; i < group.getChildCount(); i++) {
-                View child = group.getChildAt(i);
-                if (child instanceof android.view.ViewGroup) {
-                    android.widget.TextView nested = findMessageTextView(child);
-                    if (nested != null) return nested;
-                }
-            }
+        return null;
+    }
+
+    private static boolean showsSource(android.widget.TextView tv, String source, String display) {
+        CharSequence text = tv.getText();
+        if (text == null) return false;
+        String shown = text.toString().trim();
+        if (shown.isEmpty() || display.contentEquals(shown)) return false;
+        String wanted = source.trim();
+        if (shown.equals(wanted)) return true;
+        // Long messages are ellipsised by the client; compare the stable head instead.
+        int head = Math.min(24, wanted.length());
+        return head >= 4 && shown.startsWith(wanted.substring(0, head));
+    }
+
+    private static void collectTextViews(View view, List<android.widget.TextView> out, int depth) {
+        if (depth > 6) return;
+        if (view instanceof android.widget.TextView) {
+            out.add((android.widget.TextView) view);
         }
-        return best;
+        if (!(view instanceof android.view.ViewGroup)) return;
+        android.view.ViewGroup group = (android.view.ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            collectTextViews(group.getChildAt(i), out, depth + 1);
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -682,8 +769,10 @@ public final class InlineTranslation {
     }
 
     /** Keeps the override so a reloaded message is repainted without asking again. */
-    static void remember(long dialogId, int msgId, String displayText) {
+    static void remember(long dialogId, int msgId, String displayText, String sourceText) {
         if (dialogId == 0L || msgId == 0 || displayText == null) return;
-        OVERRIDES.put(key(dialogId, msgId), displayText);
+        String key = key(dialogId, msgId);
+        OVERRIDES.put(key, displayText);
+        if (sourceText != null) SOURCES.put(key, sourceText);
     }
 }

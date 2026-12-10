@@ -644,10 +644,17 @@ public final class TranslatorHooks {
                 if (!InlineTranslation.apply(messageObject, display, targetLang)) {
                     throw new IllegalStateException("bubble refused the text");
                 }
-                InlineTranslation.remember(request.dialogId, request.msgId, display);
+                InlineTranslation.remember(request.dialogId, request.msgId, display, source);
                 InlineTranslation.refresh(request.dialogId, request.msgId);
                 Logger.w("Translator: in-bubble output ok (pid=" + request.dialogId
-                        + " mid=" + request.msgId + " mode=" + st.displayMode + ")");
+                        + " mid=" + request.msgId + " mode=" + st.displayMode
+                        + " src=" + source.length() + " out=" + display.length() + ")");
+                if (translated.trim().equals(source.trim())) {
+                    // The provider echoed the source (wrong target, or it already was that
+                    // language): the bubble is correct but looks untouched to the user.
+                    Logger.w("Translator: provider returned the source unchanged for mid="
+                            + request.msgId + ", nothing to show");
+                }
             } catch (Throwable err) {
                 Logger.w("Translator: in-bubble output failed (" + err + "), showing panel");
                 reshowTranslateSheet(owner, panel);
