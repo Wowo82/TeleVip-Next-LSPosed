@@ -49,12 +49,20 @@ public final class InlineTranslation {
             };
 
     private static volatile Boolean supported;
+    private static volatile boolean unsupportedLogged;
 
     private InlineTranslation() {}
 
     /** True when the user asked for in-bubble output and the running client can do it. */
     static boolean isEnabled() {
-        return TranslatorConfig.getState().inlineInBubble && isSupported();
+        if (!TranslatorConfig.getState().inlineInBubble) return false;
+        if (isSupported()) return true;
+        if (!unsupportedLogged) {
+            unsupportedLogged = true;
+            Logger.w("Inline: client has no local-translation fields (translatedLocally /"
+                    + " translatedText), in-bubble output stays off and the panel is kept");
+        }
+        return false;
     }
 
     /**

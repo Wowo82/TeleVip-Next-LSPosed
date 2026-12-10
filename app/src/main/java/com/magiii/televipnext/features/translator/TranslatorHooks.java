@@ -19,6 +19,7 @@ import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -317,64 +318,42 @@ public final class TranslatorHooks {
      * anything that cannot be resolved to a live bubble keep the panel untouched.
      */
     private static void hookTranslateSheet() {
-        Class<?> alertCls = ClassLoad.getClass(
+        final Class<?> alertCls = ClassLoad.getClass(
                 InlineTranslation.CLS_TRANSLATE_ALERT2, Utils.classLoader, false);
-        Class<?> fragmentCls = ClassLoad.getClass(
+        final Class<?> fragmentCls = ClassLoad.getClass(
                 InlineTranslation.CLS_BASE_FRAGMENT, Utils.classLoader, false);
-        if (alertCls == null || fragmentCls == null) return;
+        if (alertCls == null || fragmentCls == null) {
+            Logger.w("Translator: translate panel classes missing (alert=" + alertCls
+                    + ", fragment=" + fragmentCls + "), keeping the native panel");
+            return;
+        }
 
-        BaseMethodHook hook = new BaseMethodHook() {
+        // Obfuscated clients rename the panel's fields but not its constructor signature, so the
+        // request is captured here as (Peer, int messageId, String text) before the sheet opens.
+        for (Constructor<?> ctor : alertCls.getDeclaredConstructors()) {
+            try {
+                XposedCompat.hookConstructor(ctor, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        try {
+                            PanelArgs captured = scanPanelArgs(param.args, fragmentCls);
+                            if (captured != null) PANEL_ARGS.set(captured);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
+        }
+
+        BaseMethodHook dialogHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 try {
                     if (param.args == null || param.args.length == 0) return;
                     Object dialog = param.args[0];
                     if (!alertCls.isInstance(dialog)) return;
-                    if (Boolean.TRUE.equals(SHEET_BYPASS.get())) return;
-                    if (!isFeatureEnabled() || !InlineTranslation.isEnabled()) return;
-
-                    Object peer = readObjectField(dialog, "reqPeer");
-                    if (peer == null) return;
-                    int msgId = (int) readLongField(dialog, "reqMessageId", 0L);
-                    Object rawText = readObjectField(dialog, "reqText");
-                    if (msgId <= 0 || !(rawText instanceof CharSequence)) return;
-                    final String source = rawText.toString();
-                    if (source.trim().isEmpty()) return;
-
-                    long dialogId = extractInputPeerDialogId(peer);
-                    final Object messageObject = InlineTranslation.lookup(dialogId, msgId);
-                    if (messageObject == null) {
-                        // Not a bubble we have seen (search results, previews): keep the panel.
-                        return;
-                    }
-
-                    final State st = TranslatorConfig.getMutableCopy();
-                    String toLang = readStringField(dialog, "toLanguage");
-                    final String targetLang =
-                            toLang != null && !toLang.isEmpty() ? toLang : st.targetLangOverride;
-                    final Object fragment = param.thisObject;
-                    final Object panel = dialog;
-
-                    param.setResult(null);
-                    EXECUTOR.execute(() -> {
-                        try {
-                            TranslationResponse res = TranslatorEngine.translateBatch(
-                                    st, Collections.singletonList(source), targetLang);
-                            String translated = res.texts.isEmpty() ? null : res.texts.get(0);
-                            if (translated == null || translated.trim().isEmpty()) {
-                                throw new IllegalStateException("empty translation");
-                            }
-                            String display = BilingualFormatter.combine(
-                                    st.displayMode, translated, source);
-                            if (!InlineTranslation.apply(messageObject, display, targetLang)) {
-                                throw new IllegalStateException("bubble is not writable");
-                            }
-                        } catch (Throwable err) {
-                            Logger.w("Translator: in-bubble output failed ("
-                                    + err + "), showing panel");
-                            reshowTranslateSheet(fragment, panel);
-                        }
-                    });
+                    interceptTranslatePanel(dialog, param.thisObject, "showDialog", param);
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
@@ -382,10 +361,252 @@ public final class TranslatorHooks {
         };
 
         try {
-            XposedCompat.hookAllMethods(fragmentCls, "showDialog", hook);
+            XposedCompat.hookAllMethods(fragmentCls, "showDialog", dialogHook);
+
+            // Some client builds push the sheet without BaseFragment.showDialog.
+            Method show = ReflectHelper.findMethodInHierarchy(alertCls, "show");
+            if (show != null) {
+                XposedCompat.hookMethod(show, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        try {
+                            Object dialog = param.thisObject;
+                            if (dialog == null) return;
+                            interceptTranslatePanel(
+                                    dialog, findFragmentOn(dialog, fragmentCls), "show", param);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+            }
+            Logger.w("Translator: translate panel hook armed (showDialog+show)");
         } catch (Throwable t) {
             Logger.w("Translator: could not hook the translate panel: " + t);
         }
+    }
+
+    /** Constructor arguments captured before the panel is built; survives field renaming. */
+    private static final ThreadLocal<PanelArgs> PANEL_ARGS = new ThreadLocal<>();
+
+    private static final class PanelArgs {
+        final Object peer;
+        final Object fragment;
+        final int msgId;
+        final String text;
+        final String toLang;
+        final String origin;
+
+        PanelArgs(Object peer, Object fragment, int msgId, String text, String toLang, String origin) {
+            this.peer = peer;
+            this.fragment = fragment;
+            this.msgId = msgId;
+            this.text = text;
+            this.toLang = toLang;
+            this.origin = origin;
+        }
+    }
+
+    /** A translate panel resolved back to the message it was opened for. */
+    private static final class PanelRequest {
+        final Object peer;
+        final Object fragment;
+        final long dialogId;
+        final int msgId;
+        final String text;
+        final String toLang;
+        final String origin;
+
+        PanelRequest(Object peer, Object fragment, long dialogId, int msgId,
+                     String text, String toLang, String origin) {
+            this.peer = peer;
+            this.fragment = fragment;
+            this.dialogId = dialogId;
+            this.msgId = msgId;
+            this.text = text;
+            this.toLang = toLang;
+            this.origin = origin;
+        }
+    }
+
+    private static void interceptTranslatePanel(Object dialog, Object fragment, String entry,
+                                                BaseMethodHook.MethodHookParam param) {
+        if (Boolean.TRUE.equals(SHEET_BYPASS.get())) return;
+        if (!isFeatureEnabled() || !InlineTranslation.isEnabled()) return;
+
+        final PanelRequest request = resolvePanelRequest(dialog, fragment, entry);
+        if (request == null) return;
+
+        final Object messageObject = InlineTranslation.lookup(request.dialogId, request.msgId);
+        if (messageObject == null) {
+            Logger.w("Translator: panel " + entry + " pid=" + request.dialogId
+                    + " mid=" + request.msgId + " src=" + request.origin
+                    + " but the bubble is not cached; keeping the panel");
+            return;
+        }
+
+        Logger.w("Translator: intercepting panel " + entry + " pid=" + request.dialogId
+                + " mid=" + request.msgId + " len=" + request.text.length()
+                + " src=" + request.origin);
+
+        final State st = TranslatorConfig.getMutableCopy();
+        final String targetLang = request.toLang != null && !request.toLang.isEmpty()
+                ? request.toLang : st.targetLangOverride;
+        final String source = request.text;
+        final Object panel = dialog;
+        final Object owner = fragment != null ? fragment : request.fragment;
+
+        param.setResult(null);
+        EXECUTOR.execute(() -> {
+            try {
+                TranslationResponse res = TranslatorEngine.translateBatch(
+                        st, Collections.singletonList(source), targetLang);
+                String translated = res.texts.isEmpty() ? null : res.texts.get(0);
+                if (translated == null || translated.trim().isEmpty()) {
+                    throw new IllegalStateException("empty translation");
+                }
+                String display = BilingualFormatter.combine(st.displayMode, translated, source);
+                if (!InlineTranslation.apply(messageObject, display, targetLang)) {
+                    throw new IllegalStateException("bubble is not writable");
+                }
+                Logger.w("Translator: in-bubble output ok (pid=" + request.dialogId
+                        + " mid=" + request.msgId + " mode=" + st.displayMode + ")");
+            } catch (Throwable err) {
+                Logger.w("Translator: in-bubble output failed (" + err + "), showing panel");
+                reshowTranslateSheet(owner, panel);
+            }
+        });
+    }
+
+    private static PanelRequest resolvePanelRequest(Object dialog, Object fragment, String entry) {
+        Object peer = readObjectField(dialog, "reqPeer");
+        int msgId = (int) readLongField(dialog, "reqMessageId", 0L);
+        String text = readStringField(dialog, "reqText");
+        String toLang = readStringField(dialog, "toLanguage");
+        String origin = "fields";
+
+        if (peer == null || msgId <= 0 || text == null) {
+            PanelArgs args = PANEL_ARGS.get();
+            if (args != null) {
+                if (peer == null) peer = args.peer;
+                if (msgId <= 0) msgId = args.msgId;
+                if (text == null) text = args.text;
+                if (toLang == null) toLang = args.toLang;
+                if (fragment == null) fragment = args.fragment;
+                origin = "ctor(" + args.origin + ")";
+            }
+        }
+
+        if (text == null || text.trim().isEmpty()) {
+            Logger.w("Translator: panel " + entry + " carries no source text; keeping it");
+            return null;
+        }
+
+        long dialogId = extractInputPeerDialogId(peer);
+        if (dialogId == 0L) {
+            Logger.w("Translator: panel " + entry + " peer unresolved (" + peer + ")");
+            return null;
+        }
+
+        if (msgId <= 0 || InlineTranslation.lookup(dialogId, msgId) == null) {
+            int cached = findCachedMessageId(dialog, dialogId);
+            if (cached > 0) {
+                msgId = cached;
+                origin = origin + "+cache";
+            }
+        }
+        if (msgId <= 0) {
+            Logger.w("Translator: panel " + entry + " has no usable message id");
+            return null;
+        }
+        return new PanelRequest(peer, fragment, dialogId, msgId, text, toLang, origin);
+    }
+
+    /** Picks the int field on the panel whose value is a message id we already cached. */
+    private static int findCachedMessageId(Object dialog, long dialogId) {
+        for (Class<?> c = dialog.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            Field[] fields = c.getDeclaredFields();
+            for (Field f : fields) {
+                if (f.getType() != int.class) continue;
+                try {
+                    f.setAccessible(true);
+                    int v = f.getInt(dialog);
+                    if (v > 0 && InlineTranslation.lookup(dialogId, v) != null) return v;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return 0;
+    }
+
+    private static PanelArgs scanPanelArgs(Object[] args, Class<?> fragmentCls) {
+        if (args == null || args.length == 0) return null;
+        Object peer = null;
+        Object fragment = null;
+        int msgId = 0;
+        String text = null;
+        String toLang = null;
+        StringBuilder origin = new StringBuilder();
+
+        for (Object arg : args) {
+            if (arg == null) continue;
+            Class<?> type = arg.getClass();
+            String name = type.getName();
+
+            if (peer == null && name.startsWith("org.telegram.tgnet.TLRPC$")
+                    && (name.contains("Peer") || name.contains("InputPeer"))) {
+                peer = arg;
+                origin.append('p');
+            } else if (fragment == null && fragmentCls.isInstance(arg)) {
+                fragment = arg;
+            } else if (type == int.class || type == Integer.class) {
+                int v = ((Number) arg).intValue();
+                if (msgId <= 0 && v > 0) {
+                    msgId = v;
+                    origin.append('m');
+                }
+            } else if (arg instanceof CharSequence) {
+                String s = arg.toString();
+                if (text == null && looksLikeBody(s)) {
+                    text = s;
+                    origin.append('t');
+                } else if (toLang == null && looksLikeLangCode(s)) {
+                    toLang = s;
+                    origin.append('l');
+                }
+            }
+        }
+        if (peer == null && text == null) return null;
+        return new PanelArgs(peer, fragment, msgId, text, toLang, origin.toString());
+    }
+
+    private static Object findFragmentOn(Object dialog, Class<?> fragmentCls) {
+        for (Class<?> c = dialog.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            Field[] fields = c.getDeclaredFields();
+            for (Field f : fields) {
+                if (!fragmentCls.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(dialog);
+                    if (v != null) return v;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean looksLikeBody(String s) {
+        if (s == null) return false;
+        String t = s.trim();
+        if (t.length() < 1) return false;
+        return !looksLikeLangCode(t);
+    }
+
+    private static boolean looksLikeLangCode(String s) {
+        if (s == null) return false;
+        String t = s.trim();
+        if (t.isEmpty() || t.length() > 8) return false;
+        return t.matches("(?i)[a-z]{2,3}([-_][a-z]{2,4})?");
     }
 
     /** Re-opens the panel the user would have seen, bypassing this hook for that one call. */
