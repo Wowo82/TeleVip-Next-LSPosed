@@ -551,7 +551,6 @@ public final class TranslatorHooks {
 
     /** A translate panel resolved back to the message it was opened for. */
     private static final class PanelRequest {
-        final Object peer;
         final Object fragment;
         final long dialogId;
         final int msgId;
@@ -559,9 +558,8 @@ public final class TranslatorHooks {
         final String toLang;
         final String origin;
 
-        PanelRequest(Object peer, Object fragment, long dialogId, int msgId,
+        PanelRequest(Object fragment, long dialogId, int msgId,
                      String text, String toLang, String origin) {
-            this.peer = peer;
             this.fragment = fragment;
             this.dialogId = dialogId;
             this.msgId = msgId;
@@ -623,27 +621,29 @@ public final class TranslatorHooks {
     }
 
     private static PanelRequest resolvePanelRequest(Object dialog, Object fragment, String entry) {
-        Object peer = readObjectField(dialog, "reqPeer");
         int msgId = (int) readLongField(dialog, "reqMessageId", 0L);
         String text = readStringField(dialog, "reqText");
         String toLang = readStringField(dialog, "toLanguage");
+        long dialogId = extractInputPeerDialogId(readObjectField(dialog, "reqPeer"));
         String origin = "fields";
 
-        if (peer == null || msgId <= 0 || text == null) {
-            PanelArgs args = PANEL_ARGS.get();
-            if (args != null) {
-                if (peer == null) peer = args.peer;
-                if (msgId <= 0) msgId = args.msgId;
-                if (text == null) text = args.text;
-                if (toLang == null) toLang = args.toLang;
-                if (fragment == null) fragment = args.fragment;
-                origin = "ctor(" + args.origin + ")";
-            }
+        PanelArgs args = PANEL_ARGS.get();
+        if (args != null) {
+            if (dialogId == 0L) dialogId = extractInputPeerDialogId(args.peer);
+            if (msgId <= 0) msgId = args.msgId;
+            if (text == null) text = args.text;
+            if (toLang == null) toLang = args.toLang;
+            if (fragment == null) fragment = args.fragment;
+            origin = origin + "+ctor(" + args.origin + ")";
         }
 
-        if (peer == null) {
-            peer = findPeerObject(dialog);
-            if (peer != null) origin = origin + "+shape";
+        // The sheet keeps its peer in an InputPeer-typed field, so resolve it by role, not by name.
+        if (dialogId == 0L) {
+            long shaped = resolvePeerDialogId(dialog);
+            if (shaped != 0L) {
+                dialogId = shaped;
+                origin = origin + "+shape";
+            }
         }
         if (text == null) {
             text = findBodyText(dialog);
@@ -655,9 +655,24 @@ public final class TranslatorHooks {
             return null;
         }
 
-        long dialogId = extractInputPeerDialogId(peer);
+        if (dialogId == 0L && msgId > 0) {
+            String hit = keyForMessageId(msgId);
+            if (hit != null) {
+                dialogId = dialogIdOf(hit);
+                origin = origin + "+mid";
+            }
+        }
         if (dialogId == 0L) {
-            Logger.w("Translator: panel " + entry + " peer unresolved (" + peer + ")");
+            String hit = findCachedByText(text);
+            if (hit != null) {
+                dialogId = dialogIdOf(hit);
+                msgId = msgIdOf(hit);
+                origin = origin + "+textcache";
+            }
+        }
+        if (dialogId == 0L) {
+            Logger.w("Translator: panel " + entry + " has no peer or message link (mid=" + msgId
+                    + ", len=" + text.length() + "); keeping it");
             return null;
         }
 
@@ -672,28 +687,66 @@ public final class TranslatorHooks {
             Logger.w("Translator: panel " + entry + " has no usable message id");
             return null;
         }
-        return new PanelRequest(peer, fragment, dialogId, msgId, text, toLang, origin);
+        return new PanelRequest(fragment, dialogId, msgId, text, toLang, origin);
     }
 
-    /** First field on the dialog that holds a TLRPC peer object. */
-    private static Object findPeerObject(Object dialog) {
-        Class<?> peerCls = ClassLoad.getClass(
-                "org.telegram.tgnet.TLRPC$Peer", Utils.classLoader, false);
-        if (peerCls == null) return null;
-        for (Class<?> c = dialog.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            Field[] fields = c.getDeclaredFields();
-            for (Field f : fields) {
-                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
-                if (!peerCls.isAssignableFrom(f.getType())) continue;
-                try {
-                    f.setAccessible(true);
-                    Object v = f.get(dialog);
-                    if (v != null) return v;
-                } catch (Throwable ignored) {
+    /** Last cached key with this message id; ids are unique enough within one account. */
+    private static String keyForMessageId(int msgId) {
+        String suffix = ":" + msgId;
+        String hit = null;
+        synchronized (MESSAGE_TEXT_CACHE) {
+            for (String k : MESSAGE_TEXT_CACHE.keySet()) {
+                if (k.endsWith(suffix)) hit = k;
+            }
+        }
+        return hit;
+    }
+
+    private static long dialogIdOf(String key) {
+        try {
+            return Long.parseLong(key.substring(0, key.lastIndexOf(':')));
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    private static int msgIdOf(String key) {
+        try {
+            return Integer.parseInt(key.substring(key.lastIndexOf(':') + 1));
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /**
+     * Finds the cached message whose text is exactly (or at least prefix-identical to) the sheet's
+     * source text. Iteration order is access order, so the last match wins and the message the user
+     * just acted on is preferred over older ones with identical text.
+     */
+    private static String findCachedByText(String text) {
+        String needle = normalizeBody(text);
+        if (needle.isEmpty()) return null;
+        String prefix = needle.length() > 48 ? needle.substring(0, 48) : needle;
+        String exact = null;
+        String loose = null;
+        synchronized (MESSAGE_TEXT_CACHE) {
+            for (Map.Entry<String, String> e : MESSAGE_TEXT_CACHE.entrySet()) {
+                String candidate = normalizeBody(e.getValue());
+                if (candidate.isEmpty()) continue;
+                if (candidate.equals(needle)) {
+                    exact = e.getKey();
+                } else if (loose == null && candidate.startsWith(prefix)) {
+                    loose = e.getKey();
                 }
             }
         }
-        return null;
+        return exact != null ? exact : loose;
+    }
+
+    /** Collapses whitespace so a re-wrapped sheet body still matches the stored message text. */
+    private static String normalizeBody(String raw) {
+        if (raw == null) return "";
+        return raw.replace('\r', ' ').replaceAll("[ \\t\\u00A0]+", " ").trim();
     }
 
     /** Picks the int field on the panel whose value is a message id we already cached. */
