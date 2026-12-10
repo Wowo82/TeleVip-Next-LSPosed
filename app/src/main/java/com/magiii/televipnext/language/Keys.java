@@ -594,6 +594,10 @@ public class Keys {
     public static final String TranslatorUnlockChatDesc = "TranslatorUnlockChatDesc";
     public static final String TranslatorAutoFallbackTitle = "TranslatorAutoFallbackTitle";
     public static final String TranslatorAutoFallbackDesc = "TranslatorAutoFallbackDesc";
+    public static final String TranslatorDisplayTitle = "TranslatorDisplayTitle";
+    public static final String TranslatorDisplayDesc = "TranslatorDisplayDesc";
+    public static final String TranslatorDisplayReplace = "TranslatorDisplayReplace";
+    public static final String TranslatorDisplayBilingual = "TranslatorDisplayBilingual";
     public static final String TranslatorTargetLangTitle = "TranslatorTargetLangTitle";
     public static final String TranslatorTargetLangAuto = "TranslatorTargetLangAuto";
     public static final String TranslatorSectionTest = "TranslatorSectionTest";

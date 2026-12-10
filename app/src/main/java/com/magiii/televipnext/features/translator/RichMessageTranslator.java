@@ -83,15 +83,17 @@ final class RichMessageTranslator {
             return !coreTexts.isEmpty();
         }
 
-        void applyTranslations(List<String> translatedTexts) {
+        void applyTranslations(List<String> translatedTexts, int displayMode) {
             if (translatedTexts == null) return;
             int count = Math.min(slots.size(), translatedTexts.size());
             for (int i = 0; i < count; i++) {
                 String translated = translatedTexts.get(i);
                 if (translated == null) continue;
                 TextSlot slot = slots.get(i);
+                String source = i < coreTexts.size() ? coreTexts.get(i) : null;
+                String display = BilingualFormatter.combine(displayMode, translated, source);
                 try {
-                    slot.textField.set(slot.clonedTextPlain, slot.leadingWs + translated + slot.trailingWs);
+                    slot.textField.set(slot.clonedTextPlain, slot.leadingWs + display + slot.trailingWs);
                 } catch (Throwable t) {
                     Logger.e(t);
                 }

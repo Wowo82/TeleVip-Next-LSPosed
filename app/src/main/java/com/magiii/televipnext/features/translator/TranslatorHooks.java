@@ -135,6 +135,14 @@ public final class TranslatorHooks {
                             String reqToLang = readStringField(req, "to_lang");
                             State snapshotState = TranslatorConfig.getMutableCopy();
 
+                            // Bilingual output only makes sense for message bubbles. Plain text
+                            // requests (compose box, bio, channel description) keep replacing the
+                            // original, otherwise the user would get "translation + source" pasted
+                            // into an input field.
+                            final int displayMode = isMessageScopedRequest(req)
+                                    ? snapshotState.displayMode
+                                    : TranslatorConfig.DISPLAY_REPLACE;
+
                             // Intercept request completely so Telegram never returns PREMIUM_ACCOUNT_REQUIRED
                             param.setResult(null);
 
@@ -142,7 +150,9 @@ public final class TranslatorHooks {
                                 try {
                                     TranslationResponse res = TranslatorEngine.translateBatch(
                                             snapshotState, sourceTexts, reqToLang);
-                                    Object tlResponse = buildPlainTranslateResponse(res.texts);
+                                    List<String> displayTexts = BilingualFormatter.combineBatch(
+                                            displayMode, res.texts, sourceTexts);
+                                    Object tlResponse = buildPlainTranslateResponse(displayTexts);
                                     if (tlResponse != null) {
                                         new RequestDelegate(delegate).run(tlResponse, null);
                                     } else {
@@ -294,6 +304,17 @@ public final class TranslatorHooks {
         return ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_TRANSLATE_RICH_MESSAGE, "TL_messages_translateRichMessage");
     }
 
+    /**
+     * True when the request is scoped to messages of a chat (peer + id batch, or a translate panel
+     * opened from a message), false for free-standing text such as the compose field, a bio or a
+     * channel description. Bilingual output is only applied to the former.
+     */
+    private static boolean isMessageScopedRequest(Object req) {
+        if (req == null) return false;
+        if (readObjectField(req, "id") instanceof List) return true;
+        return readObjectField(req, "peer") != null;
+    }
+
     private static List<String> extractRequestTexts(Object req) {
         // 1. Direct text array (TranslateAlert2, Polls, Bio, Selected Text)
         Object textFieldVal = readObjectField(req, "text");
@@ -400,7 +421,7 @@ public final class TranslatorHooks {
                 if (batch.hasTranslatableTexts()) {
                     TranslationResponse res = TranslatorEngine.translateBatch(
                             snapshotState, batch.coreTexts, reqToLang);
-                    batch.applyTranslations(res.texts);
+                    batch.applyTranslations(res.texts, snapshotState.displayMode);
                 }
                 Object tlResponse = batch.buildResponse(translatedRichCls);
                 if (tlResponse != null) {
