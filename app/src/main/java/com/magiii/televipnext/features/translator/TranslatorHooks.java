@@ -75,10 +75,33 @@ public final class TranslatorHooks {
      * attempt painted a neighbouring message instead of the one on screen.
      */
     private static final long PENDING_TTL_MS = 6_000L;
-    private static volatile long pendingDialogId = 0L;
-    private static volatile int[] pendingMsgIds = null;
-    private static volatile String pendingToLang = null;
-    private static volatile long pendingAt = 0L;
+    private static final int PENDING_KEEP = 4;
+    private static final Object PENDING_LOCK = new Object();
+    private static final List<PendingBatch> PENDING = new ArrayList<>(PENDING_KEEP);
+
+    /** One {@code translateText} batch, kept with the source text it carried. */
+    private static final class PendingBatch {
+        final long dialogId;
+        final int[] ids;
+        final String[] texts;
+        final String toLang;
+        final long at;
+
+        PendingBatch(long dialogId, int[] ids, String[] texts, String toLang, long at) {
+            this.dialogId = dialogId;
+            this.ids = ids;
+            this.texts = texts;
+            this.toLang = toLang;
+            this.at = at;
+        }
+
+        String firstText() {
+            for (String t : texts) {
+                if (t != null && !t.trim().isEmpty()) return t;
+            }
+            return null;
+        }
+    }
 
     private TranslatorHooks() {}
 
@@ -166,7 +189,8 @@ public final class TranslatorHooks {
                                     extractInputPeerDialogId(readObjectField(req, "peer"));
                             // The sheet that follows this request carries no message reference in
                             // this client, so keep the one we were just given.
-                            rememberPendingBatch(reqDialogId, readObjectField(req, "id"), reqToLang);
+                            rememberPendingBatch(reqDialogId, readObjectField(req, "id"),
+                                    sourceTexts, reqToLang);
                             State snapshotState = TranslatorConfig.getMutableCopy();
 
                             // Bilingual output only makes sense for message bubbles. Plain text
@@ -683,12 +707,35 @@ public final class TranslatorHooks {
                     if (!(v instanceof String)) continue;
                     String s = (String) v;
                     if (s.trim().isEmpty() || looksLikeLangCode(s)) continue;
+                    if (looksLikeTechnicalString(s)) continue;
                     if (best == null || s.length() > best.length()) best = s;
                 } catch (Throwable ignored) {
                 }
             }
         }
         return best;
+    }
+
+    /**
+     * Rejects strings that cannot be a message body: resource keys ({@code android:dialogHierarchy}),
+     * fully-qualified names, and anything built out of identifiers instead of words.
+     *
+     * <p>These are the strings the sheet keeps for its own bookkeeping, and they are longer than a
+     * short message, so a plain "longest String" rule selected them and every later comparison was
+     * made against the wrong text.
+     */
+    private static boolean looksLikeTechnicalString(String s) {
+        String t = s.trim();
+        if (t.startsWith("android:") || t.startsWith("android.")) return true;
+        if (t.startsWith("org.telegram") || t.startsWith("java.")) return true;
+        if (t.indexOf(':') >= 0 && t.indexOf(' ') < 0) return true;
+        if (t.indexOf('.') >= 0 && t.indexOf(' ') < 0) return true;
+        if (t.indexOf('/') >= 0 && t.indexOf(' ') < 0) return true;
+        int letters = 0;
+        for (int i = 0; i < t.length(); i++) {
+            if (Character.isLetter(t.charAt(i))) letters++;
+        }
+        return letters * 2 < t.length();
     }
 
     /** Constructor arguments captured before the panel is built; survives field renaming. */
@@ -732,13 +779,57 @@ public final class TranslatorHooks {
         }
     }
 
+    /**
+     * Cancels a dialog that showed up right after a translate request we served, when the sheet
+     * itself could not be resolved to a message. Only single-message requests qualify (a tap, not
+     * a whole-chat batch), and only within the short window after the request, so unrelated
+     * dialogs are left alone.
+     */
+    private static boolean cancelSheetOnFreshRequest(Object dialog,
+                                                     BaseMethodHook.MethodHookParam param,
+                                                     String entry) {
+        if (!(dialog instanceof android.app.Dialog)) return false;
+        List<PendingBatch> live = livePending();
+        if (live.isEmpty()) return false;
+        long peer = resolvePeerDialogId(dialog);
+        String body = findBodyText(dialog);
+        // The body is only a hint: the sheet also keeps resource keys as strings, and one of those
+        // is what the old code compared against ("android:dialogHierarchy"). A hint we cannot
+        // trust must not veto a request that was served a second ago.
+        boolean bodyTrusted = body != null && !looksLikeTechnicalString(body);
+        PendingBatch byBody = null;
+        PendingBatch byPeer = null;
+        PendingBatch newest = null;
+        for (int i = live.size() - 1; i >= 0; i--) {
+            PendingBatch b = live.get(i);
+            if (b.ids.length != 1) continue;
+            if (newest == null) newest = b;
+            String src = b.firstText();
+            boolean peerOk = peer == 0L || b.dialogId == 0L || peer == b.dialogId;
+            if (peerOk && byPeer == null) byPeer = b;
+            if (byBody == null && bodyTrusted && src != null && textOverlaps(body, src)) byBody = b;
+        }
+        PendingBatch hit = byBody != null ? byBody : (byPeer != null ? byPeer : newest);
+        if (hit == null) return false;
+        param.setResult(null);
+        Logger.w("Translator: panel " + entry + " cancelled on a fresh request (pid="
+                + hit.dialogId + " mid=" + hit.ids[0] + "), bubble mode shows no sheet");
+        return true;
+    }
+
     private static void interceptTranslatePanel(Object dialog, Object fragment, String entry,
                                                 BaseMethodHook.MethodHookParam param) {
         if (Boolean.TRUE.equals(SHEET_BYPASS.get())) return;
         if (!isFeatureEnabled() || !InlineTranslation.isEnabled()) return;
 
         final PanelRequest request = resolvePanelRequest(dialog, fragment, entry);
-        if (request == null) return;
+        if (request == null) {
+            // Bubble mode promises no sheet at all. When the link cannot be pinned down but a
+            // translate request was served a second ago, this dialog can only be its sheet, and
+            // leaving it on screen is exactly the behaviour the mode is meant to remove.
+            if (cancelSheetOnFreshRequest(dialog, param, entry)) return;
+            return;
+        }
 
         final Object messageObject = InlineTranslation.lookup(request.dialogId, request.msgId);
         if (messageObject == null) {
@@ -841,7 +932,8 @@ public final class TranslatorHooks {
     }
 
     /** Remembers the batch we just served, so the sheet it provokes can name its own message. */
-    private static void rememberPendingBatch(long dialogId, Object idsRaw, String toLang) {
+    private static void rememberPendingBatch(long dialogId, Object idsRaw,
+                                             List<String> texts, String toLang) {
         if (dialogId == 0L || !(idsRaw instanceof List)) return;
         List<?> ids = (List<?>) idsRaw;
         if (ids.isEmpty() || ids.size() > 4) return;
@@ -851,51 +943,85 @@ public final class TranslatorHooks {
             if (!(el instanceof Number)) return;
             arr[i] = ((Number) el).intValue();
         }
-        pendingDialogId = dialogId;
-        pendingMsgIds = arr;
-        pendingToLang = toLang;
-        pendingAt = System.currentTimeMillis();
+        String[] src = new String[arr.length];
+        if (texts != null) {
+            for (int i = 0; i < arr.length && i < texts.size(); i++) src[i] = texts.get(i);
+        }
+        synchronized (PENDING_LOCK) {
+            PENDING.add(new PendingBatch(dialogId, arr, src, toLang,
+                    System.currentTimeMillis()));
+            while (PENDING.size() > PENDING_KEEP) PENDING.remove(0);
+        }
     }
 
-    /**
-     * The single message the user just asked for, or {@code null}.
-     *
-     * <p>Peeked before the sheet is looked at and cleared only once the request was accepted, so a
-     * failed lookup still leaves the link in place for the next dialog of this tap.
-     */
-    private static int[] peekPendingBatch(long dialogId) {
-        int[] ids = pendingMsgIds;
-        if (ids == null) return null;
-        if (System.currentTimeMillis() - pendingAt > PENDING_TTL_MS) {
-            pendingMsgIds = null;
-            return null;
+    /** Drops expired batches and returns the live ones, oldest first. */
+    private static List<PendingBatch> livePending() {
+        synchronized (PENDING_LOCK) {
+            long now = System.currentTimeMillis();
+            PENDING.removeIf(b -> now - b.at > PENDING_TTL_MS);
+            return new ArrayList<>(PENDING);
         }
-        if (dialogId != 0L && pendingDialogId != 0L && dialogId != pendingDialogId) return null;
-        return ids;
     }
 
     private static void clearPendingBatch() {
-        pendingMsgIds = null;
-        pendingToLang = null;
+        synchronized (PENDING_LOCK) {
+            PENDING.clear();
+        }
     }
 
     /**
      * Builds the request from the batch served moments ago, which is the only exact link available
      * in this client: {@code TranslateAlert2} is renamed, its {@code MessageObject} field is gone,
      * and its int fields no longer carry the message id we need.
+     *
+     * <p>The source text now travels with the batch, so this no longer depends on the message
+     * having been visible long enough to reach the text cache — that dependency is what used to
+     * make the link fail silently and the sheet reappear.
      */
-    private static PanelRequest requestFromPendingBatch(Object fragment, String entry) {
-        int[] ids = peekPendingBatch(0L);
-        if (ids == null || ids.length != 1) return null;
-        long pid = pendingDialogId;
-        int mid = ids[0];
-        String cached = MESSAGE_TEXT_CACHE.get(msgCacheKey(pid, mid));
-        if (cached == null || cached.trim().isEmpty()) return null;
-        String toLang = pendingToLang;
-        clearPendingBatch();
+    private static PanelRequest requestFromPendingBatch(Object dialog, Object fragment,
+                                                        String entry) {
+        List<PendingBatch> live = livePending();
+        if (live.isEmpty()) return null;
+        String body = findBodyText(dialog);
+        PendingBatch picked = null;
+        PendingBatch newest = null;
+        for (int i = live.size() - 1; i >= 0; i--) {
+            PendingBatch b = live.get(i);
+            if (b.ids.length != 1) continue;
+            if (newest == null) newest = b;
+            String src = b.firstText();
+            if (src != null && body != null && textOverlaps(body, src)) {
+                picked = b;
+                break;
+            }
+        }
+        if (picked == null) picked = newest;
+        if (picked == null) return null;
+        int mid = picked.ids[0];
+        String text = picked.firstText();
+        if (text == null || text.trim().isEmpty()) {
+            text = MESSAGE_TEXT_CACHE.get(msgCacheKey(picked.dialogId, mid));
+        }
+        if (text == null || text.trim().isEmpty()) return null;
+        synchronized (PENDING_LOCK) {
+            PENDING.remove(picked);
+        }
         Logger.w("Translator: panel " + entry + " resolved from the translate request (mid=" + mid
-                + " pid=" + pid + " len=" + cached.length() + " txt=\"" + preview(cached) + "\")");
-        return new PanelRequest(fragment, pid, mid, cached, toLang, "pending");
+                + " pid=" + picked.dialogId + " len=" + text.length()
+                + " txt=\"" + preview(text) + "\")");
+        return new PanelRequest(fragment, picked.dialogId, mid, text, picked.toLang, "pending");
+    }
+
+    /** Loose match between a sheet's body and a batch source: long enough prefix or containment. */
+    private static boolean textOverlaps(String a, String b) {
+        if (a == null || b == null) return false;
+        String x = a.replaceAll("\\s+", " ").trim();
+        String y = b.replaceAll("\\s+", " ").trim();
+        if (x.isEmpty() || y.isEmpty()) return false;
+        if (x.equals(y)) return true;
+        int n = Math.min(40, Math.min(x.length(), y.length()));
+        if (n < 8) return false;
+        return x.startsWith(y.substring(0, n)) || y.startsWith(x.substring(0, n));
     }
 
     private static PanelRequest resolvePanelRequest(Object dialog, Object fragment, String entry) {
@@ -908,7 +1034,7 @@ public final class TranslatorHooks {
                     linked.dialogId, linked.msgId, linked.text, linked.toLang, linked.origin);
         }
         // Second best: the batch we served seconds ago names the message the user actually pressed.
-        PanelRequest pending = requestFromPendingBatch(fragment, entry);
+        PanelRequest pending = requestFromPendingBatch(dialog, fragment, entry);
         if (pending != null) return pending;
 
         int msgId = (int) readLongField(dialog, "reqMessageId", 0L);
