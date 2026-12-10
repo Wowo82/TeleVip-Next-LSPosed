@@ -404,7 +404,7 @@ public final class InlineTranslation {
         if (!applyOnMain(messageObject, display, null)) return;
         if (cell == null) return;
         // This bind already measured the source text, so the bubble needs one more pass.
-        MAIN.post(() -> relayout(cell));
+        MAIN.post(() -> relayout(cell, messageObject));
     }
 
     /**
@@ -431,7 +431,7 @@ public final class InlineTranslation {
                 remember(dialogId, ids[i], d, src);
                 painted++;
                 View cell = cellOf(dialogId, ids[i]);
-                if (cell != null && relayout(cell)) measured++;
+                if (cell != null && relayout(cell, messageObject)) measured++;
             }
             Logger.w("Inline: batch painted (" + painted + "/" + total + " bubbles, "
                     + measured + " re-measured)");
@@ -485,9 +485,9 @@ public final class InlineTranslation {
      * "message changed" path, so the bubble measures the translation, and the row is refreshed so
      * the list places the following messages after it instead of on top of it.
      */
-    private static boolean relayout(View cell) {
+    private static boolean relayout(View cell, Object hint) {
         if (cell == null) return false;
-        Object bound = MessageBubblePipeline.getCellMessageObject(cell);
+        Object bound = hint != null ? hint : MessageBubblePipeline.getCellMessageObject(cell);
         if (bound == null) {
             Logger.w("Inline: cell holds no message object, nothing to re-measure");
             return false;
@@ -597,7 +597,7 @@ public final class InlineTranslation {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             if (!applyOnMain(messageObject, displayText, lang)) return false;
             View cell = cellFor(messageObject);
-            if (cell != null) relayout(cell);
+            if (cell != null) relayout(cell, messageObject);
             return true;
         }
         final boolean[] ok = new boolean[1];
@@ -606,7 +606,7 @@ public final class InlineTranslation {
             try {
                 if (applyOnMain(messageObject, displayText, lang)) {
                     View cell = cellFor(messageObject);
-                    if (cell != null) relayout(cell);
+                    if (cell != null) relayout(cell, messageObject);
                     ok[0] = true;
                 }
             } catch (Throwable t) {
