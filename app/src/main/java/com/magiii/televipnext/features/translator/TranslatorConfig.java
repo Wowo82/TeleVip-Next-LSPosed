@@ -16,8 +16,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class TranslatorConfig {
 
-    /** 2: in-bubble output became opt-in; the client's own sheet is the default again. */
-    public static final int SCHEMA_VERSION = 2;
+    /** 3: in-bubble output became opt-in; the client's own sheet is the default again. */
+    public static final int SCHEMA_VERSION = 3;
 
     public static final String PROVIDER_GOOGLE = "google";
     public static final String PROVIDER_BING = "bing";
@@ -89,6 +89,15 @@ public final class TranslatorConfig {
          * default output and this switch is only for the users who prefer the inline look.
          */
         public boolean inlineInBubble = false;
+        /**
+         * Schema generation in which the user last ticked the in-bubble switch.
+         *
+         * <p>Separate from {@link #inlineInBubble} on purpose: a state file can be written by paths
+         * that never touched that switch (a restore, a settings sheet built from an older copy), and
+         * those would silently switch the output back to the bubble. Only a real tap on the switch
+         * raises this, so an old {@code true} without it stays inert.
+         */
+        public int inlineOptIn = 0;
         public String targetLangOverride = "";
         public String deeplApiKey = "";
         public String deeplCustomUrl = "";
@@ -106,6 +115,7 @@ public final class TranslatorConfig {
             s.autoFallback = autoFallback;
             s.displayMode = displayMode;
             s.inlineInBubble = inlineInBubble;
+            s.inlineOptIn = inlineOptIn;
             s.targetLangOverride = targetLangOverride;
             s.deeplApiKey = deeplApiKey;
             s.deeplCustomUrl = deeplCustomUrl;
@@ -117,12 +127,17 @@ public final class TranslatorConfig {
         }
 
         public void normalize() {
-            // Installs that predate schema 2 carry inlineInBubble=true from the default of that
-            // build; they never chose it, and the panel is what they expect after the update.
-            boolean legacyInline = schemaVersion < 2;
+            // Anything older than schema 3 may carry inlineInBubble=true from an earlier build
+            // (it was the default there, and 1.6.5 also wrote it back on every settings save).
+            // The panel is what those installs expect, so the flag is dropped once.
+            boolean legacyInline = schemaVersion < 3;
             schemaVersion = SCHEMA_VERSION;
             if (legacyInline) {
                 inlineInBubble = false;
+                inlineOptIn = 0;
+            }
+            if (inlineOptIn < 0 || inlineOptIn > SCHEMA_VERSION) {
+                inlineOptIn = 0;
             }
             provider = normalizeProvider(provider);
             displayMode = normalizeDisplayMode(displayMode);
@@ -162,6 +177,20 @@ public final class TranslatorConfig {
         return getState().enabled;
     }
 
+    /** True only when the user actually ticked the in-bubble switch (see {@code inlineOptIn}). */
+    public static boolean isInlineEnabled() {
+        State s = getState();
+        return s.inlineInBubble && s.inlineOptIn > 0;
+    }
+
+    /** Records a real tap on the in-bubble switch, which is the only thing that enables it. */
+    public static void setInlineInBubble(boolean on) {
+        State s = getMutableCopy();
+        s.inlineInBubble = on;
+        s.inlineOptIn = on ? SCHEMA_VERSION : 0;
+        saveState(s);
+    }
+
     public static State getState() {
         State s = cachedState;
         if (s != null) return s;
@@ -181,6 +210,9 @@ public final class TranslatorConfig {
         if (newState == null) return;
         State clean = newState.copy();
         clean.normalize();
+        Logger.w("Translator: config saved (inline=" + clean.inlineInBubble
+                + " optIn=" + clean.inlineOptIn + " enabled=" + clean.enabled
+                + " provider=" + clean.provider + ")");
         synchronized (TranslatorConfig.class) {
             cachedState = clean;
             VERSION.incrementAndGet();

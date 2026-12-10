@@ -121,7 +121,7 @@ public final class InlineTranslation {
 
     /** True when the user asked for in-bubble output and this client can actually paint it. */
     static boolean isEnabled() {
-        if (!TranslatorConfig.getState().inlineInBubble) return false;
+        if (!TranslatorConfig.isInlineEnabled()) return false;
         probe();
         if (ready) return true;
         if (!unsupportedLogged) {

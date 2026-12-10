@@ -94,7 +94,7 @@ public final class TranslatorHooks {
             hookTextSink();
             hookChatClose();
             Logger.w("Translator: output mode = "
-                    + (TranslatorConfig.getState().inlineInBubble
+                    + (TranslatorConfig.isInlineEnabled()
                         ? "bubble (the sheet is suppressed)"
                         : "panel (the client's own sheet shows the translation)"));
         } catch (Throwable t) {

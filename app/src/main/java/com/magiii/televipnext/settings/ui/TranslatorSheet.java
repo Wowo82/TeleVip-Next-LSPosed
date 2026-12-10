@@ -530,11 +530,10 @@ public final class TranslatorSheet {
                         activity, p, mediumTf, rtl,
                         Translator.get(Keys.TranslatorInlineTitle),
                         Translator.get(Keys.TranslatorInlineDesc),
-                        st.inlineInBubble,
+                        st.inlineInBubble && st.inlineOptIn > 0,
                         next -> {
-                            State cur = TranslatorConfig.getMutableCopy();
-                            cur.inlineInBubble = next;
-                            TranslatorConfig.saveState(cur);
+                            // Marks a real opt-in: only this call may enable the bubble output.
+                            TranslatorConfig.setInlineInBubble(next);
                             notifyChanged.run();
                             rebuildHolder[0].run();
                         }));
