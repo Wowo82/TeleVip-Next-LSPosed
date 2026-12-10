@@ -234,6 +234,8 @@ public final class DiagnosticReportBuilder {
                 ? snap.moduleVersion
                 : (snap.moduleVersion + "  (uptime " + snap.uptimeSummary + ")");
         appendAlignedLine(sb, "Module", modLine);
+        appendAlignedLine(sb, "Build",
+                com.magiii.televipnext.updater.BuildIdentity.getDiagnosticVersion());
         appendAlignedLine(sb, "Framework", snap.xposedBackend.isEmpty() ? "Unknown" : snap.xposedBackend);
 
         StringBuilder clientLine = new StringBuilder();
