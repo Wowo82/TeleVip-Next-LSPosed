@@ -271,7 +271,9 @@ public final class TranslatorEngine {
             String src = missingTexts.get(i);
             String res = translated.get(i) != null ? translated.get(i) : src;
             out.set(origIdx, res);
-            if (useCache) {
+            // An echoed source is not a translation: caching it would lock in "nothing happens"
+            // for this text until the config changes.
+            if (useCache && !res.trim().equals(src.trim())) {
                 TRANSLATION_CACHE.put(cacheKey(st.provider, rawTarget, src), res);
             }
         }

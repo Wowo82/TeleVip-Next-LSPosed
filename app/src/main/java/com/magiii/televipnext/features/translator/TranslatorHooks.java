@@ -132,8 +132,13 @@ public final class TranslatorHooks {
                             List<String> sourceTexts = extractRequestTexts(req);
                             if (sourceTexts == null || sourceTexts.isEmpty()) {
                                 // Some message IDs were not locally cached; let Telegram server handle seamlessly
+                                Logger.w("Translator: chat-translate batch handed to the server ("
+                                        + describeBatch(req) + "); only visible messages are cached");
                                 return;
                             }
+                            Logger.w("Translator: chat-translate batch served locally ("
+                                    + sourceTexts.size() + " msgs, to="
+                                    + readStringField(req, "to_lang") + ")");
 
                             String reqToLang = readStringField(req, "to_lang");
                             State snapshotState = TranslatorConfig.getMutableCopy();
@@ -193,15 +198,11 @@ public final class TranslatorHooks {
             }
         };
 
-        // isChatTranslateEnabled()Z
-        String chatEnabledName = Obfuscate.getMethodName("TranslateController", "isChatTranslateEnabled");
-        Method mChatEnabled = ReflectHelper.findMethodExactIfExists(tcCls, chatEnabledName);
-        if (mChatEnabled == null && !"isChatTranslateEnabled".equals(chatEnabledName)) {
-            mChatEnabled = ReflectHelper.findMethodExactIfExists(tcCls, "isChatTranslateEnabled");
-        }
-        if (mChatEnabled != null && mChatEnabled.getReturnType() == boolean.class) {
-            HMethod.hookMethod(mChatEnabled, unlockHook);
-        }
+        // isChatTranslateEnabled()Z is the per-chat switch behind the "translate this chat" bar.
+        // Faking it made every chat show the bar while no translation pipeline was running, which
+        // looks exactly like "the bar is there and nothing gets translated". The Premium gate below
+        // is what actually has to be unlocked; the bar itself stays under the user's own toggle.
+        Logger.w("Translator: chat-translate bar left to the client's own switch");
 
         // isFeatureAvailable()Z
         String feat0Name = Obfuscate.getMethodName("TranslateController", "isFeatureAvailable0");
@@ -640,6 +641,15 @@ public final class TranslatorHooks {
                 if (translated == null || translated.trim().isEmpty()) {
                     throw new IllegalStateException("empty translation");
                 }
+                if (translated.trim().equals(source.trim())) {
+                    // Nothing to paint: the provider handed the source back (identifiers, proper
+                    // nouns, or a target language the text already is in). Silently swallowing the
+                    // tap is what makes this look like a broken module, so say it out loud.
+                    Logger.w("Translator: provider echoed the source for mid=" + request.msgId
+                            + " (" + source.length() + " chars), nothing to show");
+                    notifyNothingToTranslate(panel);
+                    return;
+                }
                 String display = BilingualFormatter.combine(st.displayMode, translated, source);
                 if (!InlineTranslation.apply(messageObject, display, targetLang)) {
                     throw new IllegalStateException("bubble refused the text");
@@ -649,17 +659,24 @@ public final class TranslatorHooks {
                 Logger.w("Translator: in-bubble output ok (pid=" + request.dialogId
                         + " mid=" + request.msgId + " mode=" + st.displayMode
                         + " src=" + source.length() + " out=" + display.length() + ")");
-                if (translated.trim().equals(source.trim())) {
-                    // The provider echoed the source (wrong target, or it already was that
-                    // language): the bubble is correct but looks untouched to the user.
-                    Logger.w("Translator: provider returned the source unchanged for mid="
-                            + request.msgId + ", nothing to show");
-                }
             } catch (Throwable err) {
                 Logger.w("Translator: in-bubble output failed (" + err + "), showing panel");
                 reshowTranslateSheet(owner, panel);
             }
         });
+    }
+
+    private static void notifyNothingToTranslate(Object dialog) {
+        try {
+            android.content.Context ctx = dialog instanceof android.app.Dialog
+                    ? ((android.app.Dialog) dialog).getContext() : null;
+            if (ctx == null) return;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                    android.widget.Toast.makeText(ctx,
+                            "这段内容翻译后与原样相同（代码、链接或专有名词）",
+                            android.widget.Toast.LENGTH_SHORT).show());
+        } catch (Throwable ignored) {
+        }
     }
 
     private static PanelRequest resolvePanelRequest(Object dialog, Object fragment, String entry) {
@@ -959,6 +976,22 @@ public final class TranslatorHooks {
             out.add(cached);
         }
         return out;
+    }
+
+    /** Summarises a peer+id translate batch for the log: how many ids we can serve locally. */
+    private static String describeBatch(Object req) {
+        Object ids = readObjectField(req, "id");
+        if (!(ids instanceof List)) return "free text";
+        long dialogId = extractInputPeerDialogId(readObjectField(req, "peer"));
+        int hit = 0;
+        for (Object idEl : (List<?>) ids) {
+            if (!(idEl instanceof Number)) continue;
+            if (MESSAGE_TEXT_CACHE.containsKey(
+                    msgCacheKey(dialogId, ((Number) idEl).intValue()))) {
+                hit++;
+            }
+        }
+        return ((List<?>) ids).size() + " ids, " + hit + " cached";
     }
 
     private static long extractInputPeerDialogId(Object inputPeer) {
