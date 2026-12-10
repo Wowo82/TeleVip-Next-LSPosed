@@ -449,7 +449,11 @@ public final class InlineTranslation {
                 remember(dialogId, ids[i], d, src);
                 painted++;
                 View cell = cellOf(dialogId, ids[i]);
-                if (cell != null && relayout(cell, messageObject)) measured++;
+                if (cell == null) continue;
+                // Hand the list its touch handling back before anything else: a cell that never
+                // saw the cancel of the press that opened the popup keeps the list from scrolling.
+                releaseTouches(cell, true);
+                if (relayout(cell, messageObject)) measured++;
             }
             Logger.w("Inline: batch painted (" + painted + "/" + total + " bubbles, "
                     + measured + " re-measured)");
@@ -504,6 +508,10 @@ public final class InlineTranslation {
      * the list places the following messages after it instead of on top of it.
      */
     private static boolean relayout(View cell, Object hint) {
+        return relayout(cell, hint, 0);
+    }
+
+    private static boolean relayout(View cell, Object hint, int attempt) {
         if (cell == null) return false;
         final Object bound = hint != null ? hint : MessageBubblePipeline.getCellMessageObject(cell);
         if (bound == null) {
@@ -511,7 +519,7 @@ public final class InlineTranslation {
             return false;
         }
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            MAIN.post(() -> relayout(cell, bound));
+            MAIN.post(() -> relayout(cell, bound, attempt));
             return true;
         }
         if (!cell.isAttachedToWindow()) {
@@ -519,11 +527,19 @@ public final class InlineTranslation {
             Logger.w("Inline: cell is not attached, the bubble re-measures on its next bind");
             return false;
         }
+        // The action popup owns the window while it is open. Re-binding the pressed cell at that
+        // moment leaves the list unable to scroll: the cell asks its parent to stop intercepting
+        // touches for the duration of the press, and that request is only released on the cancel
+        // that the popup ended up swallowing. Wait for the popup to go away instead.
+        if (attempt < 30 && !cell.hasWindowFocus()) {
+            MAIN.postDelayed(() -> relayout(cell, bound, attempt + 1), 110L);
+            return true;
+        }
         // The client rebuilds a bubble only when the message looks changed:
         //   messageChanged = currentMessageObject != messageObject || messageObject.forceUpdate
         // Its own code raises forceUpdate before re-binding (ChatMessageCell clears it again),
         // so that is the first choice. Clearing the bind handle is the fallback for builds where
-        // the field name did not survive.
+        // the field did not survive.
         boolean forced = false;
         Field detached = null;
         if (forceUpdateField != null) {
@@ -553,10 +569,45 @@ public final class InlineTranslation {
             return false;
         }
         cell.requestLayout();
+        // Order matters: the row is asked for its new height first, then the gesture hand-off is
+        // released, so the list can be dragged again as soon as the bubble has been re-measured.
         refreshRow(cell);
+        releaseTouches(cell, true);
+        MAIN.postDelayed(() -> releaseTouches(cell, false), 320L);
         Logger.w("Inline: bubble re-measured (forceUpdate=" + forced + ", cls="
                 + cell.getClass().getName() + ")");
         return true;
+    }
+
+    /**
+     * Gives the chat list its touch handling back.
+     *
+     * <p>{@code ChatMessageCell} calls {@code getParent().requestDisallowInterceptTouchEvent(true)}
+     * while a press is in flight and releases it on the matching cancel. A popup that takes the
+     * cancel away leaves the flag raised, and a list that is not allowed to intercept can never
+     * start a scroll again — the chat looks frozen while every other screen keeps working.
+     *
+     * @param cancelGesture also feed the list a cancel so a half-finished drag is closed
+     */
+    private static void releaseTouches(View cell, boolean cancelGesture) {
+        View list = recyclerOf(cell);
+        if (list == null) return;
+        try {
+            if (list instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) list).requestDisallowInterceptTouchEvent(false);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!cancelGesture) return;
+        try {
+            long now = android.os.SystemClock.uptimeMillis();
+            android.view.MotionEvent cancel = android.view.MotionEvent.obtain(
+                    now, now, android.view.MotionEvent.ACTION_CANCEL, 0f, 0f, 0);
+            list.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            Logger.w("Inline: released the list's touch hand-off");
+        } catch (Throwable ignored) {
+        }
     }
 
     /**
@@ -566,6 +617,22 @@ public final class InlineTranslation {
      * the one that holds the very object we are looking at can only be the bind handle.
      */
     private static Field detachBound(View cell, Object messageObject) {
+        // The client's own handle first: the mapping usually names it, and clearing the wrong
+        // MessageObject-typed field (a cell keeps more than one) corrupts the pressed state.
+        String mapped = Obfuscate.getFieldName("ChatMessageCell", "currentMessageObject");
+        for (String name : new String[]{mapped, "currentMessageObject"}) {
+            if (name == null || name.isEmpty()) continue;
+            Field f = ReflectHelper.findFieldIfExists(cell.getClass(), name);
+            if (f == null) continue;
+            try {
+                f.setAccessible(true);
+                if (f.get(cell) == messageObject) {
+                    f.set(cell, null);
+                    return f;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
         for (Class<?> c = cell.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers())) continue;
@@ -597,30 +664,41 @@ public final class InlineTranslation {
             Logger.w("Inline: no chat list above the cell, row not refreshed");
             return;
         }
-        if (refreshRowOnce(list, cell, false)) return;
-        MAIN.post(() -> refreshRowOnce(list, cell, true));
+        MAIN.post(() -> attemptRefresh(list, cell, 0));
     }
 
-    private static boolean refreshRowOnce(View list, View cell, boolean retry) {
+    /**
+     * {@code notifyItemChanged} is rejected while the list is scrolling or laying out, which is
+     * exactly what happens right after a translation (the finger is still on the screen). A few
+     * attempts spaced out over ~200 ms get past that without ever touching the list mid-pass.
+     */
+    private static void attemptRefresh(View list, View cell, int attempt) {
+        String reason = refreshRowOnce(list, cell, attempt);
+        if (reason == null) return;
+        if (attempt >= 3) {
+            Logger.w("Inline: row not refreshed (" + reason + ")");
+            return;
+        }
+        MAIN.postDelayed(() -> attemptRefresh(list, cell, attempt + 1), 70L);
+    }
+
+    /** @return null on success, otherwise why it could not be done */
+    private static String refreshRowOnce(View list, View cell, int attempt) {
         try {
             int position = positionOf(list, cell);
-            if (position < 0) return false;
+            if (position < 0) return "no adapter position";
             Object adapter = call(list, "getAdapter", new Class<?>[0]);
-            if (adapter == null) return false;
+            if (adapter == null) return "no adapter";
             Method notify = findMethod(adapter.getClass(), "notifyItemChanged", int.class);
-            if (notify == null) {
-                Logger.w("Inline: this adapter has no notifyItemChanged, row not refreshed");
-                return false;
-            }
+            if (notify == null) return "adapter has no notifyItemChanged";
             notify.setAccessible(true);
             notify.invoke(adapter, position);
-            Logger.w("Inline: row refreshed at " + position + (retry ? " (retry)" : ""));
-            return true;
+            Logger.w("Inline: row refreshed at " + position
+                    + (attempt > 0 ? " (attempt " + (attempt + 1) + ")" : ""));
+            return null;
         } catch (Throwable t) {
             Throwable cause = t.getCause() != null ? t.getCause() : t;
-            if (!retry) return false;
-            Logger.w("Inline: could not refresh the row: " + cause);
-            return false;
+            return cause.getClass().getSimpleName() + ": " + cause.getMessage();
         }
     }
 
