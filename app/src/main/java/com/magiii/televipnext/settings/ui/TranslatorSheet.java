@@ -249,8 +249,9 @@ public final class TranslatorSheet {
                 TEST_EXECUTOR.execute(() -> {
                     try {
                         TranslationResponse resp = TranslatorEngine.translateSingle(snap, query, reqLang);
-                        String translated = resp.texts.isEmpty() ? "" : resp.texts.get(0);
-                        translated = TranslatorEngine.formatForDisplay(snap.displayMode, translated, query);
+                        String rawTranslated = resp.texts.isEmpty() ? "" : resp.texts.get(0);
+                        final String translated = TranslatorEngine.formatForDisplay(
+                                snap.displayMode, rawTranslated, query);
                         String meta = TranslatorConfig.getProviderDisplayName(resp.usedProvider)
                                 + " \u00B7 " + resp.latencyMs + " ms";
                         mainHandler.post(() -> {
