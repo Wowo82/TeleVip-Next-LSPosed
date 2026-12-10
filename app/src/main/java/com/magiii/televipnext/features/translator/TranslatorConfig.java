@@ -79,6 +79,8 @@ public final class TranslatorConfig {
         public boolean unlockChatTranslate = true;
         public boolean autoFallback = true;
         public int displayMode = DISPLAY_REPLACE;
+        /** Write the translation into the message bubble instead of opening the translate panel. */
+        public boolean inlineInBubble = true;
         public String targetLangOverride = "";
         public String deeplApiKey = "";
         public String deeplCustomUrl = "";
@@ -95,6 +97,7 @@ public final class TranslatorConfig {
             s.unlockChatTranslate = unlockChatTranslate;
             s.autoFallback = autoFallback;
             s.displayMode = displayMode;
+            s.inlineInBubble = inlineInBubble;
             s.targetLangOverride = targetLangOverride;
             s.deeplApiKey = deeplApiKey;
             s.deeplCustomUrl = deeplCustomUrl;

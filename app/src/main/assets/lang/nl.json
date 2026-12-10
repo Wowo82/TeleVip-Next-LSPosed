@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Stuur alle Telegram-vertalingen via de door u gekozen provider",
   "TranslatorEnableTitle": "Schakel een externe vertaler in",
   "TranslatorGoogleDesc": "Gratis · Snel · Ondersteunt batch-chatvertaling",
+  "TranslatorInlineDesc": "Schrijft de vertaling in het bericht zelf in plaats van het vertaalvenster te openen",
+  "TranslatorInlineTitle": "Vertaling in de chat tonen",
   "TranslatorOpenAIBaseUrlLabel": "API-basis-URL",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter of lokale Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

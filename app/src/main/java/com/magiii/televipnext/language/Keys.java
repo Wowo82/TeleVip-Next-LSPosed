@@ -598,6 +598,8 @@ public class Keys {
     public static final String TranslatorDisplayDesc = "TranslatorDisplayDesc";
     public static final String TranslatorDisplayReplace = "TranslatorDisplayReplace";
     public static final String TranslatorDisplayBilingual = "TranslatorDisplayBilingual";
+    public static final String TranslatorInlineTitle = "TranslatorInlineTitle";
+    public static final String TranslatorInlineDesc = "TranslatorInlineDesc";
     public static final String TranslatorTargetLangTitle = "TranslatorTargetLangTitle";
     public static final String TranslatorTargetLangAuto = "TranslatorTargetLangAuto";
     public static final String TranslatorSectionTest = "TranslatorSectionTest";

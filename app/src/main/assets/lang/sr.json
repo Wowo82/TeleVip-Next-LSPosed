@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Проведите све преводе Телеграма преко одабраног провајдера",
   "TranslatorEnableTitle": "Омогући преводилац треће стране",
   "TranslatorGoogleDesc": "Бесплатно · Брзо · Подржава групни превод разговора",
+  "TranslatorInlineDesc": "Превод се уписује у саму поруку уместо отварања панела превода",
+  "TranslatorInlineTitle": "Прикажи превод у чету",
   "TranslatorOpenAIBaseUrlLabel": "АПИ основна УРЛ адреса",
   "TranslatorOpenAIDesc": "ЦхатГПТ, Гемини, ДеепСеек, ОпенРоутер или локални Оллама",
   "TranslatorOpenAIKeyHint": "sk-...",

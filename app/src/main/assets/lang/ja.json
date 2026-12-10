@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Telegramのすべての翻訳処理を、選択した翻訳プロバイダで行います。",
   "TranslatorEnableTitle": "外部翻訳サービスを有効化",
   "TranslatorGoogleDesc": "無料・高速・チャット内のメッセージの一括翻訳に対応",
+  "TranslatorInlineDesc": "翻訳パネルを開かず、翻訳をメッセージ本文に直接書き込みます",
+  "TranslatorInlineTitle": "チャットに翻訳を表示",
   "TranslatorOpenAIBaseUrlLabel": "APIベースURL",
   "TranslatorOpenAIDesc": "ChatGPT、Gemini、DeepSeek、OpenRouter、またはローカル環境のOllama",
   "TranslatorOpenAIKeyHint": "sk-...",

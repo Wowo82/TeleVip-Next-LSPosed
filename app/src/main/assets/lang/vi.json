@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Chuyển toàn bộ yêu cầu dịch của Telegram sang nhà cung cấp đã chọn",
   "TranslatorEnableTitle": "Bật bộ dịch bên thứ 3",
   "TranslatorGoogleDesc": "Miễn phí · Nhanh · Hỗ trợ dịch hàng loạt cả đoạn chat",
+  "TranslatorInlineDesc": "Ghi bản dịch vào chính tin nhắn thay vì mở bảng dịch",
+  "TranslatorInlineTitle": "Hiển thị bản dịch trong chat",
   "TranslatorOpenAIBaseUrlLabel": "URL gốc API",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter hoặc Ollama nội bộ",
   "TranslatorOpenAIKeyHint": "sk-...",

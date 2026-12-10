@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Indirizza tutte le traduzioni di Telegram attraverso il provider scelto",
   "TranslatorEnableTitle": "Abilita traduttore di terze parti",
   "TranslatorGoogleDesc": "Gratuito · Veloce · Supporta la traduzione di chat in batch",
+  "TranslatorInlineDesc": "Scrive la traduzione nel messaggio stesso invece di aprire il pannello di traduzione",
+  "TranslatorInlineTitle": "Mostra la traduzione in chat",
   "TranslatorOpenAIBaseUrlLabel": "URL di base dell'API",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter o Ollama locale",
   "TranslatorOpenAIKeyHint": "sk-...",

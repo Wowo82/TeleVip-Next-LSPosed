@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Барлық Telegram аудармаларын таңдаған провайдеріңіз арқылы бағыттаңыз",
   "TranslatorEnableTitle": "Үшінші тарап аудармашысын қосыңыз",
   "TranslatorGoogleDesc": "Тегін · Жылдам · Пакеттік чатты аударуды қолдайды",
+  "TranslatorInlineDesc": "Аударма панелін ашудың орнына аударма хабарламаның өзіне жазылады",
+  "TranslatorInlineTitle": "Аударманы чатта көрсету",
   "TranslatorOpenAIBaseUrlLabel": "API негізі URL",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter немесе жергілікті Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

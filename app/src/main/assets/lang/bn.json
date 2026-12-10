@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "আপনার নির্বাচিত প্রদানকারীর মাধ্যমে সমস্ত টেলিগ্রাম অনুবাদ রুট করুন",
   "TranslatorEnableTitle": "তৃতীয় পক্ষের অনুবাদক সক্ষম করুন৷",
   "TranslatorGoogleDesc": "বিনামূল্যে · দ্রুত · ব্যাচ চ্যাট অনুবাদ সমর্থন করে",
+  "TranslatorInlineDesc": "অনুবাদ প্যানেল না খুলে অনুবাদটি সরাসরি বার্তার ভিতরে লেখা হয়",
+  "TranslatorInlineTitle": "চ্যাটে অনুবাদ দেখাও",
   "TranslatorOpenAIBaseUrlLabel": "API বেস URL",
   "TranslatorOpenAIDesc": "চ্যাটজিপিটি, জেমিনি, ডিপসিক, ওপেনরাউটার বা স্থানীয় ওলামা",
   "TranslatorOpenAIKeyHint": "sk-...",

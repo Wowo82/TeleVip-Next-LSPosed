@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Směrujte všechny překlady telegramu přes zvoleného poskytovatele",
   "TranslatorEnableTitle": "Povolit překladač třetích stran",
   "TranslatorGoogleDesc": "Zdarma · Rychlý · Podporuje dávkový překlad chatu",
+  "TranslatorInlineDesc": "Překlad se zapíše přímo do zprávy místo otevření panelu překladu",
+  "TranslatorInlineTitle": "Zobrazit překlad v chatu",
   "TranslatorOpenAIBaseUrlLabel": "API Base URL",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter nebo místní Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

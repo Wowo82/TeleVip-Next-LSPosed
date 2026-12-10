@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Iruta ang lahat ng pagsasalin ng Telegram sa pamamagitan ng iyong napiling provider",
   "TranslatorEnableTitle": "Paganahin ang Third-Party Translator",
   "TranslatorGoogleDesc": "Libre · Mabilis · Sinusuportahan ang pagsasalin ng batch chat",
+  "TranslatorInlineDesc": "Isinusulat ang salin sa mismong mensahe sa halip na buksan ang panel ng salin",
+  "TranslatorInlineTitle": "Ipakita ang salin sa chat",
   "TranslatorOpenAIBaseUrlLabel": "API Base URL",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter, o lokal na Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

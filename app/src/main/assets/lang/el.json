@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Δρομολογήστε όλες τις μεταφράσεις του Telegram μέσω του παρόχου που έχετε επιλέξει",
   "TranslatorEnableTitle": "Ενεργοποίηση μεταφραστή τρίτου μέρους",
   "TranslatorGoogleDesc": "Δωρεάν · Γρήγορη · Υποστηρίζει ομαδική μετάφραση συνομιλίας",
+  "TranslatorInlineDesc": "Η μετάφραση γράφεται στο ίδιο το μήνυμα αντί να ανοίγει ο πίνακας μετάφρασης",
+  "TranslatorInlineTitle": "Εμφάνιση μετάφρασης στη συνομιλία",
   "TranslatorOpenAIBaseUrlLabel": "URL βάσης API",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter ή τοπικό Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

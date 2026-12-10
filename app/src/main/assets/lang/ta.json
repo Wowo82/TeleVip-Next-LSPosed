@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "நீங்கள் தேர்ந்தெடுத்த வழங்குநர் மூலம் அனைத்து டெலிகிராம் மொழிபெயர்ப்புகளையும் இயக்கவும்",
   "TranslatorEnableTitle": "மூன்றாம் தரப்பு மொழிபெயர்ப்பாளரை இயக்கு",
   "TranslatorGoogleDesc": "இலவசம் · விரைவானது · தொகுதி அரட்டை மொழிபெயர்ப்பை ஆதரிக்கிறது",
+  "TranslatorInlineDesc": "மொழிபெயர்ப்புப் பலகத்தைத் திறக்காமல் மொழிபெயர்ப்பைச் செய்தியிலேயே எழுதுகிறது",
+  "TranslatorInlineTitle": "அரட்டையில் மொழிபெயர்ப்பைக் காட்டு",
   "TranslatorOpenAIBaseUrlLabel": "API அடிப்படை URL",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter அல்லது உள்ளூர் ஒல்லாமா",
   "TranslatorOpenAIKeyHint": "sk-...",

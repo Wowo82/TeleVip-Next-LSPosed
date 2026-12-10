@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "మీరు ఎంచుకున్న ప్రొవైడర్ ద్వారా అన్ని టెలిగ్రామ్ అనువాదాలను రూట్ చేయండి",
   "TranslatorEnableTitle": "మూడవ పక్ష అనువాదకుడిని ప్రారంభించండి",
   "TranslatorGoogleDesc": "ఉచిత · వేగవంతమైన · బ్యాచ్ చాట్ అనువాదానికి మద్దతు ఇస్తుంది",
+  "TranslatorInlineDesc": "అనువాద ప్యానెల్ తెరవకుండా అనువాదాన్ని సందేశంలోనే రాస్తుంది",
+  "TranslatorInlineTitle": "చాట్‌లో అనువాదం చూపించు",
   "TranslatorOpenAIBaseUrlLabel": "API బేస్ URL",
   "TranslatorOpenAIDesc": "ChatGPT, జెమిని, డీప్‌సీక్, ఓపెన్‌రూటర్ లేదా స్థానిక ఒల్లామా",
   "TranslatorOpenAIKeyHint": "sk-...",

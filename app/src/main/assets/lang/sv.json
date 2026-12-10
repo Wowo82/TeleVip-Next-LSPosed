@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "Led alla Telegram-översättningar genom din valda leverantör",
   "TranslatorEnableTitle": "Aktivera översättare från tredje part",
   "TranslatorGoogleDesc": "Gratis · Snabb · Stöder batchchattöversättning",
+  "TranslatorInlineDesc": "Skriver översättningen i själva meddelandet i stället för att öppna översättningspanelen",
+  "TranslatorInlineTitle": "Visa översättning i chatten",
   "TranslatorOpenAIBaseUrlLabel": "API Bas URL",
   "TranslatorOpenAIDesc": "ChatGPT, Gemini, DeepSeek, OpenRouter eller lokal Ollama",
   "TranslatorOpenAIKeyHint": "sk-...",

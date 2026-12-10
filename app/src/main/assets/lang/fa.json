@@ -642,6 +642,8 @@
   "TranslatorEnableDesc": "تمام ترجمه های تلگرام را از طریق ارائه دهنده انتخابی خود مسیریابی کنید",
   "TranslatorEnableTitle": "مترجم شخص ثالث را فعال کنید",
   "TranslatorGoogleDesc": "رایگان · سریع · پشتیبانی از ترجمه چت دسته ای",
+  "TranslatorInlineDesc": "ترجمه داخل خود پیام نوشته می‌شود و پنل ترجمه باز نمی‌شود",
+  "TranslatorInlineTitle": "نمایش ترجمه در گفتگو",
   "TranslatorOpenAIBaseUrlLabel": "URL پایه API",
   "TranslatorOpenAIDesc": "ChatGPT، Gemini، DeepSeek، OpenRouter، یا Ollama محلی",
   "TranslatorOpenAIKeyHint": "sk-...",
