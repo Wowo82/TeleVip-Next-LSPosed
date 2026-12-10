@@ -229,7 +229,7 @@ public final class TranslatorHooks {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     if (!isFeatureEnabled() || param.args == null || param.args.length == 0) return;
-                    cacheRawMessageObject(param.args[0]);
+                    cacheRawMessageObject(param.args[0], null);
                 }
             };
             for (String part : pushMapped.split(",")) {
@@ -246,7 +246,7 @@ public final class TranslatorHooks {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
                         if (!isFeatureEnabled() || param.args == null || param.args.length == 0) return;
-                        cacheRawMessageObject(param.args[0]);
+                        cacheRawMessageObject(param.args[0], null);
                     }
                 });
             } catch (Throwable ignored) {}
