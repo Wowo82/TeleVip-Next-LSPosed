@@ -510,6 +510,13 @@ public final class InlineTranslation {
         if (rebound || painted) {
             Logger.w("Inline: repaint ok (rebind=" + rebound + " view=" + painted
                     + " try=" + attempt + ")");
+            if (rebound) {
+                // The replayed bind builds the text before the cell has been measured at its new
+                // width, so the layout can be wider than the body view and a long Chinese line runs
+                // past the bubble edge. One pass after the layout settles rebuilds it at the width
+                // the cell actually gave the view.
+                cell.post(() -> settle(cell, display));
+            }
             return;
         }
         if (attempt < 2) {
@@ -519,6 +526,48 @@ public final class InlineTranslation {
         }
         Logger.w("Inline: repaint found nothing to update (len=" + display.length()
                 + ", cell=" + cell.getClass().getName() + ")");
+    }
+
+    /**
+     * Rebuilds the body text once the cell has settled at its final width.
+     *
+     * <p>A replayed {@code setMessageObject} re-creates the text while the view still carries the
+     * width of the previous layout, so a translated line can end up wider than the bubble and get
+     * clipped at its right edge. Setting the same string again after the layout pass makes
+     * {@code TextView} rebuild it at the width the bubble actually gave the view.
+     */
+    private static void settle(View cell, String display) {
+        try {
+            android.widget.TextView tv = findBodyShowing(cell, display);
+            if (tv == null) {
+                Logger.w("Inline: reflow skipped (no body view holds the translation)");
+                return;
+            }
+            int avail = tv.getWidth() - tv.getTotalPaddingLeft() - tv.getTotalPaddingRight();
+            android.text.Layout layout = tv.getLayout();
+            int layoutWidth = layout != null ? layout.getWidth() : -1;
+            int over = layoutWidth - avail;
+            Logger.w("Inline: reflow check (layout=" + layoutWidth + " avail=" + avail
+                    + " cell=" + cell.getWidth() + " tvRight=" + tv.getRight() + ")");
+            if (over <= 1) return;
+            tv.setText(display);
+            tv.forceLayout();
+            tv.requestLayout();
+            Logger.w("Inline: reflowed to " + avail + "px (was " + layoutWidth + "px)");
+        } catch (Throwable t) {
+            Logger.w("Inline: reflow failed: " + t);
+        }
+    }
+
+    /** The body view of a bubble, matched by the text it currently shows. */
+    private static android.widget.TextView findBodyShowing(View cell, String display) {
+        List<android.widget.TextView> found = new ArrayList<>();
+        collectTextViews(cell, found, 0);
+        for (android.widget.TextView tv : found) {
+            CharSequence t = tv.getText();
+            if (t != null && display.contentEquals(t)) return tv;
+        }
+        return null;
     }
 
     /**
