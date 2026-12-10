@@ -1,0 +1,59 @@
+name: Build Signed Release
+
+# 手动触发的正式版构建：使用仓库 secrets 中固定的 release keystore 签名，
+# 并把 HEAD 本地打上版本 tag，使 BuildConfig.IS_DEV_BUILD 为 false（不显示 DEV 标记）。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（不带 v，例如 1.5.2）'
+        required: true
+        default: '1.5.2'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Stamp HEAD as release tag (local only)
+        run: |
+          git tag -f "v${{ inputs.version }}" HEAD
+          echo "describe: $(git describe --tags --exact-match HEAD)"
+          echo "dirty: $(git status --porcelain | wc -l) file(s)"
+
+      - name: Build and test APKs
+        id: build
+        uses: ./.github/actions/build-apk
+        with:
+          keystore_base64: ${{ secrets.KEYSTORE_BASE64 }}
+          release_store_password: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          release_key_alias: ${{ secrets.RELEASE_KEY_ALIAS }}
+          release_key_password: ${{ secrets.RELEASE_KEY_PASSWORD }}
+
+      - name: Require signed release build
+        run: |
+          if [ "${{ steps.build.outputs.has_release_signing }}" != "true" ]; then
+            echo "::error::Release signing secrets missing, refusing to publish unsigned APK."
+            exit 1
+          fi
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk \
+             "out/TeleVip-Next-${{ inputs.version }}-signed.apk"
+          ls -l out
+
+      - name: Upload signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TeleVip-Next-signed-apk
+          path: out/*.apk
+          retention-days: 30
