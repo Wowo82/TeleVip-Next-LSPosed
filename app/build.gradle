@@ -34,8 +34,8 @@ android {
         applicationId "com.magiii.televipnext"
         minSdk 27
         targetSdk 36
-        versionCode 29
-        versionName "1.5.9"
+        versionCode 30
+        versionName "1.6.0"
 
         def expectedReleaseTag = "v" + versionName
         def isReleaseDevBuild = gitDirty || gitExactTag != expectedReleaseTag

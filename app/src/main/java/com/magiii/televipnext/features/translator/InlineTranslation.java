@@ -396,11 +396,12 @@ public final class InlineTranslation {
         if (!ready) return;
         String display = OVERRIDES.get(key);
         if (display == null) return;
-        if (holdsText(messageObject, display)) return;
-        // The client reloaded this message from the database: paint it again.
-        if (apply(messageObject, display, null)) {
-            MAIN.post(() -> refreshCell(cell));
+        if (!holdsText(messageObject, display)) {
+            // The client reloaded this message from the database: paint it again.
+            if (!apply(messageObject, display, null)) return;
         }
+        final String text = display;
+        if (cell != null) MAIN.post(() -> paintCell(cell, text));
     }
 
     static Object lookup(long dialogId, int msgId) {
@@ -421,21 +422,93 @@ public final class InlineTranslation {
                     + ", the bubble repaints on its next bind");
             return;
         }
+        String display = OVERRIDES.get(key(dialogId, msgId));
+        if (display == null) return;
         final View target = cell;
-        MAIN.post(() -> refreshCell(target));
+        final String text = display;
+        MAIN.post(() -> refreshCell(target, text));
     }
 
-    private static void refreshCell(View cell) {
+    private static void refreshCell(View cell, String display) {
         if (cell == null) return;
         try {
-            // The bubble measures itself from the message's text layout, so a fresh layout pass is
-            // enough; re-running bind would push a second set of stale arguments into it.
+            // The message object now carries the translated layout, so the cell only needs a new
+            // measure pass; its TextView still shows the source string, because the client sets that
+            // text inside setMessageObject and never touches it again.
+            paintCell(cell, display);
             cell.forceLayout();
             cell.requestLayout();
             cell.invalidate();
         } catch (Throwable t) {
             Logger.w("Inline: could not refresh the bubble: " + t);
         }
+    }
+
+    /**
+     * Replaces the drawn text of a bubble with the translation.
+     *
+     * <p>{@code MessageObject#applyNewText} only changes the model: the cell's {@code TextView} was
+     * filled during {@code setMessageObject} and keeps rendering the source string until it is bound
+     * again — and re-binding replays stale arguments that break the bubble height. Writing the text
+     * view directly keeps the model's fresh layout and the drawn text in sync.
+     */
+    static boolean paintCell(View cell, String display) {
+        if (cell == null || display == null) return false;
+        try {
+            android.widget.TextView target = findMessageTextView(cell);
+            if (target == null) return false;
+            CharSequence current = target.getText();
+            if (current != null && display.contentEquals(current)) return true;
+            target.setText(display);
+            return true;
+        } catch (Throwable t) {
+            Logger.w("Inline: could not write the bubble text: " + t);
+            return false;
+        }
+    }
+
+    /** The bubble's text view: the declared text field when it survived, else the widest child. */
+    private static android.widget.TextView findMessageTextView(View cell) {
+        for (Class<?> c = cell.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (!android.widget.TextView.class.isAssignableFrom(f.getType())) continue;
+                String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+                if (!n.contains("messagetext")) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(cell);
+                    if (v instanceof android.widget.TextView) return (android.widget.TextView) v;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        if (!(cell instanceof android.view.ViewGroup)) return null;
+        android.view.ViewGroup group = (android.view.ViewGroup) cell;
+        android.widget.TextView best = null;
+        int bestWidth = -1;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (!(child instanceof android.widget.TextView)) continue;
+            android.widget.TextView tv = (android.widget.TextView) child;
+            CharSequence t = tv.getText();
+            if (t == null || t.length() < 2) continue;
+            int w = tv.getWidth();
+            if (w > bestWidth) {
+                bestWidth = w;
+                best = tv;
+            }
+        }
+        if (best == null && group.getChildCount() > 0) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                if (child instanceof android.view.ViewGroup) {
+                    android.widget.TextView nested = findMessageTextView(child);
+                    if (nested != null) return nested;
+                }
+            }
+        }
+        return best;
     }
 
     // ---------------------------------------------------------------------
