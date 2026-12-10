@@ -960,11 +960,12 @@ public final class TranslatorHooks {
                     return;
                 }
                 String display = BilingualFormatter.combine(st.displayMode, translated, source);
+                // apply() also re-measures the bubble: the geometry of the source string is what
+                // clipped long translations at the bubble edge.
                 if (!InlineTranslation.apply(messageObject, display, targetLang)) {
                     throw new IllegalStateException("bubble refused the text");
                 }
                 InlineTranslation.remember(request.dialogId, request.msgId, display, source);
-                InlineTranslation.refresh(request.dialogId, request.msgId);
                 Logger.w("Translator: in-bubble output ok (pid=" + request.dialogId
                         + " mid=" + request.msgId + " mode=" + st.displayMode
                         + " src=" + source.length() + " out=" + display.length() + ")");
@@ -1494,6 +1495,7 @@ public final class TranslatorHooks {
         if (ids.isEmpty() || ids.size() > 12 || ids.size() != displays.size()) return;
         List<Integer> mids = new ArrayList<>(ids.size());
         List<String> texts = new ArrayList<>(ids.size());
+        List<String> srcs = new ArrayList<>(ids.size());
         for (int i = 0; i < ids.size(); i++) {
             Object el = ids.get(i);
             if (!(el instanceof Number)) return;
@@ -1505,6 +1507,7 @@ public final class TranslatorHooks {
             InlineTranslation.remember(dialogId, mid, display, source);
             mids.add(mid);
             texts.add(display);
+            srcs.add(source);
         }
         if (mids.isEmpty()) {
             Logger.w("Translator: batch came back unchanged, nothing to paint (pid=" + dialogId + ")");
@@ -1513,8 +1516,7 @@ public final class TranslatorHooks {
         int[] midIds = new int[mids.size()];
         for (int i = 0; i < midIds.length; i++) midIds[i] = mids.get(i);
         Logger.w("Translator: painting served batch (pid=" + dialogId + " ids=" + midIds.length + ")");
-        InlineTranslation.applyBatch(dialogId, midIds, texts, lang);
-        for (int mid : midIds) InlineTranslation.refresh(dialogId, mid);
+        InlineTranslation.commitBatch(dialogId, midIds, texts, srcs, lang);
     }
 
     /** The message ids of a batch, for the log: tells which bubble the user actually pressed. */

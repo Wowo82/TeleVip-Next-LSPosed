@@ -40,9 +40,12 @@ import java.util.concurrent.TimeUnit;
  *   <li>the text sink — the client's own {@code applyNewText(CharSequence)}, matched by signature.
  * </ul>
  *
- * <p>The rich-text entries of the source message are dropped first: their offsets describe the
- * original string and would land far outside the translation, which is what turned the previous
- * build into a tall, empty bubble.
+ * <p>Writing the text into the model is only half of it. {@code ChatMessageCell} draws the text from
+ * {@code MessageObject.textLayoutBlocks}, so the translation shows up immediately — but the bubble
+ * keeps the width and height it measured for the source string, which is what clipped long Chinese
+ * lines at the bubble edge and let tall bubbles draw over their neighbour. The bubble is re-measured
+ * here the way the client does it itself: unbind the object the cell last bound, replay that bind
+ * (which then takes the "message changed" path), and let the list refresh the row.
  */
 public final class InlineTranslation {
 
@@ -101,7 +104,6 @@ public final class InlineTranslation {
     private static volatile String probeNote = "";
     private static volatile Field ownerField;
     private static volatile Method applyTextMethod;
-    private static volatile Method refreshTranslationMethod;
     private static volatile Class<?> textWithEntitiesCls;
     private static volatile Constructor<?> textWithEntitiesCtor;
     private static volatile Field tweTextField;
@@ -151,7 +153,6 @@ public final class InlineTranslation {
                 } else {
                     ownerField = findOwnerField(moCls, note);
                     applyTextMethod = findApplyText(moCls, note);
-                    refreshTranslationMethod = findRefreshTranslation(moCls, note);
                     textFields = findTextFields(moCls);
                     textWidthField = ReflectHelper.findFieldIfExists(moCls, "textWidth");
                     if (textWidthField != null) textWidthField.setAccessible(true);
@@ -163,7 +164,7 @@ public final class InlineTranslation {
                 note.append("probe failed: ").append(t);
             }
             probeNote = note.toString();
-            ready = ownerField != null && (applyTextMethod != null || translatedTextField != null);
+            ready = ownerField != null && applyTextMethod != null;
             Logger.w("Inline: render probe ready=" + ready + " (" + probeNote + ")");
         }
     }
@@ -214,40 +215,6 @@ public final class InlineTranslation {
             return m;
         }
         note.append("sink missing; ");
-        return null;
-    }
-
-    /**
-     * The client's translation refresh ({@code boolean updateTranslation(boolean)}): it flips the
-     * "translated" flag and re-applies the translated text through the client's own path.
-     */
-    private static Method findRefreshTranslation(Class<?> moCls, StringBuilder note) {
-        String mapped = Obfuscate.getMethodName("MessageObject", "updateTranslation");
-        for (String name : new String[]{mapped, "updateTranslation"}) {
-            Method m = ReflectHelper.findMethodInHierarchy(moCls, name, boolean.class);
-            if (m != null && m.getReturnType() == boolean.class) {
-                note.append("refresh=").append(m.getName()).append("/name; ");
-                return m;
-            }
-        }
-        // Renamed by R8: a boolean-returning boolean(boolean) is unambiguous on this class.
-        List<Method> candidates = new ArrayList<>();
-        for (Method m : moCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers())) continue;
-            if (m.getReturnType() != boolean.class) continue;
-            Class<?>[] p = m.getParameterTypes();
-            if (p.length == 1 && p[0] == boolean.class) candidates.add(m);
-        }
-        if (candidates.size() == 1) {
-            candidates.get(0).setAccessible(true);
-            note.append("refresh=").append(candidates.get(0).getName()).append("/sig; ");
-            return candidates.get(0);
-        }
-        note.append("refresh missing(").append(candidates.size()).append(" cands");
-        for (int i = 0; i < Math.min(4, candidates.size()); i++) {
-            note.append(' ').append(candidates.get(i).getName());
-        }
-        note.append("); ");
         return null;
     }
 
@@ -426,39 +393,48 @@ public final class InlineTranslation {
         if (!ready) return;
         String display = OVERRIDES.get(key);
         if (display == null) return;
-        if (!holdsText(messageObject, display)) {
-            // The client reloaded this message from the database: paint it again.
-            if (!apply(messageObject, display, null)) return;
+        if (holdsText(messageObject, display)) {
+            // The cell is building itself from the model, which already carries the translation,
+            // so its own layout pass measures the Chinese text. Rewriting the view here is what
+            // used to break the wrapping: the text was set against a width the bubble had not
+            // measured yet.
+            return;
         }
+        // The client reloaded this message from its database and dropped the translation.
+        if (!applyOnMain(messageObject, display, null)) return;
         if (cell == null) return;
-        final String text = display;
-        final String source = SOURCES.get(key);
-        // Never ask for a re-bind here: this runs from inside setMessageObject, so notifying the
-        // adapter would bounce the same row forever. Writing the view it just filled is enough.
-        MAIN.post(() -> paintCell(cell, text, source));
+        // This bind already measured the source text, so the bubble needs one more pass.
+        MAIN.post(() -> relayout(cell));
     }
 
     /**
-     * Paints a small batch of bubbles in a single main-thread pass.
+     * Paints and re-measures a small batch of bubbles in a single main-thread pass.
      *
      * <p>Used when the client itself asked for a translation ({@code messages.translateText}): the
      * response we hand back is accepted but not always applied to the visible cell, and the sheet
      * that follows is cancelled by the interception, so nothing would repaint otherwise.
      */
-    static void applyBatch(final long dialogId, final int[] ids, final List<String> displays,
-                           final String lang) {
+    static void commitBatch(long dialogId, int[] ids, List<String> displays,
+                            List<String> sources, String lang) {
         if (dialogId == 0L || ids == null || displays == null || ids.length == 0) return;
         final int total = Math.min(ids.length, displays.size());
         MAIN.post(() -> {
             int painted = 0;
+            int measured = 0;
             for (int i = 0; i < total; i++) {
                 String d = displays.get(i);
                 if (d == null || d.trim().isEmpty()) continue;
                 Object messageObject = lookup(dialogId, ids[i]);
                 if (messageObject == null) continue;
-                if (holdsText(messageObject, d) || applyOnMain(messageObject, d, lang)) painted++;
+                if (!holdsText(messageObject, d) && !applyOnMain(messageObject, d, lang)) continue;
+                String src = sources != null && i < sources.size() ? sources.get(i) : null;
+                remember(dialogId, ids[i], d, src);
+                painted++;
+                View cell = cellOf(dialogId, ids[i]);
+                if (cell != null && relayout(cell)) measured++;
             }
-            Logger.w("Inline: batch paint on response (" + painted + "/" + total + " bubbles)");
+            Logger.w("Inline: batch painted (" + painted + "/" + total + " bubbles, "
+                    + measured + " re-measured)");
         });
     }
 
@@ -468,113 +444,102 @@ public final class InlineTranslation {
         return ref != null ? ref.get() : null;
     }
 
-    /** Re-lays out the bubble that shows this message. */
-    static void refresh(long dialogId, int msgId) {
-        View cell;
+    private static View cellOf(long dialogId, int msgId) {
+        if (dialogId == 0L || msgId == 0) return null;
         synchronized (CELLS) {
             WeakReference<View> ref = CELLS.get(key(dialogId, msgId));
-            cell = ref != null ? ref.get() : null;
+            return ref != null ? ref.get() : null;
         }
-        if (cell == null) {
-            Logger.w("Inline: no live cell for " + key(dialogId, msgId)
-                    + ", the bubble repaints on its next bind");
-            return;
-        }
-        String display = OVERRIDES.get(key(dialogId, msgId));
-        if (display == null) return;
-        final View target = cell;
-        final String text = display;
-        final String source = SOURCES.get(key(dialogId, msgId));
-        MAIN.post(() -> repaint(target, text, source, 0));
     }
 
-    /**
-     * Makes the bubble show {@code display}.
-     *
-     * <p>Updating the model is not enough: {@code ChatMessageCell} builds its text layout inside
-     * {@code setMessageObject} and keeps drawing that copy, so a plain layout pass leaves the source
-     * string on screen. The only path that also re-measures the bubble is the adapter re-binding the
-     * row — the model already carries the translation, so the client rebuilds everything itself.
-     * Writing the bound text view stays as a fallback, and only when that view still shows the
-     * source (R8 renames every field, so a blind "widest child" write could hit the time label).
-     */
-    private static void repaint(View cell, String display, String source, int attempt) {
-        if (cell == null || display == null) return;
-        // Replaying setMessageObject is the only call that also re-measures the bubble: the cell
-        // cached its text layout and height inside that method, and a plain layout pass keeps them.
-        // When it works the client fills the body view from the model itself, so writing that view
-        // afterwards only re-breaks the lines against a width it has not measured yet - which is
-        // what pushed the last character of a long Chinese line past the bubble edge.
-        boolean rebound = MessageBubblePipeline.rebindCell(cell) || requestRebind(cell);
-        boolean painted = !rebound && paintCell(cell, display, source);
-        if (rebound || painted) {
-            Logger.w("Inline: repaint ok (rebind=" + rebound + " view=" + painted
-                    + " try=" + attempt + ")");
-            if (rebound) {
-                // The replayed bind builds the text before the cell has been measured at its new
-                // width, so the layout can be wider than the body view and a long Chinese line runs
-                // past the bubble edge. One pass after the layout settles rebuilds it at the width
-                // the cell actually gave the view.
-                cell.post(() -> settle(cell, display));
-            }
-            return;
+    /** The cell showing this MessageObject, resolved through the id it carries. */
+    private static View cellFor(Object messageObject) {
+        if (messageObject == null || ownerField == null || msgIdField == null || peerField == null) {
+            return null;
         }
-        if (attempt < 2) {
-            // A bind or a scroll pass is in progress; the row can only be notified afterwards.
-            MAIN.postDelayed(() -> repaint(cell, display, source, attempt + 1), 120);
-            return;
-        }
-        Logger.w("Inline: repaint found nothing to update (len=" + display.length()
-                + ", cell=" + cell.getClass().getName() + ")");
-    }
-
-    /**
-     * Rebuilds the body text once the cell has settled at its final width.
-     *
-     * <p>A replayed {@code setMessageObject} re-creates the text while the view still carries the
-     * width of the previous layout, so a translated line can end up wider than the bubble and get
-     * clipped at its right edge. Setting the same string again after the layout pass makes
-     * {@code TextView} rebuild it at the width the bubble actually gave the view.
-     */
-    private static void settle(View cell, String display) {
         try {
-            android.widget.TextView tv = findBodyShowing(cell, display);
-            if (tv == null) {
-                Logger.w("Inline: reflow skipped (no body view holds the translation)");
-                return;
-            }
-            int avail = tv.getWidth() - tv.getTotalPaddingLeft() - tv.getTotalPaddingRight();
-            android.text.Layout layout = tv.getLayout();
-            int layoutWidth = layout != null ? layout.getWidth() : -1;
-            int over = layoutWidth - avail;
-            Logger.w("Inline: reflow check (layout=" + layoutWidth + " avail=" + avail
-                    + " cell=" + cell.getWidth() + " tvRight=" + tv.getRight() + ")");
-            if (over <= 1) return;
-            tv.setText(display);
-            tv.forceLayout();
-            tv.requestLayout();
-            Logger.w("Inline: reflowed to " + avail + "px (was " + layoutWidth + "px)");
+            Object message = ownerField.get(messageObject);
+            if (message == null) return null;
+            int id = msgIdField.getInt(message);
+            long dialogId = dialogIdOf(peerField.get(message));
+            return cellOf(dialogId, id);
         } catch (Throwable t) {
-            Logger.w("Inline: reflow failed: " + t);
+            return null;
         }
     }
 
-    /** The body view of a bubble, matched by the text it currently shows. */
-    private static android.widget.TextView findBodyShowing(View cell, String display) {
-        List<android.widget.TextView> found = new ArrayList<>();
-        collectTextViews(cell, found, 0);
-        for (android.widget.TextView tv : found) {
-            CharSequence t = tv.getText();
-            if (t != null && display.contentEquals(t)) return tv;
+    // ---------------------------------------------------------------------
+    // Re-measuring the bubble
+    // ---------------------------------------------------------------------
+
+    /**
+     * Rebuilds the bubble so it is measured for the text it now shows.
+     *
+     * <p>{@code ChatMessageCell} keeps the object it last bound in a field and treats "the same
+     * object again" as "nothing changed": it then skips the block that recomputes the text layout,
+     * the bubble width and the bubble height, which is why a translation was drawn with the
+     * geometry of the source string (clipped at the right edge, taller than its row).
+     *
+     * <p>Clearing that handle is exactly what the client does itself in
+     * {@code ChatMessageCell#forceResetMessageObject()}. Replaying the bind afterwards takes the
+     * "message changed" path, so the bubble measures the translation, and the row is refreshed so
+     * the list places the following messages after it instead of on top of it.
+     */
+    private static boolean relayout(View cell) {
+        if (cell == null) return false;
+        Object bound = MessageBubblePipeline.getCellMessageObject(cell);
+        if (bound == null) {
+            Logger.w("Inline: cell holds no message object, nothing to re-measure");
+            return false;
+        }
+        Field detached = detachBound(cell, bound);
+        boolean rebound = MessageBubblePipeline.rebindCell(cell);
+        if (!rebound) {
+            if (detached != null) {
+                try {
+                    detached.set(cell, bound);
+                } catch (Throwable ignored) {
+                }
+            }
+            Logger.w("Inline: no bind to replay, the bubble re-measures on its next bind");
+            return false;
+        }
+        cell.requestLayout();
+        refreshRow(cell);
+        Logger.w("Inline: bubble re-measured (detached=" + (detached != null)
+                + ", cls=" + cell.getClass().getName() + ")");
+        return true;
+    }
+
+    /**
+     * Clears the message object the cell is currently bound to, returning the field it was in.
+     *
+     * <p>Matched by identity, not by name: R8 renames every field of {@code ChatMessageCell}, but
+     * the one that holds the very object we are looking at can only be the bind handle.
+     */
+    private static Field detachBound(View cell, Object messageObject) {
+        for (Class<?> c = cell.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (!f.getType().getName().equals(messageObject.getClass().getName())) continue;
+                try {
+                    f.setAccessible(true);
+                    if (f.get(cell) != messageObject) continue;
+                    f.set(cell, null);
+                    return f;
+                } catch (Throwable ignored) {
+                }
+            }
         }
         return null;
     }
 
     /**
-     * Asks the chat list to re-bind the row holding {@code cell}. Anchored on the androidx class so
-     * Telegram's {@code RecyclerListView} subclass is matched too.
+     * Asks the chat list to re-bind the row holding {@code cell}, the same call the client makes
+     * after a translation arrives. Anchored on the androidx class so Telegram's
+     * {@code RecyclerListView} subclass is matched too.
      */
-    private static boolean requestRebind(View cell) {
+    private static void refreshRow(View cell) {
         try {
             View list = null;
             for (View v = cell; v != null; ) {
@@ -586,27 +551,25 @@ public final class InlineTranslation {
                 }
                 v = parent;
             }
-            if (list == null) return false;
+            if (list == null) return;
 
             Class<?> base = Class.forName("androidx.recyclerview.widget.RecyclerView", false,
                     list.getClass().getClassLoader());
-            Method computing = base.getMethod("isComputingLayout");
-            if (Boolean.TRUE.equals(computing.invoke(list))) return false;
-
+            if (Boolean.TRUE.equals(base.getMethod("isComputingLayout").invoke(list))) {
+                // A layout pass is already running and will pick the new height up.
+                return;
+            }
             int position = (Integer) base.getMethod("getChildAdapterPosition", View.class)
                     .invoke(list, cell);
-            if (position < 0) return false;
-
-            Method getAdapter = base.getMethod("getAdapter");
-            Object adapter = getAdapter.invoke(list);
-            if (adapter == null) return false;
-
-            Method notify = getAdapter.getReturnType().getMethod("notifyItemChanged", int.class);
+            if (position < 0) return;
+            Object adapter = base.getMethod("getAdapter").invoke(list);
+            if (adapter == null) return;
+            Method notify = adapter.getClass().getMethod("notifyItemChanged", int.class);
             notify.setAccessible(true);
             notify.invoke(adapter, position);
-            return true;
+            Logger.w("Inline: row refreshed at " + position);
         } catch (Throwable t) {
-            return false;
+            Logger.w("Inline: could not refresh the row: " + t);
         }
     }
 
@@ -617,92 +580,12 @@ public final class InlineTranslation {
         return false;
     }
 
-    /**
-     * Replaces the drawn text of a bubble with the translation.
-     *
-     * <p>Only a text view that currently shows {@code source} is overwritten: the client draws
-     * message bodies itself and a renamed client leaves no reliable handle on that view, so any
-     * other match is a time label or a reply preview.
-     */
-    static boolean paintCell(View cell, String display, String source) {
-        if (cell == null || display == null) return false;
-        try {
-            android.widget.TextView target = findMessageTextView(cell, display, source);
-            if (target == null) return false;
-            CharSequence current = target.getText();
-            if (current != null && display.contentEquals(current)) return true;
-            target.setText(display);
-            return true;
-        } catch (Throwable t) {
-            Logger.w("Inline: could not write the bubble text: " + t);
-            return false;
-        }
-    }
-
-    /** The bubble's text view: the declared field when it survived, else the view showing source. */
-    private static android.widget.TextView findMessageTextView(
-            View cell, String display, String source) {
-        for (Class<?> c = cell.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                if (!android.widget.TextView.class.isAssignableFrom(f.getType())) continue;
-                String n = f.getName().toLowerCase(java.util.Locale.ROOT);
-                if (!n.contains("messagetext")) continue;
-                try {
-                    f.setAccessible(true);
-                    Object v = f.get(cell);
-                    if (v instanceof android.widget.TextView) return (android.widget.TextView) v;
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-        List<android.widget.TextView> found = new ArrayList<>();
-        collectTextViews(cell, found, 0);
-        if (source != null) {
-            for (android.widget.TextView tv : found) {
-                if (showsSource(tv, source, display)) return tv;
-            }
-            return null;
-        }
-        // No source known (a legacy entry): only accept a view that does not already hold the text.
-        for (android.widget.TextView tv : found) {
-            CharSequence t = tv.getText();
-            if (t == null || t.length() < 2) continue;
-            if (!display.contentEquals(t)) return tv;
-        }
-        return null;
-    }
-
-    private static boolean showsSource(android.widget.TextView tv, String source, String display) {
-        CharSequence text = tv.getText();
-        if (text == null) return false;
-        String shown = text.toString().trim();
-        if (shown.isEmpty() || display.contentEquals(shown)) return false;
-        String wanted = source.trim();
-        if (shown.equals(wanted)) return true;
-        // Long messages are ellipsised by the client; compare the stable head instead.
-        int head = Math.min(24, wanted.length());
-        return head >= 4 && shown.startsWith(wanted.substring(0, head));
-    }
-
-    private static void collectTextViews(View view, List<android.widget.TextView> out, int depth) {
-        if (depth > 6) return;
-        if (view instanceof android.widget.TextView) {
-            out.add((android.widget.TextView) view);
-        }
-        if (!(view instanceof android.view.ViewGroup)) return;
-        android.view.ViewGroup group = (android.view.ViewGroup) view;
-        for (int i = 0; i < group.getChildCount(); i++) {
-            collectTextViews(group.getChildAt(i), out, depth + 1);
-        }
-    }
-
     // ---------------------------------------------------------------------
     // Painting
     // ---------------------------------------------------------------------
 
     /**
-     * Writes {@code displayText} into the bubble.
+     * Writes {@code displayText} into the bubble and re-measures it.
      *
      * @return false when the client refused the text, in which case the caller keeps its panel.
      */
@@ -712,13 +595,20 @@ public final class InlineTranslation {
         if (!ready) return false;
 
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            return applyOnMain(messageObject, displayText, lang);
+            if (!applyOnMain(messageObject, displayText, lang)) return false;
+            View cell = cellFor(messageObject);
+            if (cell != null) relayout(cell);
+            return true;
         }
         final boolean[] ok = new boolean[1];
         final CountDownLatch latch = new CountDownLatch(1);
         MAIN.post(() -> {
             try {
-                ok[0] = applyOnMain(messageObject, displayText, lang);
+                if (applyOnMain(messageObject, displayText, lang)) {
+                    View cell = cellFor(messageObject);
+                    if (cell != null) relayout(cell);
+                    ok[0] = true;
+                }
             } catch (Throwable t) {
                 Logger.w("Inline: paint failed: " + t);
             } finally {
@@ -726,7 +616,7 @@ public final class InlineTranslation {
             }
         });
         try {
-            latch.await(3, TimeUnit.SECONDS);
+            latch.await(4, TimeUnit.SECONDS);
         } catch (InterruptedException ignored) {
         }
         return ok[0];
@@ -748,13 +638,6 @@ public final class InlineTranslation {
 
             boolean nativePath = installTranslatedText(message, displayText, langTag);
 
-            if (nativePath && refreshTranslationMethod != null) {
-                try {
-                    refreshTranslationMethod.invoke(messageObject, true);
-                } catch (Throwable t) {
-                    Logger.w("Inline: translation refresh refused: " + t);
-                }
-            }
             if (!holdsText(messageObject, displayText)) {
                 Method sink = applyTextMethod;
                 if (sink == null) {
@@ -935,12 +818,6 @@ public final class InlineTranslation {
             }
             if (applyTextMethod != null) {
                 applyTextMethod.invoke(messageObject, source);
-            }
-            if (refreshTranslationMethod != null) {
-                try {
-                    refreshTranslationMethod.invoke(messageObject, false);
-                } catch (Throwable ignored) {
-                }
             }
             return holdsText(messageObject, source);
         } catch (Throwable t) {
