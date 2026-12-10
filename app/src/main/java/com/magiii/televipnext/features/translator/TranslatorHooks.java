@@ -417,6 +417,28 @@ public final class TranslatorHooks {
         } catch (Throwable t) {
             Logger.w("Translator: could not hook the translate panel: " + t);
         }
+
+        // Last resort: every Dialog (Telegram's BottomSheet included) passes through Dialog.show(),
+        // which also catches sheets pushed without BaseFragment.showDialog.
+        try {
+            Method dialogShow = android.app.Dialog.class.getDeclaredMethod("show");
+            XposedCompat.hookMethod(dialogShow, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    try {
+                        Object dialog = param.thisObject;
+                        if (dialog == null) return;
+                        if (!looksLikeTranslatePanel(dialog)) return;
+                        interceptTranslatePanel(dialog,
+                                findFragmentOn(dialog, fragmentCls), "dialog.show", param);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            Logger.w("Translator: Dialog.show hook installed");
+        } catch (Throwable t) {
+            Logger.w("Translator: could not hook Dialog.show: " + t);
+        }
     }
 
     private static final java.util.Set<String> PEER_DIALOGS = java.util.Collections.newSetFromMap(
@@ -449,16 +471,29 @@ public final class TranslatorHooks {
         return false;
     }
 
+    private static volatile boolean peerClassLogged;
+
     /** First field on the dialog that holds a TLRPC peer, resolved to a dialog id. */
     private static long resolvePeerDialogId(Object dialog) {
         Class<?> peerCls = ClassLoad.getClass(
                 "org.telegram.tgnet.TLRPC$Peer", Utils.classLoader, false);
-        if (peerCls == null) return 0L;
+        Class<?> inputPeerCls = ClassLoad.getClass(
+                "org.telegram.tgnet.TLRPC$InputPeer", Utils.classLoader, false);
+        if (peerCls == null && inputPeerCls == null) {
+            if (!peerClassLogged) {
+                peerClassLogged = true;
+                Logger.w("Translator: TLRPC$Peer not resolvable, structural detection is off");
+            }
+            return 0L;
+        }
         for (Class<?> c = dialog.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             Field[] fields = c.getDeclaredFields();
             for (Field f : fields) {
                 if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
-                if (!peerCls.isAssignableFrom(f.getType())) continue;
+                Class<?> ft = f.getType();
+                boolean isPeer = (peerCls != null && peerCls.isAssignableFrom(ft))
+                        || (inputPeerCls != null && inputPeerCls.isAssignableFrom(ft));
+                if (!isPeer) continue;
                 try {
                     f.setAccessible(true);
                     Object v = f.get(dialog);
