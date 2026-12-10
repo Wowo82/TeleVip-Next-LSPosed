@@ -1027,22 +1027,50 @@ public final class TranslatorHooks {
     private static void suppressSheet(Object dialog) {
         if (!(dialog instanceof android.app.Dialog)) return;
         final android.app.Dialog d = (android.app.Dialog) dialog;
-        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-            try {
-                android.view.Window w = d.getWindow();
-                if (w != null) {
-                    w.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
-                    android.view.View decor = w.getDecorView();
-                    if (decor != null) {
-                        decor.setAlpha(0f);
-                        decor.setVisibility(android.view.View.INVISIBLE);
-                    }
-                }
-                if (d.isShowing()) d.dismiss();
-            } catch (Throwable t) {
-                Logger.w("Translator: could not suppress the sheet: " + t);
+        // Neutralise the window BEFORE it is attached. Hiding the decor one message-loop later
+        // (the previous approach) still let the sheet take focus for a frame: the chat dimmed,
+        // the keyboard lost focus and taps near the bottom did nothing until the sheet was gone.
+        // A zero-size, fully transparent, non-focusable window never draws and never steals input.
+        try {
+            android.view.Window w = d.getWindow();
+            if (w != null) {
+                w.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+                w.setWindowAnimations(0);
+                android.view.WindowManager.LayoutParams lp = w.getAttributes();
+                lp.alpha = 0f;
+                lp.dimAmount = 0f;
+                lp.width = 1;
+                lp.height = 1;
+                lp.flags |= android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+                lp.flags &= ~android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+                w.setAttributes(lp);
+                w.setDimAmount(0f);
+                w.setLayout(1, 1);
             }
-        });
+        } catch (Throwable ignored) {
+        }
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        h.post(() -> dismissQuietly(d));
+        // Second pass for builds that attach the window later than the next loop turn.
+        h.postDelayed(() -> dismissQuietly(d), 250L);
+    }
+
+    private static void dismissQuietly(android.app.Dialog d) {
+        try {
+            android.view.Window w = d.getWindow();
+            if (w != null) {
+                android.view.View decor = w.getDecorView();
+                if (decor != null) {
+                    decor.setAlpha(0f);
+                    decor.setVisibility(android.view.View.INVISIBLE);
+                }
+            }
+            if (d.isShowing()) d.dismiss();
+        } catch (Throwable t) {
+            Logger.w("Translator: could not suppress the sheet: " + t);
+        }
     }
 
     /** The dialog's own context, falling back to the process-wide application context. */

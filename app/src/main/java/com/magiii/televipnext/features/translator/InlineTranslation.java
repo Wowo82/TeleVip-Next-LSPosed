@@ -111,6 +111,7 @@ public final class InlineTranslation {
     private static volatile Field translatedTextField;
     private static volatile Field translatedLangField;
     private static volatile Field textWidthField;
+    private static volatile Field forceUpdateField;
     private static volatile Field msgIdField;
     private static volatile Field peerField;
     private static volatile Field peerUserIdField;
@@ -156,6 +157,7 @@ public final class InlineTranslation {
                     textFields = findTextFields(moCls);
                     textWidthField = ReflectHelper.findFieldIfExists(moCls, "textWidth");
                     if (textWidthField != null) textWidthField.setAccessible(true);
+                    forceUpdateField = resolveForceUpdate(moCls, note);
                     if (msgCls != null) resolveMessageIds(msgCls);
                     if (msgCls != null) resolveTranslatedText(msgCls, note);
                     note.append("textFields=").append(textFields.size());
@@ -193,6 +195,22 @@ public final class InlineTranslation {
             }
         }
         note.append("owner missing; ");
+        return null;
+    }
+
+    /** The client's own "this message changed, rebuild the bubble" flag. */
+    private static Field resolveForceUpdate(Class<?> moCls, StringBuilder note) {
+        String mapped = Obfuscate.getFieldName("MessageObject", "forceUpdate");
+        Field f = ReflectHelper.findFieldIfExists(moCls, mapped);
+        if (f == null && !"forceUpdate".equals(mapped)) {
+            f = ReflectHelper.findFieldIfExists(moCls, "forceUpdate");
+        }
+        if (f != null && f.getType() == boolean.class && !Modifier.isStatic(f.getModifiers())) {
+            f.setAccessible(true);
+            note.append("forceUpdate=").append(f.getName()).append("; ");
+            return f;
+        }
+        note.append("forceUpdate missing; ");
         return null;
     }
 
@@ -487,12 +505,36 @@ public final class InlineTranslation {
      */
     private static boolean relayout(View cell, Object hint) {
         if (cell == null) return false;
-        Object bound = hint != null ? hint : MessageBubblePipeline.getCellMessageObject(cell);
+        final Object bound = hint != null ? hint : MessageBubblePipeline.getCellMessageObject(cell);
         if (bound == null) {
             Logger.w("Inline: cell holds no message object, nothing to re-measure");
             return false;
         }
-        Field detached = detachBound(cell, bound);
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            MAIN.post(() -> relayout(cell, bound));
+            return true;
+        }
+        if (!cell.isAttachedToWindow()) {
+            // The row is off screen; the cell measures the translation on its own next bind.
+            Logger.w("Inline: cell is not attached, the bubble re-measures on its next bind");
+            return false;
+        }
+        // The client rebuilds a bubble only when the message looks changed:
+        //   messageChanged = currentMessageObject != messageObject || messageObject.forceUpdate
+        // Its own code raises forceUpdate before re-binding (ChatMessageCell clears it again),
+        // so that is the first choice. Clearing the bind handle is the fallback for builds where
+        // the field name did not survive.
+        boolean forced = false;
+        Field detached = null;
+        if (forceUpdateField != null) {
+            try {
+                forceUpdateField.setBoolean(bound, true);
+                forced = true;
+            } catch (Throwable ignored) {
+            }
+        }
+        if (!forced) detached = detachBound(cell, bound);
+
         boolean rebound = MessageBubblePipeline.rebindCell(cell);
         if (!rebound) {
             if (detached != null) {
@@ -501,13 +543,19 @@ public final class InlineTranslation {
                 } catch (Throwable ignored) {
                 }
             }
+            if (forced) {
+                try {
+                    forceUpdateField.setBoolean(bound, false);
+                } catch (Throwable ignored) {
+                }
+            }
             Logger.w("Inline: no bind to replay, the bubble re-measures on its next bind");
             return false;
         }
         cell.requestLayout();
         refreshRow(cell);
-        Logger.w("Inline: bubble re-measured (detached=" + (detached != null)
-                + ", cls=" + cell.getClass().getName() + ")");
+        Logger.w("Inline: bubble re-measured (forceUpdate=" + forced + ", cls="
+                + cell.getClass().getName() + ")");
         return true;
     }
 
@@ -536,40 +584,103 @@ public final class InlineTranslation {
 
     /**
      * Asks the chat list to re-bind the row holding {@code cell}, the same call the client makes
-     * after a translation arrives. Anchored on the androidx class so Telegram's
-     * {@code RecyclerListView} subclass is matched too.
+     * after a translation arrives ({@code chatAdapter.updateRowAtPosition}).
+     *
+     * <p>{@code notifyItemChanged} is refused while the list is laying out, and the probe for that
+     * state ({@code RecyclerView.isComputingLayout}) is not reliable in a shrunk build — it is
+     * stripped by R8 because nothing in the client calls it, which made every refresh fail. The
+     * call is therefore attempted directly and simply retried on the next frame.
      */
     private static void refreshRow(View cell) {
-        try {
-            View list = null;
-            for (View v = cell; v != null; ) {
-                if (!(v.getParent() instanceof View)) break;
-                View parent = (View) v.getParent();
-                if (isRecycler(parent)) {
-                    list = parent;
-                    break;
-                }
-                v = parent;
-            }
-            if (list == null) return;
+        final View list = recyclerOf(cell);
+        if (list == null) {
+            Logger.w("Inline: no chat list above the cell, row not refreshed");
+            return;
+        }
+        if (refreshRowOnce(list, cell, false)) return;
+        MAIN.post(() -> refreshRowOnce(list, cell, true));
+    }
 
-            Class<?> base = Class.forName("androidx.recyclerview.widget.RecyclerView", false,
-                    list.getClass().getClassLoader());
-            if (Boolean.TRUE.equals(base.getMethod("isComputingLayout").invoke(list))) {
-                // A layout pass is already running and will pick the new height up.
-                return;
+    private static boolean refreshRowOnce(View list, View cell, boolean retry) {
+        try {
+            int position = positionOf(list, cell);
+            if (position < 0) return false;
+            Object adapter = call(list, "getAdapter", new Class<?>[0]);
+            if (adapter == null) return false;
+            Method notify = findMethod(adapter.getClass(), "notifyItemChanged", int.class);
+            if (notify == null) {
+                Logger.w("Inline: this adapter has no notifyItemChanged, row not refreshed");
+                return false;
             }
-            int position = (Integer) base.getMethod("getChildAdapterPosition", View.class)
-                    .invoke(list, cell);
-            if (position < 0) return;
-            Object adapter = base.getMethod("getAdapter").invoke(list);
-            if (adapter == null) return;
-            Method notify = adapter.getClass().getMethod("notifyItemChanged", int.class);
             notify.setAccessible(true);
             notify.invoke(adapter, position);
-            Logger.w("Inline: row refreshed at " + position);
+            Logger.w("Inline: row refreshed at " + position + (retry ? " (retry)" : ""));
+            return true;
         } catch (Throwable t) {
-            Logger.w("Inline: could not refresh the row: " + t);
+            Throwable cause = t.getCause() != null ? t.getCause() : t;
+            if (!retry) return false;
+            Logger.w("Inline: could not refresh the row: " + cause);
+            return false;
+        }
+    }
+
+    private static View recyclerOf(View cell) {
+        for (View v = cell; v != null && v.getParent() instanceof View; ) {
+            View parent = (View) v.getParent();
+            if (isRecycler(parent)) return parent;
+            v = parent;
+        }
+        return null;
+    }
+
+    /** Adapter position of the row, via the list when the method survived, else via its holder. */
+    private static int positionOf(View list, View cell) {
+        try {
+            Method m = findMethod(list.getClass(), "getChildAdapterPosition", View.class);
+            if (m != null) {
+                Object pos = m.invoke(list, cell);
+                if (pos instanceof Integer && (Integer) pos >= 0) return (Integer) pos;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Method holderOf = findMethod(list.getClass(), "getChildViewHolder", View.class);
+            if (holderOf == null) return -1;
+            Object holder = holderOf.invoke(list, cell);
+            if (holder == null) return -1;
+            Method pos = findMethod(holder.getClass(), "getAdapterPosition", new Class<?>[0]);
+            if (pos == null) pos = findMethod(holder.getClass(), "getAbsoluteAdapterPosition", new Class<?>[0]);
+            if (pos == null) return -1;
+            Object value = pos.invoke(holder);
+            return value instanceof Integer ? (Integer) value : -1;
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    private static Object call(Object target, String name, Class<?>[] types) throws Exception {
+        Method m = findMethod(target.getClass(), name, types);
+        if (m == null) return null;
+        m.setAccessible(true);
+        return m.invoke(target);
+    }
+
+    /** Looks the method up on the class and its parents, so a renamed shim class still matches. */
+    private static Method findMethod(Class<?> cls, String name, Class<?>... types) {
+        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                Method m = c.getDeclaredMethod(name, types);
+                m.setAccessible(true);
+                return m;
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            Method m = cls.getMethod(name, types);
+            m.setAccessible(true);
+            return m;
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 
@@ -577,7 +688,9 @@ public final class InlineTranslation {
         for (Class<?> c = view.getClass(); c != null; c = c.getSuperclass()) {
             if ("androidx.recyclerview.widget.RecyclerView".equals(c.getName())) return true;
         }
-        return false;
+        // R8 may rename the androidx class; the list is still recognisable by what it can do.
+        return findMethod(view.getClass(), "getChildAdapterPosition", View.class) != null
+                && findMethod(view.getClass(), "getLayoutManager", new Class<?>[0]) != null;
     }
 
     // ---------------------------------------------------------------------
