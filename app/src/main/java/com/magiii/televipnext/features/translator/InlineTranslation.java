@@ -574,11 +574,19 @@ public final class InlineTranslation {
         refreshRow(cell);
         releaseTouches(cell, true);
         restoreVerticalScroll(cell);
+        // The chat is only usable again once the menu's scrim is gone: while the activity still
+        // holds a reference to the pressed cell, its dispatchTouchEvent answers false for every
+        // event, so dragging, tapping and long-pressing all die silently.
+        ChatScrim.lift(cell);
         MAIN.postDelayed(() -> releaseTouches(cell, false), 320L);
         // The popup that started the translation tears itself down around this moment, and some of
         // its cleanup paths skip the scroll unlock. Two late passes catch those.
         MAIN.postDelayed(() -> restoreVerticalScroll(cell), 400L);
         MAIN.postDelayed(() -> restoreVerticalScroll(cell), 1000L);
+        MAIN.postDelayed(() -> ChatScrim.lift(cell), 400L);
+        MAIN.postDelayed(() -> ChatScrim.lift(cell), 1000L);
+        // Late enough to cover the menu's own 320 ms fade, early enough not to fight a new menu.
+        MAIN.postDelayed(() -> ChatScrim.lift(cell), 2000L);
         Logger.w("Inline: bubble re-measured (forceUpdate=" + forced + ", cls="
                 + cell.getClass().getName() + ")");
         return true;
