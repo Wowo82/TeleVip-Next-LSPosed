@@ -587,6 +587,10 @@ public final class InlineTranslation {
         MAIN.postDelayed(() -> ChatScrim.lift(cell), 1000L);
         // Late enough to cover the menu's own 320 ms fade, early enough not to fight a new menu.
         MAIN.postDelayed(() -> ChatScrim.lift(cell), 2000L);
+        // Reports the touch pipeline once the chat has settled, so a freeze that survives every
+        // flag we know about can be traced to whatever the event actually lands on.
+        MAIN.postDelayed(() -> ChatScrim.probe(cell), 1500L);
+        MAIN.postDelayed(() -> ChatScrim.probe(cell), 3000L);
         Logger.w("Inline: bubble re-measured (forceUpdate=" + forced + ", cls="
                 + cell.getClass().getName() + ")");
         return true;
