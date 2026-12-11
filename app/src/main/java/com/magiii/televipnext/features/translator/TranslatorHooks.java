@@ -1116,8 +1116,7 @@ public final class TranslatorHooks {
             } catch (Throwable ignored) {
             }
         }
-        boolean lifted = late && clearMenuScrim(d);
-        if (lifted) dismissStalePopup(d);
+        boolean lifted = late && ChatScrim.liftFromSheet();
         Logger.w("Translator: sheet retired (showing=" + showing + ", callback=" + callback
                 + ", dimLifted=" + lifted + ")");
     }
@@ -1146,91 +1145,6 @@ public final class TranslatorHooks {
             }
         }
         return ran;
-    }
-
-    /**
-     * Lifts the dim the message menu leaves over the chat.
-     *
-     * <p>Opening the menu calls {@code dimBehindView(view, true)}, which paints black at 0.2 over
-     * the whole fragment - action bar included - and keeps it there until the sheet that replaced
-     * the menu reports its dismissal. When that report is lost, the chat stays 20% black after the
-     * translation: it looks disabled even though it is not. The alpha is a plain float on the
-     * activity and its settled value is exactly the 0.2 the client passes in, so it can be found
-     * without knowing the field's name.
-     *
-     * @return true when a leftover dim was found (which also means the menu never cleaned up)
-     */
-    private static boolean clearMenuScrim(android.app.Dialog d) {
-        Object act = activityOf(d);
-        if (act == null) return false;
-        Class<?> owner = null;
-        String name = null;
-        int depth = 0;
-        for (Class<?> c = act.getClass(); c != null && c != Object.class && depth < 2; c = c.getSuperclass(), depth++) {
-            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType() != float.class) {
-                    continue;
-                }
-                try {
-                    f.setAccessible(true);
-                    float v = f.getFloat(act);
-                    if (v < 0.195f || v > 0.205f) continue;
-                    f.setFloat(act, 0f);
-                    owner = c;
-                    name = f.getName();
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-        if (owner == null) return false;
-        try {
-            ((android.app.Activity) act).getWindow().getDecorView().invalidate();
-        } catch (Throwable ignored) {
-        }
-        Logger.w("Translator: lifted the menu scrim (" + owner.getSimpleName() + "." + name + ")");
-        return true;
-    }
-
-    /**
-     * The menu is a popup window and its own dismiss() is what re-enables the input cursor and
-     * unlocks the chat list. A leftover popup means that never ran, so it is asked to dismiss now.
-     */
-    private static void dismissStalePopup(android.app.Dialog d) {
-        Object act = activityOf(d);
-        if (act == null) return;
-        for (Class<?> c = act.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
-                if (!android.widget.PopupWindow.class.isAssignableFrom(f.getType())) continue;
-                try {
-                    f.setAccessible(true);
-                    Object popup = f.get(act);
-                    if (!(popup instanceof android.widget.PopupWindow)) continue;
-                    ((android.widget.PopupWindow) popup).dismiss();
-                    Logger.w("Translator: dismissed the menu window the sheet left behind");
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-    }
-
-    /** The activity behind the dialog's context. */
-    private static Object activityOf(android.app.Dialog d) {
-        android.content.Context ctx;
-        try {
-            ctx = d.getContext();
-        } catch (Throwable t) {
-            return null;
-        }
-        for (int i = 0; i < 8 && ctx instanceof android.content.ContextWrapper; i++) {
-            if (ctx instanceof android.app.Activity) return ctx;
-            try {
-                ctx = ((android.content.ContextWrapper) ctx).getBaseContext();
-            } catch (Throwable t) {
-                return null;
-            }
-        }
-        return ctx instanceof android.app.Activity ? ctx : null;
     }
 
     /** The dialog's own context, falling back to the process-wide application context. */
