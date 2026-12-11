@@ -1103,15 +1103,15 @@ public final class TranslatorHooks {
             showing = false;
         }
         if (showing) {
-            // The client refuses to remove the window. Take it down here so no invisible window
-            // can sit over the chat and swallow what the user does.
+            // The client refuses to remove the window (its dismiss() bails out when the delegate
+            // or the attached fragment has already gone). It is already zero-size, transparent and
+            // untouchable, so hiding the decor is enough: nothing of it can be seen or pressed.
             try {
                 android.view.Window w = d.getWindow();
                 android.view.View decor = w != null ? w.getDecorView() : null;
-                if (decor != null && decor.isAttachedToWindow()) {
-                    android.view.WindowManager wm = (android.view.WindowManager)
-                            d.getContext().getSystemService(android.content.Context.WINDOW_SERVICE);
-                    if (wm != null) wm.removeViewImmediate(decor);
+                if (decor != null) {
+                    decor.setAlpha(0f);
+                    decor.setVisibility(android.view.View.GONE);
                 }
             } catch (Throwable ignored) {
             }
