@@ -34,7 +34,7 @@ android {
         applicationId "com.magiii.televipnext"
         minSdk 27
         targetSdk 36
-        versionCode 52
+        versionCode 53
         versionName "1.5.2"
 
         def expectedReleaseTag = "v" + versionName

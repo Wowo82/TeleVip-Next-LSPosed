@@ -120,6 +120,7 @@ public final class InlineTranslation {
     private static volatile List<Field> textFields = Collections.emptyList();
     private static volatile Field captionField;
     private static volatile Field captionBlocksField;
+    private static volatile boolean captionShapeLogged;
     private static volatile boolean captionMissingLogged;
     private static volatile boolean unsupportedLogged;
 
@@ -425,7 +426,12 @@ public final class InlineTranslation {
                 return false;
             }
             if (displayText.contentEquals((CharSequence) current)) return true;
-            field.set(messageObject, displayText);
+            // The client parses the caption as a Spannable (links, emoji, spoilers); handing it a
+            // plain String would make those downcasts throw later, so keep the shape it expects.
+            Object write = current instanceof android.text.Spanned
+                    ? new android.text.SpannableStringBuilder(displayText)
+                    : displayText;
+            field.set(messageObject, write);
             Logger.w("Inline: caption repainted (len=" + displayText.length() + ")");
             return true;
         } catch (Throwable t) {
@@ -447,9 +453,26 @@ public final class InlineTranslation {
             return named;
         }
 
-        CharSequence laidOut = captionTextOf(cell);
-        if (laidOut == null) return null;
+        CharSequence laidOut = captionTextOf(cell, messageObject);
+        if (laidOut == null) {
+            Field spanned = captionFieldBySpans(messageObject, displayText);
+            if (spanned != null) {
+                captionField = spanned;
+                Logger.w("Inline: caption field resolved by spans (" + spanned.getName() + ")");
+                return spanned;
+            }
+            if (!captionMissingLogged) {
+                captionMissingLogged = true;
+                Logger.w("Inline: no caption text on this bubble (cell="
+                        + (cell == null ? "none" : cell.getClass().getSimpleName())
+                        + ", " + describeCaptionFields(messageObject, displayText) + ")");
+            }
+            return null;
+        }
         String laidOutText = laidOut.toString();
+        // The text sink already wrote the translation into messageText; that field must not be
+        // mistaken for the caption when both still carry the same source string.
+        Field sinkField = fieldHolding(messageObject, displayText);
         Field loose = null;
         for (Field f : textFields) {
             try {
@@ -457,13 +480,14 @@ public final class InlineTranslation {
                 if (!(value instanceof CharSequence)) continue;
                 CharSequence text = (CharSequence) value;
                 if (text == laidOut) {
+                    if (f == sinkField) continue;
                     captionField = f;
                     Logger.w("Inline: caption field resolved (" + f.getName() + ")");
                     return f;
                 }
                 // The client may have regenerated the caption since the layout was measured; the
                 // content still tells which field the bubble is drawing.
-                if (loose == null && text.length() > 0
+                if (loose == null && f != sinkField && text.length() > 0
                         && laidOutText.contentEquals(text)
                         && !displayText.contentEquals(text)) {
                     loose = f;
@@ -484,8 +508,63 @@ public final class InlineTranslation {
         return null;
     }
 
+    /**
+     * Last resort for media bubbles: the caption is the one string the client keeps as a
+     * {@code Spanned} (it runs emoji replacement over it), while the text sink leaves
+     * {@code messageText} as a plain String. Only tried when the message really has media.
+     */
+    private static Field captionFieldBySpans(Object messageObject, String displayText) {
+        if (!hasMedia(messageObject)) return null;
+        Field sinkField = fieldHolding(messageObject, displayText);
+        for (Field f : textFields) {
+            if (f == sinkField) continue;
+            try {
+                Object v = f.get(messageObject);
+                if (!(v instanceof android.text.Spanned)) continue;
+                if (((CharSequence) v).length() == 0) continue;
+                if (displayText.contentEquals((CharSequence) v)) continue;
+                return f;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    /** True when the message carries a photo, video or document. */
+    private static boolean hasMedia(Object messageObject) {
+        if (messageObject == null || ownerField == null) return false;
+        try {
+            Object message = ownerField.get(messageObject);
+            if (message == null) return false;
+            Field media = fieldOrNull(message.getClass(), "media");
+            return media != null && media.get(message) != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** Diagnostics: the non-empty strings the message still carries besides the translation. */    private static String describeCaptionFields(Object messageObject, String displayText) {
+        StringBuilder sb = new StringBuilder("media fields: ");
+        int n = 0;
+        for (Field f : textFields) {
+            try {
+                Object v = f.get(messageObject);
+                if (!(v instanceof CharSequence) || ((CharSequence) v).length() == 0) continue;
+                if (displayText.contentEquals((CharSequence) v)) continue;
+                if (n > 0) sb.append(" | ");
+                sb.append(f.getName()).append('(').append(((CharSequence) v).length())
+                        .append(',').append(v.getClass().getSimpleName()).append(')');
+                n++;
+                if (n >= 6) break;
+            } catch (Throwable ignored) {
+            }
+        }
+        if (n == 0) sb.append("none");
+        return sb.toString();
+    }
+
     /** The {@code CharSequence} the cell's caption layout was built from, or null for text bubbles. */
-    private static CharSequence captionTextOf(View cell) {
+    private static CharSequence captionTextOf(View cell, Object messageObject) {
         if (cell == null) return null;
         Field preferred = captionBlocksField;
         if (preferred != null) {
@@ -503,7 +582,139 @@ public final class InlineTranslation {
                 }
             }
         }
+        // The shipped client renames MessageObject$TextLayoutBlocks, so in the APK the type check
+        // above never matches and this is the only path that finds the caption layout at all.
+        CharSequence shaped = layoutTextByShape(cell, messageObject);
+        if (shaped != null) {
+            if (!captionShapeLogged) {
+                captionShapeLogged = true;
+                Logger.w("Inline: caption layout found by shape (len=" + shaped.length() + ")");
+            }
+            return shaped;
+        }
+        if (!captionShapeLogged) {
+            captionShapeLogged = true;
+            Logger.w("Inline: no caption layout shape on the cell (" + describeCellShapes(cell) + ")");
+        }
         return null;
+    }
+
+    /** Diagnostics: the objects on the cell that hold a non-empty string. */
+    private static String describeCellShapes(View cell) {
+        if (cell == null) return "cell=none";
+        StringBuilder sb = new StringBuilder("cell=").append(cell.getClass().getSimpleName());
+        int n = 0;
+        for (Class<?> c = cell.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (f.getType().isPrimitive() || f.getType().isArray()) continue;
+                if (CharSequence.class.isAssignableFrom(f.getType())) continue;
+                Object value;
+                try {
+                    f.setAccessible(true);
+                    value = f.get(cell);
+                } catch (Throwable ignored) {
+                    continue;
+                }
+                if (value == null || value == cell) continue;
+                for (Class<?> vc = value.getClass(); vc != null && vc != Object.class; vc = vc.getSuperclass()) {
+                    for (Field vf : vc.getDeclaredFields()) {
+                        if (Modifier.isStatic(vf.getModifiers())) continue;
+                        if (!CharSequence.class.isAssignableFrom(vf.getType())) continue;
+                        try {
+                            vf.setAccessible(true);
+                            Object t = vf.get(value);
+                            if (!(t instanceof CharSequence) || ((CharSequence) t).length() == 0) continue;
+                            sb.append(" | ").append(f.getName()).append("->").append(vc.getSimpleName())
+                                    .append('.').append(vf.getName())
+                                    .append('(').append(((CharSequence) t).length()).append(')');
+                            if (++n >= 6) return sb.toString();
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+        }
+        if (n == 0) sb.append(" | no string holders");
+        return sb.toString();
+    }
+
+    /**
+     * Finds the caption layout by its shape instead of its type.
+     *
+     * <p>{@code MessageObject$TextLayoutBlocks} is renamed in this build (the dex contains no such
+     * class name), so a type check can never find it. What survives renaming is the data: the
+     * layout stores the very {@code CharSequence} instance the message carries. Any field of the
+     * cell whose value holds one of the message's own strings is therefore that layout.
+     */
+    private static CharSequence layoutTextByShape(Object holder, Object messageObject) {
+        if (holder == null || messageObject == null) return null;
+        for (Class<?> c = holder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                Class<?> type = f.getType();
+                if (type.isPrimitive() || type.isArray()) continue;
+                if (CharSequence.class.isAssignableFrom(type)) continue;
+                if (View.class.isAssignableFrom(type)) continue;
+                if (android.content.Context.class.isAssignableFrom(type)) continue;
+                Object value;
+                try {
+                    f.setAccessible(true);
+                    value = f.get(holder);
+                } catch (Throwable ignored) {
+                    continue;
+                }
+                // The message object itself holds the same strings; it is never the layout.
+                if (value == null || value == holder || value == messageObject) continue;
+                CharSequence text = textHeldBy(value, messageObject);
+                if (text != null) return text;
+            }
+        }
+        return null;
+    }
+
+    /** The first non-empty {@code CharSequence} inside {@code value} that the message also holds. */
+    private static CharSequence textHeldBy(Object value, Object messageObject) {
+        if (value == null || value == messageObject) return null;
+        for (Class<?> c = value.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (!CharSequence.class.isAssignableFrom(f.getType())) continue;
+                Object text;
+                try {
+                    f.setAccessible(true);
+                    text = f.get(value);
+                } catch (Throwable ignored) {
+                    continue;
+                }
+                if (!(text instanceof CharSequence) || ((CharSequence) text).length() == 0) continue;
+                if (isMessageText(messageObject, (CharSequence) text)) return (CharSequence) text;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * True when {@code candidate} is one of the message's own strings. Identity is checked first:
+     * the client hands the same instance to the layout, and a content match could pick up a
+     * different field (messageText and caption often carry the same source string).
+     */
+    private static boolean isMessageText(Object messageObject, CharSequence candidate) {
+        for (Field f : textFields) {
+            try {
+                if (f.get(messageObject) == candidate) return true;
+            } catch (Throwable ignored) {
+            }
+        }
+        String want = candidate.toString();
+        for (Field f : textFields) {
+            try {
+                Object v = f.get(messageObject);
+                if (v instanceof CharSequence && want.contentEquals((CharSequence) v)) return true;
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
     }
 
     private static CharSequence blocksText(Field field, View cell) {
@@ -1108,6 +1319,11 @@ public final class InlineTranslation {
                                        View cell) {
         Field owner = ownerField;
         if (owner == null) return false;
+        if (cell == null) {
+            // The cached cell may have been collected while the batch was in flight; the caption
+            // can only be located through the view that drew it.
+            cell = cellFor(messageObject);
+        }
         try {
             Object message = owner.get(messageObject);
             if (message == null) return false;
@@ -1235,14 +1451,20 @@ public final class InlineTranslation {
 
     /** True when one of the message's text fields now holds exactly {@code text}. */
     private static boolean holdsText(Object messageObject, String text) {
+        return fieldHolding(messageObject, text) != null;
+    }
+
+    /** The first message field holding exactly {@code text}, or null. */
+    private static Field fieldHolding(Object messageObject, String text) {
+        if (messageObject == null || text == null) return null;
         for (Field f : textFields) {
             try {
                 Object v = f.get(messageObject);
-                if (v instanceof CharSequence && text.contentEquals((CharSequence) v)) return true;
+                if (v instanceof CharSequence && text.contentEquals((CharSequence) v)) return f;
             } catch (Throwable ignored) {
             }
         }
-        return false;
+        return null;
     }
 
     private static String key(long dialogId, int msgId) {
@@ -1311,7 +1533,8 @@ public final class InlineTranslation {
                 try {
                     Object current = caption.get(messageObject);
                     if (current instanceof CharSequence && ((CharSequence) current).length() > 0) {
-                        caption.set(messageObject, source);
+                        caption.set(messageObject, current instanceof android.text.Spanned
+                                ? new android.text.SpannableStringBuilder(source) : source);
                     }
                 } catch (Throwable ignored) {
                 }
