@@ -118,6 +118,9 @@ public final class InlineTranslation {
     private static volatile Field peerChatIdField;
     private static volatile Field peerChannelIdField;
     private static volatile List<Field> textFields = Collections.emptyList();
+    private static volatile Field captionField;
+    private static volatile Field captionBlocksField;
+    private static volatile boolean captionMissingLogged;
     private static volatile boolean unsupportedLogged;
 
     private InlineTranslation() {}
@@ -395,6 +398,155 @@ public final class InlineTranslation {
     }
 
     // ---------------------------------------------------------------------
+    // Captions: photos, videos and documents draw their text from a second layout
+    // ---------------------------------------------------------------------
+
+    /**
+     * Rewrites the caption of a media bubble.
+     *
+     * <p>A photo or a video has no text bubble: {@code ChatMessageCell} lays the caption out in its
+     * own {@code MessageObject.TextLayoutBlocks} built from {@code MessageObject.caption}, and
+     * {@code applyNewText} only fills {@code messageText}, which nothing draws for those types. That
+     * is why a translated photo kept its original caption — the model was translated, the layout was
+     * not.
+     *
+     * <p>The field is resolved from the cell itself: the caption instance the cell laid out is the
+     * exact object held by {@code MessageObject.caption}, so identity is enough and no obfuscated
+     * name has to be guessed. Text bubbles have no caption layout, so they never enter here.
+     *
+     * @return true when a caption was found and rewritten
+     */
+    private static boolean paintCaption(Object messageObject, View cell, String displayText) {
+        Field field = captionFieldOf(messageObject, cell, displayText);
+        if (field == null) return false;
+        try {
+            Object current = field.get(messageObject);
+            if (!(current instanceof CharSequence) || ((CharSequence) current).length() == 0) {
+                return false;
+            }
+            if (displayText.contentEquals((CharSequence) current)) return true;
+            field.set(messageObject, displayText);
+            Logger.w("Inline: caption repainted (len=" + displayText.length() + ")");
+            return true;
+        } catch (Throwable t) {
+            Logger.w("Inline: could not repaint the caption: " + t);
+            return false;
+        }
+    }
+
+    /** The {@code MessageObject.caption} field, found once and then reused for every bubble. */
+    private static Field captionFieldOf(Object messageObject, View cell, String displayText) {
+        Field cached = captionField;
+        if (cached != null) return cached;
+        if (messageObject == null) return null;
+        Class<?> moCls = messageObject.getClass();
+
+        Field named = fieldOrNull(moCls, "caption");
+        if (named != null && CharSequence.class.isAssignableFrom(named.getType())) {
+            captionField = named;
+            return named;
+        }
+
+        CharSequence laidOut = captionTextOf(cell);
+        if (laidOut == null) return null;
+        String laidOutText = laidOut.toString();
+        Field loose = null;
+        for (Field f : textFields) {
+            try {
+                Object value = f.get(messageObject);
+                if (!(value instanceof CharSequence)) continue;
+                CharSequence text = (CharSequence) value;
+                if (text == laidOut) {
+                    captionField = f;
+                    Logger.w("Inline: caption field resolved (" + f.getName() + ")");
+                    return f;
+                }
+                // The client may have regenerated the caption since the layout was measured; the
+                // content still tells which field the bubble is drawing.
+                if (loose == null && text.length() > 0
+                        && laidOutText.contentEquals(text)
+                        && !displayText.contentEquals(text)) {
+                    loose = f;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (loose != null) {
+            captionField = loose;
+            Logger.w("Inline: caption field resolved by text (" + loose.getName() + ")");
+            return loose;
+        }
+        if (!captionMissingLogged) {
+            captionMissingLogged = true;
+            Logger.w("Inline: the caption layout does not match any message field,"
+                    + " media text stays as is");
+        }
+        return null;
+    }
+
+    /** The {@code CharSequence} the cell's caption layout was built from, or null for text bubbles. */
+    private static CharSequence captionTextOf(View cell) {
+        if (cell == null) return null;
+        Field preferred = captionBlocksField;
+        if (preferred != null) {
+            CharSequence text = blocksText(preferred, cell);
+            if (text != null) return text;
+        }
+        for (Class<?> c = cell.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (!f.getType().getName().endsWith("TextLayoutBlocks")) continue;
+                CharSequence text = blocksText(f, cell);
+                if (text != null) {
+                    captionBlocksField = f;
+                    return text;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static CharSequence blocksText(Field field, View cell) {
+        try {
+            field.setAccessible(true);
+            CharSequence text = textOfBlocks(field.get(cell));
+            return text == null || text.length() == 0 ? null : text;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** {@code TextLayoutBlocks.text} — the string the layout was measured for. */
+    private static CharSequence textOfBlocks(Object blocks) {
+        if (blocks == null) return null;
+        for (Field f : blocks.getClass().getDeclaredFields()) {
+            if (Modifier.isStatic(f.getModifiers())) continue;
+            if (!CharSequence.class.isAssignableFrom(f.getType())) continue;
+            try {
+                f.setAccessible(true);
+                Object value = f.get(blocks);
+                if (value instanceof CharSequence) return (CharSequence) value;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    /** True when the bubble already shows {@code displayText}, in its text or in its caption. */
+    private static boolean showsDisplay(Object messageObject, String displayText, View cell) {
+        if (!holdsText(messageObject, displayText)) return false;
+        Field field = captionFieldOf(messageObject, cell, displayText);
+        if (field == null) return true;
+        try {
+            Object current = field.get(messageObject);
+            if (!(current instanceof CharSequence)) return true;
+            return displayText.contentEquals((CharSequence) current);
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // Bubble cache
     // ---------------------------------------------------------------------
 
@@ -411,7 +563,7 @@ public final class InlineTranslation {
         if (!ready) return;
         String display = OVERRIDES.get(key);
         if (display == null) return;
-        if (holdsText(messageObject, display)) {
+        if (showsDisplay(messageObject, display, cell)) {
             // The cell is building itself from the model, which already carries the translation,
             // so its own layout pass measures the Chinese text. Rewriting the view here is what
             // used to break the wrapping: the text was set against a width the bubble had not
@@ -419,7 +571,7 @@ public final class InlineTranslation {
             return;
         }
         // The client reloaded this message from its database and dropped the translation.
-        if (!applyOnMain(messageObject, display, null)) return;
+        if (!applyOnMain(messageObject, display, null, cell)) return;
         if (cell == null) return;
         // This bind already measured the source text, so the bubble needs one more pass.
         MAIN.post(() -> relayout(cell, messageObject));
@@ -444,11 +596,12 @@ public final class InlineTranslation {
                 if (d == null || d.trim().isEmpty()) continue;
                 Object messageObject = lookup(dialogId, ids[i]);
                 if (messageObject == null) continue;
-                if (!holdsText(messageObject, d) && !applyOnMain(messageObject, d, lang)) continue;
+                View cell = cellOf(dialogId, ids[i]);
+                if (!showsDisplay(messageObject, d, cell)
+                        && !applyOnMain(messageObject, d, lang, cell)) continue;
                 String src = sources != null && i < sources.size() ? sources.get(i) : null;
                 remember(dialogId, ids[i], d, src);
                 painted++;
-                View cell = cellOf(dialogId, ids[i]);
                 if (cell == null) continue;
                 // Hand the list its touch handling back before anything else: a cell that never
                 // saw the cancel of the press that opened the popup keeps the list from scrolling.
@@ -924,8 +1077,8 @@ public final class InlineTranslation {
         if (!ready) return false;
 
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            if (!applyOnMain(messageObject, displayText, lang)) return false;
             View cell = cellFor(messageObject);
+            if (!applyOnMain(messageObject, displayText, lang, cell)) return false;
             if (cell != null) relayout(cell, messageObject);
             return true;
         }
@@ -933,8 +1086,8 @@ public final class InlineTranslation {
         final CountDownLatch latch = new CountDownLatch(1);
         MAIN.post(() -> {
             try {
-                if (applyOnMain(messageObject, displayText, lang)) {
-                    View cell = cellFor(messageObject);
+                View cell = cellFor(messageObject);
+                if (applyOnMain(messageObject, displayText, lang, cell)) {
                     if (cell != null) relayout(cell, messageObject);
                     ok[0] = true;
                 }
@@ -951,7 +1104,8 @@ public final class InlineTranslation {
         return ok[0];
     }
 
-    private static boolean applyOnMain(Object messageObject, String displayText, String lang) {
+    private static boolean applyOnMain(Object messageObject, String displayText, String lang,
+                                       View cell) {
         Field owner = ownerField;
         if (owner == null) return false;
         try {
@@ -984,12 +1138,16 @@ public final class InlineTranslation {
                 Logger.w("Inline: the bubble kept the source text, this is not a text bubble");
                 return false;
             }
+            // Media bubbles draw their text from a second layout; the text sink above cannot reach
+            // it, so the caption is rewritten here or the photo keeps its original caption.
+            boolean caption = paintCaption(messageObject, cell, displayText);
             int tw = -1;
             try {
                 tw = textWidthField != null ? (int) textWidthField.get(messageObject) : -1;
             } catch (Throwable ignored) {
             }
             Logger.w("Inline: painted (lang=" + langTag + " native=" + nativePath
+                    + " caption=" + caption
                     + " len=" + displayText.length() + " tw=" + tw + ")");
             return true;
         } catch (Throwable t) {
@@ -1147,6 +1305,16 @@ public final class InlineTranslation {
             }
             if (applyTextMethod != null) {
                 applyTextMethod.invoke(messageObject, source);
+            }
+            Field caption = captionField;
+            if (caption != null) {
+                try {
+                    Object current = caption.get(messageObject);
+                    if (current instanceof CharSequence && ((CharSequence) current).length() > 0) {
+                        caption.set(messageObject, source);
+                    }
+                } catch (Throwable ignored) {
+                }
             }
             return holdsText(messageObject, source);
         } catch (Throwable t) {

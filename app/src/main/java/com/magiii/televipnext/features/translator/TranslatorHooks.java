@@ -1737,6 +1737,22 @@ public final class TranslatorHooks {
         return ((List<?>) ids).size() + " ids, " + hit + " cached";
     }
 
+    /** Summarises a rich translate batch for the log: how many ids we can serve locally. */
+    private static String describeRichBatch(Object req) {
+        Object ids = readObjectField(req, "id");
+        if (!(ids instanceof List)) return "free text";
+        long dialogId = extractInputPeerDialogId(readObjectField(req, "peer"));
+        int hit = 0;
+        for (Object idEl : (List<?>) ids) {
+            if (!(idEl instanceof Number)) continue;
+            if (MESSAGE_RICH_CACHE.containsKey(
+                    msgCacheKey(dialogId, ((Number) idEl).intValue()))) {
+                hit++;
+            }
+        }
+        return ((List<?>) ids).size() + " ids, " + hit + " cached";
+    }
+
     private static long extractInputPeerDialogId(Object inputPeer) {
         if (inputPeer == null) return 0L;
         long cid = readMappedLongField(inputPeer, "TLRPC$InputPeer", "channel_id", 0L);
@@ -1780,6 +1796,8 @@ public final class TranslatorHooks {
         List<Object> sourceRichMessages = extractRequestRichMessages(req);
         if (sourceRichMessages == null || sourceRichMessages.isEmpty()) {
             // Some rich messages were not locally cached; let Telegram server handle seamlessly
+            Logger.w("Translator: rich batch handed to the server (" + describeRichBatch(req)
+                    + "); only visible messages are cached");
             return;
         }
 
@@ -1787,8 +1805,12 @@ public final class TranslatorHooks {
         RichMessageTranslator.PreparedBatch batch =
                 RichMessageTranslator.prepare(sourceRichMessages, richMessageCls);
         if (batch == null) {
+            Logger.w("Translator: rich batch could not be cloned, left to the server");
             return;
         }
+        Logger.w("Translator: rich batch served locally (" + sourceRichMessages.size()
+                + " msgs, " + batch.coreTexts.size() + " text blocks, to="
+                + readStringField(req, "to_lang") + describeBatchIds(req) + ")");
 
         String reqToLang = readStringField(req, "to_lang");
         State snapshotState = TranslatorConfig.getMutableCopy();
