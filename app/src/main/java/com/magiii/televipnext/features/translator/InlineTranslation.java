@@ -730,15 +730,17 @@ public final class InlineTranslation {
      *
      * <p>A long press opens the message menu as a popup window, and the client locks the list for
      * the duration of that menu: {@code chatLayoutManager.setCanScrollVertically(false)}. The lock
-     * lives inside the layout manager, and {@code RecyclerView} asks it on every touch - while it
-     * answers false, a drag is not turned into a scroll at all. Only the menu's own
-     * {@code dismiss()} sets it back, and that runs on a reference the client may already have
-     * dropped ({@code if (scrimPopupWindow != this) return;}), so the lock survives the menu.
+     * lives inside the layout manager and {@code RecyclerView} asks it on every touch - while it
+     * answers false a drag is not turned into a scroll at all, so the chat looks alive but never
+     * moves. Only the menu's own {@code dismiss()} clears it, and that runs behind
+     * {@code if (scrimPopupWindow != this) return;}, so a menu that was replaced or already
+     * dropped leaves the list locked.
      *
-     * <p>The flag is private and renamed by R8, so it is found by experiment: set a boolean, ask
-     * the public {@code canScrollVertically()} whether the lock is gone, and put it back if not.
-     * {@code canScrollVertically()} is an override of a androidx method, so its name always
-     * survives, which makes the probe trustworthy.
+     * <p>Both the setter and {@code canScrollVertically()} are gone from this build (R8 inlined the
+     * one-line getter into {@code RecyclerView} and deleted it), so the flag is located by shape:
+     * the chat layout manager is the one class in the chain that declares a single boolean field
+     * next to a single {@code (Z)V} setter - which is exactly {@code GridLayoutManagerFixed} with
+     * its {@code canScrollVertically} flag.
      */
     private static void restoreVerticalScroll(View cell) {
         if (cell == null) return;
@@ -763,54 +765,56 @@ public final class InlineTranslation {
             Logger.w("Inline: the list reports no layout manager, scroll lock not checked");
             return;
         }
+        // When the getter survived, use it: it is the only trustworthy reader of the flag.
         Method can = findMethod(lm.getClass(), "canScrollVertically", new Class<?>[0]);
-        if (can == null) {
-            Logger.w("Inline: layout manager has no canScrollVertically, scroll lock not checked");
-            return;
+        if (can != null) {
+            try {
+                Object value = can.invoke(lm);
+                if (value instanceof Boolean && (Boolean) value) return;
+            } catch (Throwable ignored) {
+            }
         }
-        try {
-            Object value = can.invoke(lm);
-            if (!(value instanceof Boolean) || (Boolean) value) return;
-        } catch (Throwable t) {
-            return;
-        }
-        for (Class<?> c = lm.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (f.getType() != boolean.class || Modifier.isStatic(f.getModifiers())) continue;
-                try {
-                    f.setAccessible(true);
-                } catch (Throwable t) {
-                    continue;
+        Field flag = null;
+        Class<?> owner = null;
+        // First pass: the exact shape of GridLayoutManagerFixed - one boolean next to one (Z)V
+        // setter. Second pass drops the setter requirement, because R8 may inline the one-line
+        // setter into ChatActivity and delete it, leaving only the field.
+        for (int pass = 0; pass < 2 && flag == null; pass++) {
+            for (Class<?> c = lm.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                int bools = 0;
+                int setters = 0;
+                Field candidate = null;
+                for (Field f : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || f.getType() != boolean.class) continue;
+                    bools++;
+                    candidate = f;
                 }
-                boolean previous;
-                try {
-                    previous = f.getBoolean(lm);
-                } catch (Throwable t) {
-                    continue;
+                for (Method m : c.getDeclaredMethods()) {
+                    if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+                    if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == boolean.class) setters++;
                 }
-                if (previous) continue;
-                try {
-                    f.setBoolean(lm, true);
-                } catch (Throwable t) {
-                    continue;
-                }
-                boolean unlocked = false;
-                try {
-                    Object now = can.invoke(lm);
-                    unlocked = now instanceof Boolean && (Boolean) now;
-                } catch (Throwable ignored) {
-                }
-                if (unlocked) {
-                    Logger.w("Inline: chat scrolling restored (" + c.getSimpleName() + "." + f.getName() + ")");
-                    return;
-                }
-                try {
-                    f.setBoolean(lm, previous);
-                } catch (Throwable ignored) {
+                if (bools == 1 && (pass == 1 || setters >= 1)) {
+                    flag = candidate;
+                    owner = c;
+                    break;
                 }
             }
         }
-        Logger.w("Inline: the chat list is still scroll-locked, flag not found on " + lm.getClass().getName());
+        if (flag == null) {
+            Logger.w("Inline: scroll lock flag not found on " + lm.getClass().getName());
+            return;
+        }
+        try {
+            flag.setAccessible(true);
+            if (flag.getBoolean(lm)) {
+                Logger.w("Inline: the chat list was not scroll-locked");
+                return;
+            }
+            flag.setBoolean(lm, true);
+            Logger.w("Inline: chat scrolling restored (" + owner.getSimpleName() + "." + flag.getName() + ")");
+        } catch (Throwable t) {
+            Logger.w("Inline: could not unlock the chat list: " + t);
+        }
     }
 
     /** Adapter position of the row, via the list when the method survived, else via its holder. */
