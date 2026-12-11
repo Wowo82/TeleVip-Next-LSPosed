@@ -6,9 +6,13 @@ import android.content.ContextWrapper;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.widget.PopupWindow;
 
+import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.utils.Utils;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -43,9 +47,16 @@ import java.lang.reflect.Modifier;
  *       when it is dismissed - and the panel is suppressed here, so that call never happens, and
  *       the animator that would finally run {@code setScrimView(null)} is never started.
  *
- * <p>The field cannot be looked up by name (R8 renames every field of the activity), so the value
- * is used as its own fingerprint: the scrim handle is the activity's {@code View} field whose value
- * is a child of the chat list. Nothing else on the activity points at a row.
+ * <p>The field cannot be looked up by name (R8 renames every field of the chat screen), so the
+ * value is used as its own fingerprint: the scrim handle is the chat screen's {@code View} field
+ * whose value is the bubble being translated. Nothing else on it points at that row.
+ *
+ * <p><b>Whose fields.</b> The Telegram class called {@code ChatActivity} is a {@code BaseFragment},
+ * not an {@link Activity}: the Android activity above the chat is {@code LaunchActivity}, which
+ * knows nothing about scrims, menus or rows. Earlier passes scanned that activity and so always
+ * reported "no scrim" while the real handle stayed set. Everything below that touches the scrim,
+ * the dim or the menu popup works on the chat fragment found by {@link #ownerOf(View)}; the
+ * Android activity is only used for window flags.
  */
 final class ChatScrim {
 
@@ -58,12 +69,26 @@ final class ChatScrim {
     private ChatScrim() {
     }
 
+    /** The chat screen the last lift ran against, so the sheet's late passes can reuse it. */
+    private static WeakReference<Object> lastOwner = new WeakReference<>(null);
+    private static WeakReference<View> lastAnchor = new WeakReference<>(null);
+
+    /** BaseFragment, resolved lazily; null until the client's class can be found. */
+    private static Class<?> fragmentClass;
+
     /** Lifts the scrim if {@code anchor} (a bubble) is in a chat that still has one. */
     static void lift(View anchor) {
         if (anchor == null) return;
         if (Looper.myLooper() != Looper.getMainLooper()) {
             MAIN.post(() -> lift(anchor));
             return;
+        }
+        // Resolved and remembered before the window check: the sheet's own late passes have no
+        // bubble of their own and reuse this one.
+        Object owner = ownerOf(anchor);
+        if (owner != null) {
+            lastOwner = new WeakReference<>(owner);
+            lastAnchor = new WeakReference<>(anchor);
         }
         if (!anchor.isAttachedToWindow() || !anchor.hasWindowFocus()) {
             // A menu or dialog owns the window right now; the scrim it painted is still in use.
@@ -90,48 +115,114 @@ final class ChatScrim {
             }
         } catch (Throwable ignored) {
         }
-        Field field = scrimField;
-        if (field == null || scrimOwner == null || !scrimOwner.isInstance(activity)) {
-            field = findScrimField(activity, listAbove(anchor));
-            if (field != null) {
-                scrimField = field;
-                scrimOwner = activity.getClass();
-            }
-        }
-        if (field == null) {
-            // No row is referenced by the activity, so there is nothing that could swallow touches.
-            Logger.w("Inline: the chat holds no scrim, touches are free");
+        if (owner == null) {
+            Logger.w("Inline: the chat screen object was not found, scrim not checked");
             return;
         }
-        View scrim;
-        try {
-            Object value = field.get(activity);
-            if (!(value instanceof View)) return;
-            scrim = (View) value;
-            field.set(activity, null);
-        } catch (Throwable t) {
-            Logger.w("Inline: could not clear the chat scrim: " + t);
-            return;
-        }
-        int dims = zeroDim(activity);
-        try {
-            activity.getWindow().getDecorView().invalidate();
-        } catch (Throwable ignored) {
-        }
-        Logger.w("Inline: chat scrim cleared (" + field.getDeclaringClass().getSimpleName() + "."
-                + field.getName() + ", dim=" + dims + ", was=" + scrim.getClass().getSimpleName() + ")");
+        liftOwner(owner, anchor);
     }
 
     /**
-     * The activity's field that holds a row of the chat list.
+     * Clears the scrim handle on the chat screen {@code owner}.
      *
-     * <p>Matched by value: the scrim handle is the only {@code View} field on the activity whose
-     * value is a direct child of the {@code RecyclerView}. Everything else the activity keeps
-     * (fragment view, list, action bar, overlay views) either is the list, contains it, or lives
-     * outside it.
+     * @param anchor the bubble that was translated, or null when only the chat is known
+     * @return true when a handle was set and has been cleared
      */
-    private static Field findScrimField(Activity activity, View list) {
-        for (Class<?> c = activity.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+    private static boolean liftOwner(Object owner, View anchor) {
+        View list = anchor != null ? listAbove(anchor) : null;
+        Field field = scrimField;
+        if (field == null || scrimOwner == null || !scrimOwner.isInstance(owner)) {
+            field = null;
+            // The pressed bubble is what the menu stores, so a field holding exactly that view is
+            // the handle. That match is remembered; the looser "some row of the list" match is not.
+            Field exact = anchor != null ? findScrimField(owner, list, anchor, true) : null;
+            if (exact != null) {
+                scrimField = exact;
+                scrimOwner = owner.getClass();
+                field = exact;
+            } else {
+                field = findScrimField(owner, list, anchor, false);
+            }
+        }
+        if (field == null) {
+            Logger.w("Inline: the chat holds no scrim, touches are free");
+            return false;
+        }
+        View scrim;
+        try {
+            Object value = field.get(owner);
+            if (!(value instanceof View)) {
+                Logger.w("Inline: the chat holds no scrim, touches are free");
+                return false;
+            }
+            scrim = (View) value;
+            field.set(owner, null);
+        } catch (Throwable t) {
+            Logger.w("Inline: could not clear the chat scrim: " + t);
+            return false;
+        }
+        int dims = zeroDim(owner);
+        try {
+            Activity activity = anchor != null ? activityOf(anchor) : null;
+            if (activity != null) activity.getWindow().getDecorView().invalidate();
+        } catch (Throwable ignored) {
+        }
+        Logger.w("Inline: chat scrim cleared (" + simple(field.getDeclaringClass()) + "."
+                + field.getName() + ", dim=" + dims + ", was=" + simple(scrim.getClass()) + ")");
+        return true;
+    }
+
+    /**
+     * The sheet's late passes: the sheet has no bubble of its own, so the chat and bubble of the
+     * last translation are used.
+     *
+     * <p>A menu popup that is still on screen is asked to dismiss first, because its own teardown
+     * clears everything the menu set (the lock on the list, the dim, the handle) in the order the
+     * client expects. Only a handle that survives that is cleared by hand, on a later pass.
+     */
+    static boolean liftFromSheet() {
+        if (Looper.myLooper() != Looper.getMainLooper()) return false;
+        Object owner = lastOwner.get();
+        if (owner == null) return false;
+        View anchor = lastAnchor.get();
+        if (anchor != null && (!anchor.isAttachedToWindow() || !anchor.hasWindowFocus())) {
+            return false;
+        }
+        if (dismissStalePopup(owner)) return true;
+        return liftOwner(owner, anchor);
+    }
+
+    /** Dismisses a menu popup still showing on the chat screen; true when one was. */
+    private static boolean dismissStalePopup(Object owner) {
+        boolean any = false;
+        for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            if (isFramework(c)) break;
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (!PopupWindow.class.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object popup = f.get(owner);
+                    if (!(popup instanceof PopupWindow) || !((PopupWindow) popup).isShowing()) continue;
+                    ((PopupWindow) popup).dismiss();
+                    any = true;
+                    Logger.w("Inline: dismissed the menu window the sheet left behind");
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return any;
+    }
+
+    /**
+     * The chat screen's field that holds the pressed row.
+     *
+     * @param exactOnly match only the field holding {@code anchor} itself; otherwise any
+     *                  {@code View} field whose value is a row of the chat list
+     */
+    private static Field findScrimField(Object owner, View list, View anchor, boolean exactOnly) {
+        for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            if (isFramework(c)) break;
             for (Field f : c.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers())) continue;
                 if (!View.class.isAssignableFrom(f.getType())) continue;
@@ -142,20 +233,20 @@ final class ChatScrim {
                 }
                 Object value;
                 try {
-                    value = f.get(activity);
+                    value = f.get(owner);
                 } catch (Throwable t) {
                     continue;
                 }
                 if (!(value instanceof View)) continue;
                 View view = (View) value;
                 if (view == list) continue;
-                // A row is a child of the list, or of a group container inside it. Walking up a
-                // few levels covers both, and still cannot match any of the activity's own views.
-                View parent = view.getParent() instanceof View ? (View) view.getParent() : null;
-                for (int up = 0; up < 4 && parent != null; up++) {
-                    if (list != null ? parent == list : isList(parent)) return f;
-                    parent = parent.getParent() instanceof View ? (View) parent.getParent() : null;
+                if (exactOnly) {
+                    if (view == anchor) return f;
+                    continue;
                 }
+                // A row is a child of the list, or of a group container inside it. Walking up a
+                // few levels covers both, and still cannot match the chat screen's own views.
+                if (isRow(view, list)) return f;
             }
         }
         return null;
@@ -168,23 +259,95 @@ final class ChatScrim {
      * {@code dimBehindView}, so only values around them are touched. Clearing the handle above is
      * what restores input; this is what makes the chat look normal again when the fade never ran.
      */
-    private static int zeroDim(Activity activity) {
+    private static int zeroDim(Object owner) {
         int cleared = 0;
-        for (Class<?> c = activity.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+        for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            if (isFramework(c)) break;
             for (Field f : c.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers())) continue;
                 if (f.getType() != float.class) continue;
                 try {
                     f.setAccessible(true);
-                    float v = f.getFloat(activity);
-                    if (Math.abs(v - 0.2f) > 0.02f && Math.abs(v - 0.3f) > 0.02f) continue;
-                    f.setFloat(activity, 0f);
+                    float v = f.getFloat(owner);
+                    if (Math.abs(v - 0.2f) > 0.01f && Math.abs(v - 0.3f) > 0.01f) continue;
+                    f.setFloat(owner, 0f);
                     cleared++;
                 } catch (Throwable ignored) {
                 }
             }
         }
         return cleared;
+    }
+
+    /**
+     * The chat screen (a {@code BaseFragment}) that hosts {@code anchor}.
+     *
+     * <p>The chat's own views are anonymous classes created inside the fragment, so each keeps a
+     * reference back to it. Walking up from the bubble and taking the first fragment that also
+     * holds the chat list in one of its fields finds the right one even when other fragments are
+     * stacked underneath.
+     */
+    static Object ownerOf(View anchor) {
+        Class<?> base = fragmentClass();
+        if (base == null || anchor == null) return null;
+        View list = listAbove(anchor);
+        View v = anchor;
+        for (int depth = 0; v != null && depth < 40; depth++) {
+            Object found = fragmentHeldBy(v, base);
+            if (found != null && (list == null || holdsView(found, list))) return found;
+            v = v.getParent() instanceof View ? (View) v.getParent() : null;
+        }
+        return null;
+    }
+
+    private static Class<?> fragmentClass() {
+        if (fragmentClass == null) {
+            try {
+                fragmentClass = ClassLoad.getClass(
+                        InlineTranslation.CLS_BASE_FRAGMENT, Utils.classLoader, false);
+            } catch (Throwable ignored) {
+            }
+        }
+        return fragmentClass;
+    }
+
+    /** The fragment a view object points back at, if any of its own fields does. */
+    private static Object fragmentHeldBy(Object holder, Class<?> base) {
+        for (Class<?> c = holder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            if (isFramework(c)) break;
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || !base.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object value = f.get(holder);
+                    if (base.isInstance(value)) return value;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    /** True when one of {@code owner}'s own fields holds exactly {@code view}. */
+    private static boolean holdsView(Object owner, View view) {
+        for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            if (isFramework(c)) break;
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || !View.class.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    if (f.get(owner) == view) return true;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isFramework(Class<?> c) {
+        String n = c.getName();
+        return n.startsWith("android.") || n.startsWith("androidx.") || n.startsWith("java.")
+                || n.startsWith("javax.") || n.startsWith("kotlin.");
     }
 
     /** The chat list above a bubble, recognised by what it can do rather than by its name. */
@@ -251,6 +414,7 @@ final class ChatScrim {
         }
 
         View list = listAbove(anchor);
+        Object owner = ownerOf(anchor);
         StringBuilder sb = new StringBuilder("Inline: input state top=");
         sb.append(chain);
         sb.append(" list=");
@@ -266,6 +430,7 @@ final class ChatScrim {
                     .append(" focus=").append(list.hasWindowFocus())
                     .append(')');
         }
+        sb.append(" owner=").append(owner == null ? "none" : simple(owner.getClass()));
         sb.append(" activityFocus=").append(activity.hasWindowFocus());
         try {
             android.view.WindowManager.LayoutParams lp = activity.getWindow().getAttributes();
@@ -277,19 +442,20 @@ final class ChatScrim {
         } catch (Throwable ignored) {
         }
         Logger.w(sb.toString());
-        Logger.w("Inline: activity booleans " + booleans(activity)
-                + " | rows " + rowFields(activity, list));
+        Object subject = owner != null ? owner : activity;
+        Logger.w("Inline: chat booleans " + booleans(subject)
+                + " | rows " + rowFields(subject, list));
     }
 
-    /** The activity's own flags, as names even when only the values matter. */
-    private static String booleans(Activity activity) {
+    /** The chat screen's own flags, as names even when only the values matter. */
+    private static String booleans(Object subject) {
         StringBuilder sb = new StringBuilder();
         int n = 0;
-        for (Field f : activity.getClass().getDeclaredFields()) {
+        for (Field f : subject.getClass().getDeclaredFields()) {
             if (Modifier.isStatic(f.getModifiers()) || f.getType() != boolean.class) continue;
             try {
                 f.setAccessible(true);
-                sb.append(f.getName()).append('=').append(f.getBoolean(activity)).append(' ');
+                sb.append(f.getName()).append('=').append(f.getBoolean(subject)).append(' ');
             } catch (Throwable ignored) {
                 continue;
             }
@@ -298,18 +464,18 @@ final class ChatScrim {
         return sb.length() == 0 ? "none" : sb.toString();
     }
 
-    /** The activity's fields that point at a row - the scrim handle is one of them. */
-    private static String rowFields(Activity activity, View list) {
+    /** The chat screen's fields that point at a row - the scrim handle is one of them. */
+    private static String rowFields(Object subject, View list) {
         StringBuilder sb = new StringBuilder();
         int n = 0;
-        for (Class<?> c = activity.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+        for (Class<?> c = subject.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers())) continue;
                 if (!View.class.isAssignableFrom(f.getType())) continue;
                 Object value;
                 try {
                     f.setAccessible(true);
-                    value = f.get(activity);
+                    value = f.get(subject);
                 } catch (Throwable t) {
                     continue;
                 }
