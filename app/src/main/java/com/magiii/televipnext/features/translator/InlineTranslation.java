@@ -829,17 +829,37 @@ public final class InlineTranslation {
         }
         try {
             Method holderOf = findMethod(list.getClass(), "getChildViewHolder", View.class);
-            if (holderOf == null) return -1;
-            Object holder = holderOf.invoke(list, cell);
-            if (holder == null) return -1;
-            Method pos = findMethod(holder.getClass(), "getAdapterPosition", new Class<?>[0]);
-            if (pos == null) pos = findMethod(holder.getClass(), "getAbsoluteAdapterPosition", new Class<?>[0]);
-            if (pos == null) return -1;
-            Object value = pos.invoke(holder);
-            return value instanceof Integer ? (Integer) value : -1;
+            if (holderOf != null) {
+                Object holder = holderOf.invoke(list, cell);
+                if (holder != null) {
+                    Method pos = findMethod(holder.getClass(), "getAdapterPosition", new Class<?>[0]);
+                    if (pos == null) {
+                        pos = findMethod(holder.getClass(), "getAbsoluteAdapterPosition", new Class<?>[0]);
+                    }
+                    if (pos != null) {
+                        Object value = pos.invoke(holder);
+                        if (value instanceof Integer && (Integer) value >= 0) return (Integer) value;
+                    }
+                }
+            }
         } catch (Throwable ignored) {
-            return -1;
         }
+        // The list does not know this view as its child (rows that are animating, or a cell the
+        // adapter has already rebuilt). The view itself does: RecyclerView stores the row in the
+        // LayoutParams it attached to it.
+        try {
+            Object lp = cell.getLayoutParams();
+            if (lp != null) {
+                for (String name : new String[]{"getViewLayoutPosition", "getAbsoluteAdapterPosition"}) {
+                    Method m = findMethod(lp.getClass(), name, new Class<?>[0]);
+                    if (m == null) continue;
+                    Object value = m.invoke(lp);
+                    if (value instanceof Integer && (Integer) value >= 0) return (Integer) value;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1;
     }
 
     private static Object call(Object target, String name, Class<?>[] types) throws Exception {

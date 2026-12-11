@@ -1024,6 +1024,10 @@ public final class TranslatorHooks {
      * the very next message on the main looper hides the window, blocks touches and dismisses it,
      * which lets the client run its own teardown.
      */
+    /** Callbacks already run for a sheet, so re-posted passes never fire one twice. */
+    private static final java.util.Set<Object> RAN_CALLBACKS = java.util.Collections.newSetFromMap(
+            new java.util.WeakHashMap<Object, Boolean>());
+
     private static void suppressSheet(Object dialog) {
         if (!(dialog instanceof android.app.Dialog)) return;
         final android.app.Dialog d = (android.app.Dialog) dialog;
@@ -1031,46 +1035,202 @@ public final class TranslatorHooks {
         // (the previous approach) still let the sheet take focus for a frame: the chat dimmed,
         // the keyboard lost focus and taps near the bottom did nothing until the sheet was gone.
         // A zero-size, fully transparent, non-focusable window never draws and never steals input.
+        neutraliseWindow(d);
+        // Dismissing is not enough on its own, and not dismissing is what broke the chat: the
+        // message menu dims the whole fragment (black at 0.2) and only the sheet's own dismiss()
+        // lifts it again - ChatActivity hands TranslateAlert2.showAlert() the callback
+        // `() -> dimBehindView(false)` and the sheet runs it from an anonymous dismiss() override.
+        // A suppressed sheet that never reaches that override leaves the chat permanently dark,
+        // cursorless and scroll-locked, which is exactly the "chat is dead" screen being reported.
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        // The last two passes also undo the menu's dim: by then the sheet and the menu that opened
+        // it are gone, so a scrim that is still at 0.2 belongs to nobody.
+        h.postDelayed(() -> retireSheet(d, false), 0L);
+        h.postDelayed(() -> retireSheet(d, false), 120L);
+        h.postDelayed(() -> retireSheet(d, false), 350L);
+        h.postDelayed(() -> retireSheet(d, true), 800L);
+        h.postDelayed(() -> retireSheet(d, true), 1500L);
+    }
+
+    /** Makes the window invisible, unfocusable and untouchable - before and after it is attached. */
+    private static void neutraliseWindow(android.app.Dialog d) {
         try {
             android.view.Window w = d.getWindow();
-            if (w != null) {
-                w.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                        | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-                w.setWindowAnimations(0);
-                android.view.WindowManager.LayoutParams lp = w.getAttributes();
-                lp.alpha = 0f;
-                lp.dimAmount = 0f;
-                lp.width = 1;
-                lp.height = 1;
-                lp.flags |= android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                        | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
-                lp.flags &= ~android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND;
-                w.setAttributes(lp);
-                w.setDimAmount(0f);
-                w.setLayout(1, 1);
+            if (w == null) return;
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            w.setWindowAnimations(0);
+            android.view.WindowManager.LayoutParams lp = w.getAttributes();
+            lp.alpha = 0f;
+            lp.dimAmount = 0f;
+            lp.width = 1;
+            lp.height = 1;
+            lp.flags |= android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+            lp.flags &= ~android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+            w.setAttributes(lp);
+            w.setDimAmount(0f);
+            w.setLayout(1, 1);
+            android.view.View decor = w.getDecorView();
+            if (decor != null) {
+                decor.setAlpha(0f);
+                decor.setVisibility(android.view.View.INVISIBLE);
             }
         } catch (Throwable ignored) {
         }
-        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
-        h.post(() -> dismissQuietly(d));
-        // Second pass for builds that attach the window later than the next loop turn.
-        h.postDelayed(() -> dismissQuietly(d), 250L);
     }
 
-    private static void dismissQuietly(android.app.Dialog d) {
+    /**
+     * Dismisses the sheet and runs the callbacks the client attached to it.
+     *
+     * <p>Running them matters more than the dismissal: the sheet's {@code onDismiss} is what
+     * restores the chat after the message menu dimmed it. The client's own {@code dismiss()} can
+     * return early (delegate refused, already marked dismissed, window not attached), so the
+     * callback is run directly when it is still there.
+     */
+    private static void retireSheet(android.app.Dialog d, boolean late) {
+        neutraliseWindow(d);
         try {
-            android.view.Window w = d.getWindow();
-            if (w != null) {
-                android.view.View decor = w.getDecorView();
-                if (decor != null) {
-                    decor.setAlpha(0f);
-                    decor.setVisibility(android.view.View.INVISIBLE);
-                }
-            }
             if (d.isShowing()) d.dismiss();
         } catch (Throwable t) {
-            Logger.w("Translator: could not suppress the sheet: " + t);
+            Logger.w("Translator: could not dismiss the sheet: " + t);
         }
+        boolean callback = runDismissCallbacks(d);
+        boolean showing;
+        try {
+            showing = d.isShowing();
+        } catch (Throwable t) {
+            showing = false;
+        }
+        if (showing) {
+            // The client refuses to remove the window. Take it down here so no invisible window
+            // can sit over the chat and swallow what the user does.
+            try {
+                android.view.Window w = d.getWindow();
+                android.view.View decor = w != null ? w.getDecorView() : null;
+                if (decor != null && decor.isAttachedToWindow()) {
+                    android.view.WindowManager wm = (android.view.WindowManager)
+                            d.getContext().getSystemService(android.content.Context.WINDOW_SERVICE);
+                    if (wm != null) wm.removeViewImmediate(decor);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        boolean lifted = late && clearMenuScrim(d);
+        if (lifted) dismissStalePopup(d);
+        Logger.w("Translator: sheet retired (showing=" + showing + ", callback=" + callback
+                + ", dimLifted=" + lifted + ")");
+    }
+
+    /**
+     * Runs the Runnables captured by the sheet's anonymous subclass - the one the client uses to
+     * report "the sheet is gone" back to the chat. Only anonymous classes are looked at, because a
+     * captured callback always lives there while the sheet's own animation runnables do not.
+     */
+    private static boolean runDismissCallbacks(android.app.Dialog d) {
+        boolean ran = false;
+        for (Class<?> c = d.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            if (!c.getName().contains("$")) continue;
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                if (!Runnable.class.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object value = f.get(d);
+                    if (!(value instanceof Runnable)) continue;
+                    if (!RAN_CALLBACKS.add(value)) continue;
+                    ((Runnable) value).run();
+                    ran = true;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return ran;
+    }
+
+    /**
+     * Lifts the dim the message menu leaves over the chat.
+     *
+     * <p>Opening the menu calls {@code dimBehindView(view, true)}, which paints black at 0.2 over
+     * the whole fragment - action bar included - and keeps it there until the sheet that replaced
+     * the menu reports its dismissal. When that report is lost, the chat stays 20% black after the
+     * translation: it looks disabled even though it is not. The alpha is a plain float on the
+     * activity and its settled value is exactly the 0.2 the client passes in, so it can be found
+     * without knowing the field's name.
+     *
+     * @return true when a leftover dim was found (which also means the menu never cleaned up)
+     */
+    private static boolean clearMenuScrim(android.app.Dialog d) {
+        Object act = activityOf(d);
+        if (act == null) return false;
+        Class<?> owner = null;
+        String name = null;
+        int depth = 0;
+        for (Class<?> c = act.getClass(); c != null && c != Object.class && depth < 2; c = c.getSuperclass(), depth++) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType() != float.class) {
+                    continue;
+                }
+                try {
+                    f.setAccessible(true);
+                    float v = f.getFloat(act);
+                    if (v < 0.195f || v > 0.205f) continue;
+                    f.setFloat(act, 0f);
+                    owner = c;
+                    name = f.getName();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        if (owner == null) return false;
+        try {
+            ((android.app.Activity) act).getWindow().getDecorView().invalidate();
+        } catch (Throwable ignored) {
+        }
+        Logger.w("Translator: lifted the menu scrim (" + owner.getSimpleName() + "." + name + ")");
+        return true;
+    }
+
+    /**
+     * The menu is a popup window and its own dismiss() is what re-enables the input cursor and
+     * unlocks the chat list. A leftover popup means that never ran, so it is asked to dismiss now.
+     */
+    private static void dismissStalePopup(android.app.Dialog d) {
+        Object act = activityOf(d);
+        if (act == null) return;
+        for (Class<?> c = act.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                if (!android.widget.PopupWindow.class.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object popup = f.get(act);
+                    if (!(popup instanceof android.widget.PopupWindow)) continue;
+                    ((android.widget.PopupWindow) popup).dismiss();
+                    Logger.w("Translator: dismissed the menu window the sheet left behind");
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    /** The activity behind the dialog's context. */
+    private static Object activityOf(android.app.Dialog d) {
+        android.content.Context ctx;
+        try {
+            ctx = d.getContext();
+        } catch (Throwable t) {
+            return null;
+        }
+        for (int i = 0; i < 8 && ctx instanceof android.content.ContextWrapper; i++) {
+            if (ctx instanceof android.app.Activity) return ctx;
+            try {
+                ctx = ((android.content.ContextWrapper) ctx).getBaseContext();
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+        return ctx instanceof android.app.Activity ? ctx : null;
     }
 
     /** The dialog's own context, falling back to the process-wide application context. */
